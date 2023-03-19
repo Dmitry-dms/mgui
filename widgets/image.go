@@ -1,16 +1,18 @@
 package widgets
 
+import "github.com/Dmitry-dms/mgui/utils"
+
 type Image struct {
 	//Texture *gogl.Texture
 	baseWidget
-	TexId     uint32
+	Texture   utils.Texture
 	TexCoords [4]float32
 	//Id      string
 	//BoundingBox  [4]float32 //x,y,w,h
 	//CurrentColor [4]float32
 }
 
-func NewImage2(id string, x, y, w, h float32, texid uint32, texcoords, clr [4]float32) *Image {
+func NewImage2(id string, x, y, w, h float32, texture utils.Texture, texcoords, clr [4]float32) *Image {
 	i := Image{
 		//Texture: tex,
 		baseWidget: baseWidget{
@@ -19,7 +21,7 @@ func NewImage2(id string, x, y, w, h float32, texid uint32, texcoords, clr [4]fl
 			BackgroundColor: clr,
 		},
 		TexCoords: texcoords,
-		TexId:     texid,
+		Texture:   texture,
 	}
 	return &i
 }

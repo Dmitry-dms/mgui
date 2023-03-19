@@ -96,7 +96,7 @@ func (b *GLRender) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 	b.shaderProgram.UploadMatslice("uProjection", orthoProjection)
 
 	for _, cmd := range buffer.DrawCalls {
-		//fmt.Println(cmd.TexId)
+		//fmt.Println(cmd.Texture)
 		//mainRect := cmd.Clip.MainClipRect
 		clipRect := cmd.ClipRect
 
@@ -108,11 +108,11 @@ func (b *GLRender) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 		y = int32(displayHeight) - (y + h)
 		//_ = x
 		//_ = w
-		// fmt.Printf("type = %s, elems = %d, ofs = %d, texId = %d \n", cmd.Type, cmd.Elems, cmd.IndexOffset, cmd.TexId)
-		if cmd.TexId != 0 {
-			gl.ActiveTexture(gl.TEXTURE0 + cmd.TexId)
-			gl.BindTexture(gl.TEXTURE_2D, cmd.TexId)
-			b.shaderProgram.UploadTexture("Texture", int32(cmd.TexId))
+		// fmt.Printf("type = %s, elems = %d, ofs = %d, texId = %d \n", cmd.Type, cmd.Elems, cmd.IndexOffset, cmd.Texture)
+		if cmd.Texture != 0 {
+			gl.ActiveTexture(gl.TEXTURE0 + cmd.Texture)
+			gl.BindTexture(gl.TEXTURE_2D, cmd.Texture)
+			b.shaderProgram.UploadTexture("Texture", int32(cmd.Texture))
 			if cmd.Type == "msdf" {
 				b.shaderProgram.UploadInt("textureType", 1)
 			} else {

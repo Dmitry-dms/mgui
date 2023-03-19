@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"io"
 	"math"
 	"os"
 )
@@ -251,6 +252,47 @@ func (s *SpriteSheet) SaveSpriteSheetInfo(filename string) error {
 	enc := json.NewEncoder(fil)
 	return enc.Encode(s)
 }
+func GetSpriteSheet(filename, imageName io.Reader) (*SpriteSheet, error) {
+	//fil, err := os.OpenFile(filename, os.O_RDONLY, 0664)
+	//if err != nil {
+	//	return nil, err
+	//}
+	//defer fil.Close()
+	var ss SpriteSheet
+	dec := json.NewDecoder(filename)
+	err := dec.Decode(&ss)
+	if err != nil {
+
+		return nil, err
+	}
+	println("JSON")
+	ss.image = readImage(imageName)
+	return &ss, nil
+}
+
+func readImage(imageName io.Reader) *image.RGBA {
+	//infile, err := os.Open(filepath)
+	//if err != nil {
+	//	return nil
+	//}
+	//defer infile.Close()
+
+	img, err := png.Decode(imageName)
+	if err != nil {
+		return nil
+	}
+
+	rgba := image.NewRGBA(img.Bounds())
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			clr := img.At(x, y)
+			rgba.Set(x, y, clr)
+		}
+	}
+
+	return rgba
+}
+
 func GetSpriteSheetFromFile(filename, imageName string) (*SpriteSheet, error) {
 	fil, err := os.OpenFile(filename, os.O_RDONLY, 0664)
 	if err != nil {

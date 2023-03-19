@@ -27,7 +27,7 @@ type CmdBuffer struct {
 type DrawCall struct {
 	Elems       int
 	IndexOffset int
-	TexId       uint32
+	Texture     utils.Texture
 	Type        string
 	ClipRect    [4]float32
 }
@@ -72,7 +72,7 @@ type CallInfo struct {
 
 var EmptyCallInfo = CallInfo{}
 
-func (c *CmdBuffer) SeparateBuffer(texId uint32, clip ClipRectCompose, info CallInfo) {
+func (c *CmdBuffer) SeparateBuffer(tex utils.Texture, clip ClipRectCompose, info CallInfo) {
 	mainRect := clip.MainClipRect
 	innerRect := clip.ClipRect
 
@@ -91,7 +91,7 @@ func (c *CmdBuffer) SeparateBuffer(texId uint32, clip ClipRectCompose, info Call
 	inf := DrawCall{
 		Elems:       c.VertCount - c.lastElems,
 		IndexOffset: c.ofs,
-		TexId:       texId,
+		Texture:     tex,
 		Type:        info.Type,
 	}
 	if !useInnerClip {
@@ -122,7 +122,7 @@ func (c *CmdBuffer) CheckIndicesChange(w widgets.Widget) bool {
 	return l != (c.LastInd + len(vert)/9)
 }
 
-func (c *CmdBuffer) CreateTexturedRect(x, y, w, h float32, texId uint32, coords, clr [4]float32) ([]float32, []int32, int, int) {
+func (c *CmdBuffer) CreateTexturedRect(x, y, w, h float32, texId utils.Texture, coords, clr [4]float32) ([]float32, []int32, int, int) {
 	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, texId, coords, clr)
 	return vert, ind, count, c.LastInd
 }
@@ -168,7 +168,7 @@ func checkSliceForNull(s [4]float32) bool {
 //		inf := DrawCall{
 //			Elems:       c.VertCount - c.lastElems,
 //			IndexOffset: c.ofs,
-//			TexId:       cmd.sb.texid,
+//			Texture:       cmd.sb.texid,
 //		}
 //		if !useInnerClip {
 //			inf.ClipRect = cmd.sb.mainClipRect
@@ -189,14 +189,14 @@ func checkSliceForNull(s [4]float32) bool {
 //	case RectType:
 //		r := cmd.Rect
 //		if r.radius == 0 {
-//			if r.TexId == 0 {
+//			if r.Texture == 0 {
 //				c.RectangleR(r.X, c.displaySize.Y-r.Y, r.W, r.H, r.Clr)
 //			} else {
-//				c.RectangleT(r.X, c.displaySize.Y-r.Y, r.W, r.H, r.TexId, r.coords, r.Clr)
-//				c.SeparateBuffer(r.TexId, clip) // don't forget to slice buffer
+//				c.RectangleT(r.X, c.displaySize.Y-r.Y, r.W, r.H, r.Texture, r.coords, r.Clr)
+//				c.SeparateBuffer(r.Texture, clip) // don't forget to slice buffer
 //			}
 //		} else {
-//			if r.TexId == 0 {
+//			if r.Texture == 0 {
 //				c.roundedRectangle(r.X, c.displaySize.Y-r.Y, r.W, r.H, r.radius, r.shape, r.Clr)
 //			} else {
 //				// TODO: Add textured rounded rect
@@ -225,18 +225,6 @@ func checkSliceForNull(s [4]float32) bool {
 //		c.sepBuf(clip, "LINE_STRIP")
 //	}
 //}
-func (c *CmdBuffer) sepBuf(clip ClipRectCompose, t string) {
-	inf := DrawCall{
-		Elems:       c.VertCount - c.lastElems,
-		IndexOffset: c.ofs,
-		TexId:       0,
-		Type:        t,
-	}
-	inf.ClipRect = clip.MainClipRect
-	c.DrawCalls = append(c.DrawCalls, inf)
-	c.ofs += c.VertCount - c.lastElems
-	c.lastElems = c.VertCount
-}
 
 func (c *CmdBuffer) SendToBuffer(vert []float32, indices []int32, vertCount int, ind int) {
 	c.Vertices = append(c.Vertices, vert...)
@@ -314,7 +302,7 @@ func (c *CmdBuffer) addCharacter(x, y float32, scale float32, texId uint32, info
 	return vert, ind, 6
 }
 
-func (c *CmdBuffer) rectangle(x, y, w, h float32, texId uint32, coords [4]float32, clr [4]float32) ([]float32, []int32, int) {
+func (c *CmdBuffer) rectangle(x, y, w, h float32, texId utils.Texture, coords [4]float32, clr [4]float32) ([]float32, []int32, int) {
 
 	vert := make([]float32, 9*4)
 	ind := make([]int32, 6)

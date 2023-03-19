@@ -216,7 +216,7 @@ func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, texId 
 
 	wnd.mainWidgetSpace.checkVerScroll()
 	var clip = draw.NewClip(draw.EmptyClip, wnd.mainWidgetSpace.ClipRect)
-	wnd.buffer.SeparateBuffer(0, clip, draw.EmptyCallInfo) // Make sure that we didn't miss anything
+	wnd.buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo) // Make sure that we didn't miss anything
 	wnd.mainWidgetSpace.AddVirtualHeight(c.CurrentStyle.BotMargin)
 
 	wnd.mainWidgetSpace.lastVirtualHeight = wnd.mainWidgetSpace.virtualHeight
@@ -224,6 +224,20 @@ func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, texId 
 	wnd.mainWidgetSpace.lastVirtualWidth = wnd.mainWidgetSpace.virtualWidth
 	wnd.mainWidgetSpace.virtualWidth = 0
 }
+
+var emptyTexture = invalidTexture{}
+
+type invalidTexture struct{}
+
+func (e invalidTexture) Width() int { return 0 }
+
+func (e invalidTexture) Height() int { return 0 }
+
+func (e invalidTexture) Bind() {}
+
+func (e invalidTexture) Unbind() {}
+
+func (e invalidTexture) IsValid() bool { return false }
 
 func BeginWindow(windowName string, opened *bool) {
 	if *opened == false {
@@ -323,7 +337,7 @@ func BeginWindow(windowName string, opened *bool) {
 	//DrawRect(wnd.buffer, windowName+"-main", wnd.x, wnd.y, wnd.w, wnd.h, mainWindowClr2)
 	toolbar := wnd.toolbar
 	DrawRoundedRect(wnd.buffer, windowName+"-toolbar", wnd.x, wnd.y, wnd.w, toolbar.h, toolbar.clr, draw.TopRect, 10)
-	wnd.buffer.SeparateBuffer(0, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), draw.EmptyCallInfo)
+	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), draw.EmptyCallInfo)
 
 	if len(c.SelectedTexts) != 0 {
 	}
@@ -357,7 +371,7 @@ func BeginWindow(windowName string, opened *bool) {
 		bound := region.Max
 		DrawRect(wnd.buffer, fmt.Sprint(i)+"tregfg", coords.X, coords.Y, bound.X, bound.Y, softGreen)
 	}
-	wnd.buffer.SeparateBuffer(0, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), draw.EmptyCallInfo)
+	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), draw.EmptyCallInfo)
 }
 
 var step float32 = 100
@@ -384,7 +398,7 @@ func (ws *WidgetSpace) widgetSpaceLogic(hovering, actWind, isScrollable bool, bu
 				scrl := ws.verticalScrollbar
 				DrawRoundedRect(buffer, ws.id+"-vertScroll", scrl.x, scrl.y, scrl.w, scrl.h, scrl.clr, draw.AllRounded, 5)
 				DrawRoundedRect(buffer, ws.id+"-vertScroll-btn", scrl.bX, scrl.bY, scrl.bW, scrl.bH, [4]float32{255, 0, 0, 1}, draw.AllRounded, 5)
-				buffer.SeparateBuffer(0, scrlClip, draw.EmptyCallInfo)
+				buffer.SeparateBuffer(emptyTexture, scrlClip, draw.EmptyCallInfo)
 			}
 		}
 	}
@@ -508,7 +522,7 @@ func Slider(id string, i *float32, min, max float32) {
 	DrawRect(buffer, id+"slider", sl[0], sl[1], sl[2], sl[3], softGreen)
 	btn := slider.BtnSliderPos()
 	DrawRect(buffer, id+"sliderBtn", btn[0], btn[1], btn[2], btn[3], black)
-	wnd.buffer.SeparateBuffer(0, clip, draw.EmptyCallInfo)
+	wnd.buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
 }
 func DrawRect(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]float32) *widgets.Rectangle {
 	return DrawRectEX(buff, id, x, y, w, h, clr, draw.StraightCorners, 0)
@@ -517,10 +531,10 @@ func DrawRoundedRect(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4
 	return DrawRectEX(buff, id, x, y, w, h, clr, shape, radius)
 }
 
-func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texId uint32, texCoords, clr [4]float32, clip draw.ClipRectCompose) {
+func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture utils.Texture, texCoords, clr [4]float32, clip draw.ClipRectCompose) {
 	c := ctx()
 	img := c.getWidget(id, func() widgets.Widget {
-		img := widgets.NewImage2(id, x, y, w, h, texId, texCoords, clr)
+		img := widgets.NewImage2(id, x, y, w, h, texture, texCoords, clr)
 		img.ToggleUpdate()
 		return img
 	}).(*widgets.Image)
@@ -528,13 +542,13 @@ func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texId uint
 
 	if img.Updated || buffer.CheckIndicesChange(img) {
 		img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex = buffer.CreateTexturedRect(x, y,
-			img.Width(), img.Height(), img.TexId, img.TexCoords, img.Color())
+			img.Width(), img.Height(), img.Texture, img.TexCoords, img.Color())
 		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, 0)
 		img.Updated = false
 	} else {
 		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex)
 	}
-	buffer.SeparateBuffer(img.TexId, clip, draw.CallInfo{Type: "image"})
+	buffer.SeparateBuffer(img.Texture, clip, draw.CallInfo{Type: "image"})
 }
 
 func DrawRectEX(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]float32, shape draw.RoundedRectShape, radius int) *widgets.Rectangle {
@@ -895,13 +909,13 @@ func (c *UiContext) DrawButton(x, y float32, btn *widgets.Button, buffer *draw.C
 func (c *UiContext) DrawImage(x, y float32, img *widgets.Image, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
 	if img.Updated || buffer.CheckIndicesChange(img) {
 		img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex = buffer.CreateTexturedRect(x, y,
-			img.Width(), img.Height(), img.TexId, img.TexCoords, img.Color())
+			img.Width(), img.Height(), img.Texture, img.TexCoords, img.Color())
 		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, 0)
 		img.Updated = false
 	} else {
 		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex)
 	}
-	buffer.SeparateBuffer(img.TexId, clip, draw.CallInfo{Type: "image"})
+	buffer.SeparateBuffer(img.Texture, clip, draw.CallInfo{Type: "image"})
 }
 
 func GlobalWidgetSpace(id string, x, y, w, h float32, flag WidgetSpaceFlag, widgFunc func()) {

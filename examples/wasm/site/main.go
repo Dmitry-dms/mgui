@@ -8,7 +8,7 @@ import (
 )
 
 func main() {
-	indexData, err := ioutil.ReadFile("./site/static/index.html")
+	indexData, err := ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/examples/wasm/site/static/index.html")
 	if err != nil {
 		log.Fatalf("Could not read index file: %s\n", err)
 	}
@@ -25,6 +25,25 @@ func main() {
 	//}
 
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		indexData, err = ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/examples/wasm/site/static/index.html")
+		if err != nil {
+			log.Fatalf("Could not read index file: %s\n", err)
+		}
+		w.Write(indexData)
+	})
+
+	http.HandleFunc("/debug.png", func(w http.ResponseWriter, r *http.Request) {
+		indexData, err = ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/debug.png")
+		if err != nil {
+			log.Fatalf("Could not read index file: %s\n", err)
+		}
+		w.Write(indexData)
+	})
+	http.HandleFunc("/atlas.json", func(w http.ResponseWriter, r *http.Request) {
+		indexData, err = ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/atlas.json")
+		if err != nil {
+			log.Fatalf("Could not read index file: %s\n", err)
+		}
 		w.Write(indexData)
 	})
 
@@ -35,7 +54,7 @@ func main() {
 	http.HandleFunc("/bundle.wasm", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/wasm")
 		w.WriteHeader(http.StatusOK)
-		wasmData, err := ioutil.ReadFile("bundle.wasm")
+		wasmData, err := ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/examples/wasm/bundle.wasm")
 		if err != nil {
 			log.Fatalf("Could not read wasm file: %s\n", err)
 		}

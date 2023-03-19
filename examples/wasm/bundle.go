@@ -2,22 +2,38 @@ package main
 
 import (
 	ui "github.com/Dmitry-dms/mgui"
-	"github.com/Dmitry-dms/mgui/examples/wasm/gltypes"
+	"github.com/Dmitry-dms/mgui/sprite_packer"
+	"net/http"
 	"syscall/js"
 )
 
 var (
-	width   int
-	height  int
-	glCtx   js.Value
-	glTypes gltypes.GLTypes
-	done    chan struct{}
-	doc     js.Value
+	width  int
+	height int
+	glCtx  *Context
+	//glTypes gltypes.GLTypes
+	done        chan struct{}
+	doc         js.Value
+	spriteSheet *sprite_packer.SpriteSheet
 )
 
+var sdfAtlas, spritePackerAtlas *Texture
+
 func setCursor(c ui.CursorType) {
-	//cur := Cursor(c)
-	//doc.Get("style").Set("cursor", cur)
+	var cursor string
+	switch c {
+	case ui.HResizeCursor:
+		cursor = "ew-resize"
+	case ui.VResizeCursor:
+		cursor = "ns-resize"
+	case ui.EditCursor:
+		cursor = "crosshair"
+	case ui.ArrowCursor:
+		cursor = "default"
+	case ui.UnknownCursor:
+		cursor = "default"
+	}
+	js.Global().Call("changeCursor", cursor)
 }
 func JSMouseKey(btn int) ui.MouseKey {
 	switch btn {
@@ -32,6 +48,11 @@ func JSMouseKey(btn int) ui.MouseKey {
 	}
 }
 
+var tex Texture
+var tex2 Texture
+var arrowDown Texture
+var custWnd Texture
+
 func JSMouseAction(action int) ui.Action {
 	switch action {
 	case 0:
@@ -44,7 +65,30 @@ func JSMouseAction(action int) ui.Action {
 		return ui.UnknownAction
 	}
 }
-
+func initializeImages() {
+	s, ok := spriteSheet.GetGroup("sprites")
+	if !ok {
+		panic("Could not find sprites group")
+	}
+	for _, info := range s.Contents {
+		if info.Id == "mario" {
+			tex.TexCoords = info.TextCoords
+			tex2.TextureId = spritePackerAtlas.TextureId
+		}
+		if info.Id == "goomba" {
+			tex.TextureId = spritePackerAtlas.TextureId
+			tex2.TexCoords = info.TextCoords
+		}
+		if info.Id == "arrow-down" {
+			arrowDown.TextureId = spritePackerAtlas.TextureId
+			arrowDown.TexCoords = info.TextCoords
+		}
+		if info.Id == "window" {
+			custWnd.TextureId = spritePackerAtlas.TextureId
+			custWnd.TexCoords = info.TextCoords
+		}
+	}
+}
 func main() {
 	// Init Canvas stuff
 	doc = js.Global().Get("document")
@@ -54,27 +98,41 @@ func main() {
 	canvasEl.Set("width", width)
 	canvasEl.Set("height", height)
 
-	//glCtx, _ := NewContext(canvasEl)
+	glCtx, _ := NewContext(canvasEl)
 
-	glCtx = canvasEl.Call("getContext", "webgl2")
-	if glCtx.IsUndefined() {
-		glCtx = canvasEl.Call("getContext", "experimental-webgl")
+	renderer := NewWebGLRenderer(glCtx)
+
+	cl := http.Client{}
+	image, err := cl.Get("http://localhost:8080/debug.png")
+	if err != nil {
+		panic(err)
 	}
-	// once again
-	if glCtx.IsUndefined() {
-		js.Global().Call("alert", "browser might not support webgl")
-		return
+
+	json, err := cl.Get("http://localhost:8080/atlas.json")
+	if err != nil {
+		panic(err)
 	}
+
+	//b, err := ioutil.ReadAll(json.Body)
+	//if err != nil {
+	//	panic(err)
+	//}
+	//println(string(b))
+
+	spriteSheet, err = sprite_packer.GetSpriteSheet(json.Body, image.Body)
+	if err != nil {
+		panic(err)
+	}
+	spritePackerAtlas = renderer.UploadRGBATextureFromMemory(spriteSheet.Image())
+	spriteSheet.ClearImage() // after we transferred it into GPU, we don't need it anymore
+
+	initializeImages()
 
 	done = make(chan struct{}, 0)
-
-	// Get some WebGL bindings
-	glTypes.New(glCtx)
 
 	js.Global().Get("console").Call("log", js.Global().Get("Cur"))
 
 	js.Global().Get("console").Call("log", "VERSION: ", glCtx.Call("getParameter", glCtx.Get("SHADING_LANGUAGE_VERSION")))
-	renderer := NewWebGLRenderer(glCtx)
 
 	ui.AddRenderer(renderer)
 
@@ -83,16 +141,17 @@ func main() {
 	ui.SetChangeCursorFunc(setCursor)
 	var open = true
 
-	//glCtx.Viewport(0, 0, width, height)
-	glCtx.Call("viewport", 0, 0, width, height) // Viewport size
-	js.Global().Get("console").Call("log", "STARTUP!!!!")
-	renderer.renderFrame = js.FuncOf(func(this js.Value, args []js.Value) interface{} {
-		//glCtx.ClearColor(0.5, 0.5, 0.5, 0.9)
-		//glCtx.ClearDepth(1.0)
-		glCtx.Call("clearColor", 0.5, 0.5, 0.5, 0.9) // Color the screen is cleared to
-		glCtx.Call("clearDepth", 1.0)                // Z value that is set to the Depth buffer every frame
+	glCtx.Viewport(0, 0, width, height)
 
-		glCtx.Call("depthFunc", glTypes.LEqual)
+	glCtx.Enable(glCtx.BLEND)
+	glCtx.BlendFunc(glCtx.SRC_ALPHA, glCtx.ONE_MINUS_SRC_ALPHA)
+
+	js.Global().Get("console").Call("log", "STARTUP!!!!")
+	js.Global().Get("console").Call("log", "TEXID", glCtx.Value.Call("isTexture", spritePackerAtlas.TextureId))
+	renderer.renderFrame = js.FuncOf(func(this js.Value, args []js.Value) interface{} {
+		glCtx.ClearColor(0.5, 0.5, 0.5, 0.9)
+		glCtx.ClearDepth(1.0)
+		glCtx.DepthFunc(glCtx.LEQUAL)
 
 		ui.NewFrame([2]float32{float32(width), float32(height)})
 		//ui.GlobalWidgetSpace("sfdfds", 0, 0, 300, 500, ui.Default, func() {
@@ -106,6 +165,8 @@ func main() {
 		if ui.Button("btn") {
 			js.Global().Get("console").Call("log", "PRESSED!!!!!")
 		}
+
+		//ui.Image("fdffd", 100, 100, uint32(tex.TextureId), tex.TexCoords)
 		//})
 
 		ui.EndWindow()
@@ -117,8 +178,7 @@ func main() {
 
 	js.Global().Call("requestAnimationFrame", renderer.renderFrame)
 
-	//js.Global().Set("exit", js.FuncOf(exit))
-
+	js.Global().Set("exit", js.FuncOf(exit))
 	<-done
 	renderer.renderFrame.Release()
 }

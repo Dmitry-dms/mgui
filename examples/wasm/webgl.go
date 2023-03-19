@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/Dmitry-dms/mgui/draw"
 	"github.com/Dmitry-dms/mgui/examples/wasm/gltypes"
+	"image"
 	"io/ioutil"
 	"strings"
 	"syscall/js"
@@ -29,20 +30,16 @@ const (
 
 type WebGLRenderer struct {
 	programID, vbo, ebo js.Value
-	gl                  js.Value
+	gl                  *Context
 	renderFrame         js.Func
 }
 
-func CreateShader(source string, gl js.Value, typ js.Value) js.Value {
-	//js.Global().Get("console").Call("log", source)
-	shaderId := gl.Call("createShader", typ)
-	//shaderId := gl.CreateShader(typ)
-	//gl.ShaderSource(shaderId, source)
-	//gl.CompileShader(shaderId)
-	gl.Call("shaderSource", shaderId, source)
-	gl.Call("compileShader", shaderId)
-
-	js.Global().Get("console").Call("log", gl.Call("getShaderInfoLog", shaderId))
+func CreateShader(source string, gl *Context, typ js.Value) js.Value {
+	shaderId := gl.CreateShader(typ)
+	gl.ShaderSource(shaderId, source)
+	gl.CompileShader(shaderId)
+	js.Global().Get("console").Call("log", "shaderId", shaderId)
+	js.Global().Get("console").Call("log", gl.GetShaderInfoLog(shaderId))
 	return shaderId
 }
 
@@ -90,7 +87,7 @@ void main()
 
 }`
 
-func LoadShaders(path string, gl js.Value) (js.Value, js.Value) {
+func LoadShaders(path string, gl *Context) (js.Value, js.Value) {
 	file, err := ioutil.ReadFile(path)
 	if err != nil {
 		js.Global().Get("console").Call("log", "Hello world Go/wasm!")
@@ -112,41 +109,34 @@ func LoadShaders(path string, gl js.Value) (js.Value, js.Value) {
 	}
 
 	js.Global().Get("console").Call("log", "creating shaders")
-	vertId := CreateShader(vertSrcOrig, gl, glTypes.VertexShader)
-	fragId := CreateShader(fragSrcOrig, gl, glTypes.FragmentShader)
+	vertId := CreateShader(vertSrcOrig, gl, gl.VERTEX_SHADER)
+	fragId := CreateShader(fragSrcOrig, gl, gl.FRAGMENT_SHADER)
 
 	return vertId, fragId
 }
 
-func CreateProgram(path string, gl js.Value) js.Value {
+func CreateProgram(path string, gl *Context) js.Value {
 
 	vert, frag := LoadShaders(path, gl)
-	// Create a shader program object to store
-	// the combined shader program
-	shaderProgram := gl.Call("createProgram")
-	//shaderProgram := gl.CreateProgram()
-	//gl.AttachShader(shaderProgram, vert)
-	//gl.AttachShader(shaderProgram, frag)
-	//gl.LinkProgram(shaderProgram)
-	gl.Call("attachShader", shaderProgram, vert)
-	gl.Call("attachShader", shaderProgram, frag)
-	gl.Call("linkProgram", shaderProgram)
 
-	js.Global().Get("console").Call("log", "program log", gl.Call("getProgramInfoLog", shaderProgram).String())
-	//gl.DeleteShader(vert)
-	//gl.DeleteShader(frag)
+	shaderProgram := gl.CreateProgram()
+	gl.AttachShader(shaderProgram, vert)
+	gl.AttachShader(shaderProgram, frag)
+	gl.LinkProgram(shaderProgram)
+
+	js.Global().Get("console").Call("log", "program log", gl.GetProgramInfoLog(shaderProgram))
+	gl.DeleteShader(vert)
+	gl.DeleteShader(frag)
 
 	return shaderProgram
 }
 
-func NewWebGLRenderer(gl js.Value) *WebGLRenderer {
+func NewWebGLRenderer(gl *Context) *WebGLRenderer {
 	renderer := WebGLRenderer{}
 	s := CreateProgram("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/examples/gui.glsl", gl)
 	renderer.programID = s
-	vertexBuffer := gl.Call("createBuffer")
-	indexBuffer := gl.Call("createBuffer")
-	//vertexBuffer := gl.CreateBuffer()
-	//indexBuffer := gl.CreateBuffer()
+	vertexBuffer := gl.CreateBuffer()
+	indexBuffer := gl.CreateBuffer()
 
 	renderer.vbo = vertexBuffer
 	renderer.ebo = indexBuffer
@@ -158,52 +148,104 @@ func NewWebGLRenderer(gl js.Value) *WebGLRenderer {
 func (w *WebGLRenderer) NewFrame() {
 
 }
+
+func (w *WebGLRenderer) UploadRGBATextureFromMemory(data image.Image) *Texture {
+	width := data.Bounds().Max.X
+	height := data.Bounds().Max.Y
+	pixels := make([]byte, width*height*4)
+	bIndex := 0
+
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			//r, _, _, _ := data.At(x, y).RGBA()
+			r, g, b, a := data.At(x, y).RGBA()
+			rb := byte(r)
+			gb := byte(g)
+			bb := byte(b)
+			ab := byte(a)
+			pixels[bIndex] = rb
+			bIndex++
+			pixels[bIndex] = gb
+			bIndex++
+			pixels[bIndex] = bb
+			bIndex++
+			//if rb == 0 && gb == 0 && bb == 0 {
+			if ab == 0 {
+				pixels[bIndex] = byte(0)
+				//} else if rb <= 150 && gb <= 150 && bb <= 150 { // removes char outlining
+				//	pixels[bIndex] = byte(0)
+			} else {
+				//fmt.Println(r, g, b)
+				pixels[bIndex] = ab
+			}
+			bIndex++
+		}
+	}
+	gl := w.gl
+	texture := gl.CreateTexture()
+	gl.BindTexture(gl.TEXTURE_2D, texture)
+
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+
+	js.Global().Get("console").Call("log", "TEXTURE_ID", texture)
+
+	//gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, gltypes.SliceToTypedArray(pixels))
+	gl.Call("texImage2D", gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, gltypes.SliceToTypedArray(pixels))
+
+	textureStruct := Texture{
+		TextureId: texture,
+		Width:     int32(width),
+		Height:    int32(height),
+	}
+	pixels = nil
+	return &textureStruct
+}
+
+type Texture struct {
+	Filepath  string   `json:"filepath"`
+	TextureId js.Value `json:"texture_id"`
+	Width     int32    `json:"texture_width"`
+	Height    int32    `json:"texture_height"`
+	TexCoords [4]float32
+}
+
 func (w *WebGLRenderer) SetVertexAttribPointer(index int, size int, xtype js.Value, stride, offset int) {
 	var memSize int = 4
 
-	//w.gl.VertexAttribPointer(index, size, xtype, false, stride, offset*memSize)
-	//w.gl.EnableVertexAttribArray(index)
-	w.gl.Call("vertexAttribPointer", index, size, xtype, false, int32(stride), offset*memSize)
-	w.gl.Call("enableVertexAttribArray", index)
+	w.gl.VertexAttribPointer(index, size, xtype, false, stride, offset*memSize)
+	w.gl.EnableVertexAttribArray(index)
 }
 
 func (w *WebGLRenderer) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 	displayWidth := displaySize[0]
 	displayHeight := displaySize[1]
 
-	js.Global().Get("console").Call("log", displayWidth, displayHeight)
+	//js.Global().Get("console").Call("log", displayWidth, displayHeight)
 
 	gl := w.gl
 
-	gl.Call("useProgram", w.programID)
-	//gl.UseProgram(w.programID)
-	//vaoId := gl.Call("createVertexArray")
-	//gl.Call("bindVertexArray", vaoId)
+	gl.UseProgram(w.programID)
 
-	//vaoId := gl.CreateVertexArray()
-	//gl.BindVertexArray(vaoId)
+	vaoId := gl.CreateVertexArray()
+	gl.BindVertexArray(vaoId)
 
-	//gl.BindBuffer(gl.ARRAY_BUFFER, w.vbo)
-	gl.Call("bindBuffer", glTypes.ArrayBuffer, w.vbo)
+	gl.BindBuffer(gl.ARRAY_BUFFER, w.vbo)
 
-	w.SetVertexAttribPointer(0, posSize, glTypes.Float, vertexSize*4, posOffset)
-	w.SetVertexAttribPointer(1, colorSize, glTypes.Float, vertexSize*4, colorOffset)
-	w.SetVertexAttribPointer(2, texCoordsSize, glTypes.Float, vertexSize*4, texCoordsOffset)
-	w.SetVertexAttribPointer(3, texIdSize, glTypes.Float, vertexSize*4, texIdOffset)
+	w.SetVertexAttribPointer(0, posSize, gl.FLOAT, vertexSize*4, posOffset)
+	w.SetVertexAttribPointer(1, colorSize, gl.FLOAT, vertexSize*4, colorOffset)
+	w.SetVertexAttribPointer(2, texCoordsSize, gl.FLOAT, vertexSize*4, texCoordsOffset)
+	w.SetVertexAttribPointer(3, texIdSize, gl.FLOAT, vertexSize*4, texIdOffset)
 
-	gl.Call("enable", gl.Get("SCISSOR_TEST"))
-	//gl.Enable(gl.SCISSOR_TEST)
+	gl.Enable(gl.SCISSOR_TEST)
 
-	//gl.BindBuffer(gl.ARRAY_BUFFER, w.vbo)
-	//gl.BufferData(gl.ARRAY_BUFFER, gltypes.SliceToTypedArray(buffer.Vertices), gl.STREAM_DRAW)
-	gl.Call("bindBuffer", glTypes.ArrayBuffer, w.vbo)
-	gl.Call("bufferData", glTypes.ArrayBuffer, gltypes.SliceToTypedArray(buffer.Vertices), gl.Get("STREAM_DRAW"))
+	gl.BindBuffer(gl.ARRAY_BUFFER, w.vbo)
+	gl.BufferData(gl.ARRAY_BUFFER, gltypes.SliceToTypedArray(buffer.Vertices), gl.STREAM_DRAW)
 
-	gl.Call("bindBuffer", glTypes.ElementArrayBuffer, w.ebo)
-	gl.Call("bufferData", glTypes.ElementArrayBuffer, gltypes.SliceToTypedArray(buffer.Indices), gl.Get("STREAM_DRAW"))
-
-	//gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, w.ebo)
-	//gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, gltypes.SliceToTypedArray(buffer.Indices), gl.STREAM_DRAW)
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, w.ebo)
+	gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, gltypes.SliceToTypedArray(buffer.Indices), gl.STREAM_DRAW)
 
 	orthoProjection := [16]float32{
 		2.0 / displayWidth, 0.0, 0.0, 0.0,
@@ -211,17 +253,13 @@ func (w *WebGLRenderer) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 		0.0, 0.0, -2.0, 0.0,
 		-1.0, -1.0, -1.0, 1.0,
 	}
-	//ProjectionMatrix := gl.GetUniformLocation(w.programID, "uProjection")
-	ProjectionMatrix := gl.Call("getUniformLocation", w.programID, "uProjection")
-	//gl.UseProgram(w.programID)
-	gl.Call("useProgram", w.programID)
+	ProjectionMatrix := gl.GetUniformLocation(w.programID, "uProjection")
+	gl.UseProgram(w.programID)
 
 	var projMatrixBuffer *[16]float32
 	projMatrixBuffer = (*[16]float32)(unsafe.Pointer(&orthoProjection))
 	typedProjMatrixBuffer := gltypes.SliceToTypedArray([]float32((*projMatrixBuffer)[:]))
-	gl.Call("uniformMatrix4fv", ProjectionMatrix, false, typedProjMatrixBuffer)
-
-	//gl.UniformMatrix4fv(ProjectionMatrix, false, typedProjMatrixBuffer)
+	gl.UniformMatrix4fv(ProjectionMatrix, false, typedProjMatrixBuffer)
 
 	for _, cmd := range buffer.DrawCalls {
 
@@ -233,17 +271,13 @@ func (w *WebGLRenderer) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 		h := int(clipRect[3])
 
 		y = int(displayHeight) - (y + h)
-		//gl.Scissor(x, y, w, h)
-		gl.Call("scissor", x, y, w, h)
-		//gl.DrawElements(gl.TRIANGLES, int32(cmd.Elems), gl.UNSIGNED_INT, cmd.IndexOffset*4)
-		gl.Call("drawElements", glTypes.Triangles, int32(cmd.Elems), gl.Get("UNSIGNED_INT"), cmd.IndexOffset*4)
+		gl.Scissor(x, y, w, h)
+
+		gl.DrawElements(gl.TRIANGLES, int32(cmd.Elems), gl.UNSIGNED_INT, cmd.IndexOffset*4)
 	}
 	js.Global().Call("requestAnimationFrame", w.renderFrame)
 
 	//gl.UseProgram(js.Null())
-	//gl.DeleteVertexArray(vaoId)
-	//gl.Disable(gl.SCISSOR_TEST)
-	//gl.Call("useProgram", 0)
-	//gl.Call("deleteVertexArray", vaoId)
-	gl.Call("disable", gl.Get("SCISSOR_TEST"))
+	gl.DeleteVertexArray(vaoId)
+	gl.Disable(gl.SCISSOR_TEST)
 }

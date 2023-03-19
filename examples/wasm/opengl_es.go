@@ -413,7 +413,7 @@ func (c *Context) BindRenderbuffer(target js.Value, renderbuffer js.Value) {
 }
 
 // Binds a named texture object to a target.
-func (c *Context) BindTexture(target int, texture js.Value) {
+func (c *Context) BindTexture(target, texture js.Value) {
 	c.Call("bindTexture", target, texture)
 }
 
@@ -907,12 +907,12 @@ func (c *Context) ShaderSource(shader js.Value, source string) {
 // public function stencilOpSeparate(face:GLenum, fail:GLenum, zfail:GLenum, zpass:GLenum) : Void;
 
 // Loads the supplied pixel data into a texture.
-func (c *Context) TexImage2D(target, level, internalFormat, format, kind int, image js.Value) {
+func (c *Context) TexImage2D(target js.Value, level int, internalFormat, format, kind, image js.Value) {
 	c.Call("texImage2D", target, level, internalFormat, format, kind, image)
 }
 
 // Sets texture parameters for the current texture unit.
-func (c *Context) TexParameteri(target int, pname int, param int) {
+func (c *Context) TexParameteri(target, pname, param js.Value) {
 	c.Call("texParameteri", target, pname, param)
 }
 
