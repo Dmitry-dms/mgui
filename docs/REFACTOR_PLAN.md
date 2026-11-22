@@ -210,13 +210,14 @@ type Batch struct {
 
 **Задачи**
 
-- [ ] Ветка `refactor/render` от `rework_widgets_system`; `go.mod` на актуальную версию Go; `gofmt ./...`.
-- [ ] Убрать `debugDrawS` (`window.go:1030`), `fmt.Println("clcd")`, красный скроллбар.
-- [ ] `SetCursor`: no-op по умолчанию или обязательный параметр конструктора.
-- [ ] Убрать абсолютный путь `C:/Windows/Fonts/times.ttf` — положить шрифт в `examples/assets`.
-- [ ] Зафиксировать ассеты (`atlas.json`, `test.json`, `test.png`, `debug.png`) и путь запуска примеров.
-- [ ] CI: `go build` ядра без cgo, `go vet`; отдельный job с MinGW для GL.
-- [ ] Golden: скриншот демо + список ассетов и параметров окна.
+- [x] Ветка `refactor/render` от `wip/backup-2023`; `go.mod` → `go 1.27.4`; `gofmt ./...`.
+- [x] Убрать `debugDrawS`, `fmt.Println("clcd")`, красный ховер картинок и красный скроллбар.
+- [x] `SetCursor`: no-op по умолчанию, `SetChangeCursorFunc` стал опциональным.
+- [x] Шрифт: флаг `-font` + `examples/assets/font.ttf` с откатом на `C:/Windows/Fonts/times.ttf` (сам файл шрифта пока не коммитится).
+- [x] Ассеты (`atlas.json`, `test.json`, `test.png`, `debug.png`) на месте; `test.json` добавлен в git.
+- [x] CI: `.github/workflows/ci.yml` — ядро без cgo (`build` + `vet -composites=false`) и GL-job с MinGW.
+- [x] Golden: `-screenshot` режим, детерминированные позиции окон, `docs/golden/demo.png` + README.
+- [x] Бонус: окна больше не создаются за границей экрана, добавлен `ui.SetWindowPosition`; шейдер встроен через `//go:embed`.
 
 **Артефакты:** `.github/workflows/ci.yml`, `docs/golden/`, правки в `window.go`, `io.go`, `context.go`.
 
