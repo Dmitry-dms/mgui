@@ -110,7 +110,7 @@ const (
 	scrollChange           = 2
 )
 
-func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, texId uint32, textCoords [4]float32, widgFunc func()) {
+func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, texture utils.Texture, textCoords [4]float32, widgFunc func()) {
 	c := ctx()
 	var wnd *Window
 	wnd, ok := c.windowCache.Get(id)
@@ -196,12 +196,12 @@ func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, texId 
 	//// Maybe in future I will change text selection algorithm and rework this.
 	//for _, region := range wnd.textRegions {
 	//	b := region.Min
-	//	wnd.buffer.CreateRect(b.X, b.Y, region.Width(), region.ContentHeight(), 0, draw.StraightCorners, 0,
+	//	wnd.buffer.CreateRect(b.X, b.Y, region.width(), region.ContentHeight(), 0, draw.StraightCorners, 0,
 	//		softGreen, wnd.DefaultClip())
 	//}
 
-	DrawImage(wnd.buffer, "custom-wnd-back-"+id, wnd.x, wnd.y, wnd.w, wnd.h, texId,
-		textCoords, whiteColor, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}))
+	DrawImage(wnd.buffer, "custom-wnd-back-"+id, wnd.x, wnd.y, wnd.w, wnd.h, texture,
+		whiteColor, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}))
 	c.windowStack.Push(wnd)
 
 	widgFunc()
@@ -229,15 +229,22 @@ var emptyTexture = invalidTexture{}
 
 type invalidTexture struct{}
 
+func (e invalidTexture) Activate(i int) {
+
+}
+
 func (e invalidTexture) Width() int { return 0 }
 
 func (e invalidTexture) Height() int { return 0 }
 
-func (e invalidTexture) Bind() {}
+func (e invalidTexture) Bind(target int) {}
 
-func (e invalidTexture) Unbind() {}
+func (e invalidTexture) Unbind()        {}
+func (e invalidTexture) UV() [4]float32 { return [4]float32{} }
 
 func (e invalidTexture) IsValid() bool { return false }
+
+func (e invalidTexture) OpenglId() uint32 { return 0 }
 
 func BeginWindow(windowName string, opened *bool) {
 	if *opened == false {
@@ -247,6 +254,7 @@ func BeginWindow(windowName string, opened *bool) {
 
 	wnd, ok := c.windowCache.Get(windowName)
 	if !ok {
+
 		r := rand.Intn(500)
 		g := rand.Intn(300)
 		wnd = NewWindow(defx+float32(r), defy+float32(g), defw, defh)
@@ -357,11 +365,11 @@ func BeginWindow(windowName string, opened *bool) {
 
 		//txt, _, _, _, out := c.TextEX(wnd.mainWidgetSpace, windowName+"-txt", windowName, 0, DefaultTextFlag)
 		//if out { // Prevent cursor changing because we draw it outside main widget space
-		//	wnd.mainWidgetSpace.addCursor(-txt.Width(), -txt.ContentHeight())
-		//	wnd.mainWidgetSpace.AddVirtualWH(-txt.Width(), -txt.ContentHeight())
+		//	wnd.mainWidgetSpace.addCursor(-txt.width(), -txt.ContentHeight())
+		//	wnd.mainWidgetSpace.AddVirtualWH(-txt.width(), -txt.ContentHeight())
 		//}
-		//txt.UpdatePosition([4]float32{wnd.x, wnd.y, txt.Width(), txt.ContentHeight()})
-		//c.DrawText(wnd.x, wnd.y, txt, c.font.TextureId, wnd.buffer, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}))
+		//txt.UpdatePosition([4]float32{wnd.x, wnd.y, txt.width(), txt.ContentHeight()})
+		//c.DrawText(wnd.x, wnd.y, txt, c.font.Texture, wnd.buffer, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}))
 	}
 
 	// Draw selected text regions. We do it here because we don't want to draw it in front of text.
@@ -447,8 +455,8 @@ func (c *UiContext) TextButtonEX(wnd *Window, ws *WidgetSpace, id string, msg st
 
 	btn, x, y, isRow, out = c.ButtonEX(ws, id+"-btn", txt.Width()+padding.WidthSum(), txt.Height()+padding.HeightSum())
 	if out {
-		//ws.addCursor(-btn.Width(), -btn.Height())
-		//ws.AddVirtualWH(-btn.Width(), -btn.Height())
+		//ws.addCursor(-btn.width(), -btn.height())
+		//ws.AddVirtualWH(-btn.width(), -btn.height())
 		return
 	}
 	hovered = IsHovered(wnd, ws, btn)
@@ -485,7 +493,7 @@ func TextButton(id string, msg string) bool {
 
 	txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
 
-	c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.TextureId, buffer, clip)
+	c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
 	return clicked
 }
 
@@ -531,10 +539,10 @@ func DrawRoundedRect(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4
 	return DrawRectEX(buff, id, x, y, w, h, clr, shape, radius)
 }
 
-func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture utils.Texture, texCoords, clr [4]float32, clip draw.ClipRectCompose) {
+func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture utils.Texture, clr [4]float32, clip draw.ClipRectCompose) {
 	c := ctx()
 	img := c.getWidget(id, func() widgets.Widget {
-		img := widgets.NewImage2(id, x, y, w, h, texture, texCoords, clr)
+		img := widgets.NewImage2(id, x, y, w, h, texture, clr)
 		img.ToggleUpdate()
 		return img
 	}).(*widgets.Image)
@@ -751,7 +759,7 @@ func TextInput(id string, w, h float32, message *string) {
 		//	DrawRect(buffer, id+"cursor", x+xc, y+yc, wc, hc, red)
 		//}
 		//buffer.SeparateBuffer(0, clip)
-		c.DrawText(x, y, txt, c.font.TextureId, buffer, clip)
+		c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
 	})
 	// It is necessary to always monitor the state of the focused text.
 	if c.FocusedTextInput == txt && c.io.MouseClicked[0] {
@@ -799,7 +807,7 @@ func TextFitted(id string, w float32, msg string) {
 	}
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 
-	c.DrawText(x, y, txt, c.font.TextureId, buffer, clip)
+	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
 }
 
 func (wnd *Window) DefaultClip() draw.ClipRectCompose {
@@ -867,9 +875,9 @@ func (c *UiContext) TextEX(ws *WidgetSpace, id string, msg string, newWidth floa
 	return
 }
 
-func (c *UiContext) ImageEX(ws *WidgetSpace, id string, w, h float32, texId uint32, texCoords, clr [4]float32) (img *widgets.Image, x, y float32, isRow, outOfWs bool) {
+func (c *UiContext) ImageEX(ws *WidgetSpace, id string, w, h float32, texture utils.Texture, clr [4]float32) (img *widgets.Image, x, y float32, isRow, outOfWs bool) {
 	img = c.getWidget(id, func() widgets.Widget {
-		img2 := widgets.NewImage2(id, ws.cursorX, ws.cursorY, w, h, texId, texCoords, clr)
+		img2 := widgets.NewImage2(id, ws.cursorX, ws.cursorY, w, h, texture, clr)
 		img2.Updated = true
 		return img2
 	}).(*widgets.Image)
@@ -904,7 +912,7 @@ func (c *UiContext) DrawButton(x, y float32, btn *widgets.Button, buffer *draw.C
 	} else {
 		buffer.SendToBuffer(btn.Vertices, btn.Indices, btn.VertCount, btn.LastBufferIndex)
 	}
-	buffer.SeparateBuffer(0, clip, draw.EmptyCallInfo)
+	buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
 }
 func (c *UiContext) DrawImage(x, y float32, img *widgets.Image, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
 	if img.Updated || buffer.CheckIndicesChange(img) {
@@ -940,30 +948,30 @@ func GlobalWidgetSpace(id string, x, y, w, h float32, flag WidgetSpaceFlag, widg
 	})
 }
 
-func GlobalImage(id string, x, y, w, h float32, texId uint32, texCoords [4]float32) bool {
-	c := ctx()
-	var ws *WidgetSpace
-	var clicked bool
-	ws = c.subWidgetSpaceHelper(nil, c.globalBuffer, "wsp-"+id, x, y, w, h, IgnoreClipping, func() {
-		ws = c.getWidgetSpace("wsp-"+id, w, h, IgnoreClipping)
-		img, x, y, isRow, out := c.ImageEX(ws, id, w, h, texId, texCoords, whiteColor)
-		if out {
-			return
-		}
-		hovered := utils.PointInRect(c.io.MousePos, utils.NewRectS(img.BoundingBox()))
-		clicked = hovered && c.io.MouseClicked[0]
-		if hovered {
-			img.SetColor(red)
-		} else {
-			img.SetColor(whiteColor)
-		}
-		clip, buff := ws.UpdateWidgetPosition(x, y, isRow, nil, img)
-
-		c.DrawImage(x, y, img, buff, clip)
-	})
-
-	return clicked
-}
+//func GlobalImage(id string, x, y, w, h float32, texId uint32, texCoords [4]float32) bool {
+//	c := ctx()
+//	var ws *WidgetSpace
+//	var clicked bool
+//	ws = c.subWidgetSpaceHelper(nil, c.globalBuffer, "wsp-"+id, x, y, w, h, IgnoreClipping, func() {
+//		ws = c.getWidgetSpace("wsp-"+id, w, h, IgnoreClipping)
+//		img, x, y, isRow, out := c.ImageEX(ws, id, w, h, texId, texCoords, whiteColor)
+//		if out {
+//			return
+//		}
+//		hovered := utils.PointInRect(c.io.MousePos, utils.NewRectS(img.BoundingBox()))
+//		clicked = hovered && c.io.MouseClicked[0]
+//		if hovered {
+//			img.SetColor(red)
+//		} else {
+//			img.SetColor(whiteColor)
+//		}
+//		clip, buff := ws.UpdateWidgetPosition(x, y, isRow, nil, img)
+//
+//		c.DrawImage(x, y, img, buff, clip)
+//	})
+//
+//	return clicked
+//}
 
 func (c *UiContext) IsWidgetSpaceAvailable() (wnd *Window, ws *WidgetSpace) {
 	wnd = c.getPeekWindow()
@@ -989,7 +997,7 @@ func IsHovered(wnd *Window, ws *WidgetSpace, w widgets.Widget) (hovered bool) {
 	return
 }
 
-func Image(id string, w, h float32, texId uint32, texCoords [4]float32) bool {
+func Image(id string, w, h float32, texture utils.Texture) bool {
 	c := ctx()
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
@@ -998,7 +1006,7 @@ func Image(id string, w, h float32, texId uint32, texCoords [4]float32) bool {
 		return false
 	}
 
-	img, x, y, isRow, out := c.ImageEX(ws, id, w, h, texId, texCoords, whiteColor)
+	img, x, y, isRow, out := c.ImageEX(ws, id, w, h, texture, whiteColor)
 	if out {
 		return false
 	}
@@ -1012,7 +1020,8 @@ func Image(id string, w, h float32, texId uint32, texCoords [4]float32) bool {
 		img.SetColor(whiteColor)
 	}
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, img)
-
+	//println(int(x))
+	//js.Global().Get("console").Call("log", "img", x, y)
 	c.DrawImage(x, y, img, buffer, clip)
 	return clicked
 }
@@ -1040,21 +1049,21 @@ func Text(id string, msg string, flag widgets.TextFlag) {
 	}
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 
-	c.DrawText(x, y, txt, c.font.TextureId, buffer, clip)
+	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
 	wnd.debugDrawS(txt.BoundingBox())
-	//wnd.buffer.SeparateBuffer(0, clip)
+	buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
 }
 
-func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texid uint32, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
+func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture utils.Texture, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
 	if txt.Updated || buffer.CheckIndicesChange(txt) {
-		txt.Vertices, txt.Indices, txt.VertCount, txt.LastBufferIndex = buffer.CreateText(x, y, txt, txt.Scale, *c.font)
+		txt.Vertices, txt.Indices, txt.VertCount, txt.LastBufferIndex = buffer.CreateText(x, y, txt, txt.Scale)
 		buffer.SendToBuffer(txt.Vertices, txt.Indices, txt.VertCount, 0)
 		txt.Updated = false
 	} else {
 		buffer.SendToBuffer(txt.Vertices, txt.Indices, txt.VertCount, txt.LastBufferIndex)
 	}
 	// TODO(@Dmitry-dms): Is there a way to place all text widgets on screen in 1 draw call? However, we may lose the ability to trim the text within the boundaries.
-	buffer.SeparateBuffer(texid, clip, draw.CallInfo{Type: c.font.Type})
+	buffer.SeparateBuffer(texture, clip, draw.CallInfo{Type: c.font.Type})
 }
 func (ws *WidgetSpace) UpdateWidgetPosition(xPos, yPos float32, isRow bool, wnd *Window, w widgets.Widget) (clip draw.ClipRectCompose, buffer *draw.CmdBuffer) {
 	c := ctx()
@@ -1141,7 +1150,7 @@ func TreeNode(id string, msg string, widgFunc func()) bool {
 
 	txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
 
-	c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.TextureId, buffer, clip)
+	c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
 	if btn.IsActive {
 		x += 50 // TODO(@Dmitry-dms): remove this literal
 		childWs := c.subWidgetSpaceHelper(wnd, wnd.buffer, id, x, y+btn.Height(), 0, 0, NotScrollable|Resizable, widgFunc)
@@ -1240,7 +1249,7 @@ func (c *UiContext) setActiveWidget(id string) {
 	c.ActiveWidget = id
 }
 
-func Selection(id string, index *int, data []string, texId uint32, texCoords [4]float32) {
+func Selection(id string, index *int, data []string, arrowBtn utils.Texture) {
 	c := ctx()
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
@@ -1262,7 +1271,7 @@ func Selection(id string, index *int, data []string, texId uint32, texCoords [4]
 			}).(*widgets.Selection)
 
 			// arrow button
-			img, _, imgY, _, out := c.ImageEX(ws, id+"sel-arrow", s.Height(), s.Height(), texId, texCoords, whiteColor)
+			img, _, imgY, _, out := c.ImageEX(ws, id+"sel-arrow", s.Height(), s.Height(), arrowBtn, whiteColor)
 			if out {
 				return
 			}
@@ -1274,6 +1283,7 @@ func Selection(id string, index *int, data []string, texId uint32, texCoords [4]
 			DrawRect(wnd.buffer, id+"sel-rect", originX, originY, s.Width(), s.Height(), whiteColor)
 
 			wnd.currentWidgetSpace.UpdateWidgetPosition(originX, originY, isRow, wnd, s)
+			wnd.buffer.SeparateBuffer(emptyTexture, wnd.DefaultClip(), draw.EmptyCallInfo)
 
 			c.DrawImage(originX+s.Width()-img.Width(), imgY, img, wnd.buffer, wnd.DefaultClip())
 
@@ -1281,7 +1291,7 @@ func Selection(id string, index *int, data []string, texId uint32, texCoords [4]
 
 			txtClip := wnd.DefaultClip()
 			txtClip.ClipRect[2] = txtClip.ClipRect[2] - img.Width()
-			c.DrawText(originX+padding.Left, originY+padding.Top, txt, c.font.TextureId, wnd.buffer, txtClip)
+			c.DrawText(originX+padding.Left, originY+padding.Top, txt, c.font.Texture, wnd.buffer, txtClip)
 
 			if clicked {
 				fmt.Println("clcd")
@@ -1311,7 +1321,7 @@ func Selection(id string, index *int, data []string, texId uint32, texCoords [4]
 
 			txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
 
-			c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.TextureId, buffer, clip)
+			c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
 		}
 	})
 }
@@ -1483,7 +1493,7 @@ func (c *UiContext) subWidgetSpaceHelperEx(wnd *Window, buff *draw.CmdBuffer, id
 			//TODO: Add textured rect method
 			//wnd.buffer.CreateTexturedRect()
 		}
-		buff.SeparateBuffer(0, ws.Clip(), draw.EmptyCallInfo)
+		buff.SeparateBuffer(emptyTexture, ws.Clip(), draw.EmptyCallInfo)
 	}
 
 	widgFunc()
@@ -1582,6 +1592,7 @@ func TabBar(id string, width, height float32, widgFunc func()) {
 	var rowHeight, rowWidth float32
 	childWs := c.subWidgetSpaceHelper(wnd, wnd.buffer, id, x, y, 0, 0, Resizable|NotScrollable, func() {
 		DrawRect(wnd.buffer, id+"background", x, y, tab.Width(), tab.Height(), softGreen)
+		//wnd.buffer.SeparateBuffer(emptyTexture, wnd.DefaultClip(), draw.CallInfo{Type: "filledImage"})
 		cr := wnd.currentWidgetSpace
 		Row("t4trgrg", widgets.NoAlign, func() {
 
@@ -1603,13 +1614,13 @@ func TabBar(id string, width, height float32, widgFunc func()) {
 				}
 
 				txt.SetTextColor(whiteColor)
-				//btn.SetHeight(btn.Height() - (btn.Height() - txt.Height()) + c.CurrentStyle.AllPadding)
+				//btn.SetHeight(btn.height() - (btn.height() - txt.height()) + c.CurrentStyle.AllPadding)
 				DrawRect(wnd.buffer, item.Name+"bar", x, y, btn.Width(), btn.Height(), btn.Color())
 
 				clip, buffer := cr.UpdateWidgetPosition(x, y, isRow, wnd, btn)
 				padding := c.CurrentStyle.Padding
 				txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
-				c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.TextureId, buffer, clip)
+				c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
 
 				row, _ := cr.getCurrentRow()
 				if i != len(tab.Bars)-1 {
@@ -1812,7 +1823,7 @@ func EndWindow() {
 
 	//var clip = draw.NewClip(draw.EmptyClip, wnd.mainWidgetSpace.ClipRect)
 	var clip = draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h})
-	wnd.buffer.SeparateBuffer(0, clip, draw.EmptyCallInfo) // Make sure that we didn't miss anything
+	wnd.buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo) // Make sure that we didn't miss anything
 
 	wnd.mainWidgetSpace.AddVirtualHeight(c.CurrentStyle.BotMargin)
 

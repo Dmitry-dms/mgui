@@ -8,6 +8,8 @@ import (
 	"github.com/Dmitry-dms/mgui/widgets"
 )
 
+const VERT_COUNT = 8
+
 type CmdBuffer struct {
 	displaySize *utils.Vec2
 
@@ -112,18 +114,18 @@ func (c *CmdBuffer) SeparateBuffer(tex utils.Texture, clip ClipRectCompose, info
 	c.lastElems = c.VertCount
 }
 
-func (c *CmdBuffer) CreateText(x, y float32, txt *widgets.Text, scale float32, font fonts.Font) ([]float32, []int32, int, int) {
-	vert, ind, count := c.text(txt, font, x, c.displaySize.Y-y, scale, txt.CurrentColor)
+func (c *CmdBuffer) CreateText(x, y float32, txt *widgets.Text, scale float32) ([]float32, []int32, int, int) {
+	vert, ind, count := c.text(txt, x, c.displaySize.Y-y, scale, txt.CurrentColor)
 	return vert, ind, count, c.LastInd
 }
 
 func (c *CmdBuffer) CheckIndicesChange(w widgets.Widget) bool {
 	vert, _, _, l := w.RenderInfo()
-	return l != (c.LastInd + len(vert)/9)
+	return l != (c.LastInd + len(vert)/VERT_COUNT)
 }
 
 func (c *CmdBuffer) CreateTexturedRect(x, y, w, h float32, texId utils.Texture, coords, clr [4]float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, texId, coords, clr)
+	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, coords, clr)
 	return vert, ind, count, c.LastInd
 }
 
@@ -138,93 +140,12 @@ func (c *CmdBuffer) CreateRoundedRect(x, y, w, h float32, radius int, shape Roun
 //}
 
 func (c *CmdBuffer) CreateRect(x, y, w, h float32, clr [4]float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, 0, emptyCoords, clr)
+	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, emptyCoords, clr)
 	return vert, ind, count, c.LastInd
 }
 func checkSliceForNull(s [4]float32) bool {
 	return (s[0] == 0) && (s[1] == 0) && (s[2] == 0) && (s[3] == 0)
 }
-
-//func (c *CmdBuffer) AddCommand(cmd Command, clip ClipRectCompose) {
-//	c.commands = append(c.commands, cmd)
-//
-//	switch cmd.Type {
-//	case SeparateBuffer:
-//		mainRect := clip.MainClipRect
-//		innerRect := clip.ClipRect
-//
-//		x, x2 := int32(mainRect[0]), int32(innerRect[0])
-//		y, y2 := int32(mainRect[1]), int32(innerRect[1])
-//		w, w2 := int32(mainRect[2]), int32(innerRect[2])
-//		h, h2 := int32(mainRect[3]), int32(innerRect[3])
-//
-//		useInnerClip := !checkSliceForNull(innerRect)
-//		xl := x+w < x2+w2
-//		yl := y+h < y2+h2
-//
-//		overlapWidth := useInnerClip && xl
-//		overlapHeigth := useInnerClip && yl
-//
-//		inf := DrawCall{
-//			Elems:       c.VertCount - c.lastElems,
-//			IndexOffset: c.ofs,
-//			Texture:       cmd.sb.texid,
-//		}
-//		if !useInnerClip {
-//			inf.ClipRect = cmd.sb.mainClipRect
-//		} else if overlapWidth && overlapHeigth {
-//			inf.ClipRect = cmd.sb.mainClipRect
-//		} else if overlapWidth {
-//			inf.ClipRect = cmd.sb.mainClipRect
-//		} else if overlapHeigth {
-//			var tmp = cmd.sb.clipRect
-//			inf.ClipRect = [4]float32{tmp[0], tmp[1], tmp[2], cmd.sb.mainClipRect[3] - (tmp[1] - cmd.sb.mainClipRect[1])}
-//		} else {
-//			inf.ClipRect = cmd.sb.clipRect
-//		}
-//
-//		c.DrawCalls = append(c.DrawCalls, inf)
-//		c.ofs += c.VertCount - c.lastElems
-//		c.lastElems = c.VertCount
-//	case RectType:
-//		r := cmd.Rect
-//		if r.radius == 0 {
-//			if r.Texture == 0 {
-//				c.RectangleR(r.X, c.displaySize.Y-r.Y, r.W, r.H, r.Clr)
-//			} else {
-//				c.RectangleT(r.X, c.displaySize.Y-r.Y, r.W, r.H, r.Texture, r.coords, r.Clr)
-//				c.SeparateBuffer(r.Texture, clip) // don't forget to slice buffer
-//			}
-//		} else {
-//			if r.Texture == 0 {
-//				c.roundedRectangle(r.X, c.displaySize.Y-r.Y, r.W, r.H, r.radius, r.shape, r.Clr)
-//			} else {
-//				// TODO: Add textured rounded rect
-//			}
-//		}
-//	case Text:
-//		t := cmd.Text
-//		c.Text(t.Widget, t.Font, t.X, c.displaySize.Y-(t.Y+float32(t.AllPadding)), t.Scale, t.Clr)
-//		c.SeparateBuffer(t.Font.TextureId, clip) // don't forget to slice buffer
-//	case BezierQuad:
-//		b := cmd.Bezier
-//		c.bezierQuad(b.StartX, b.StartY, b.SupportX, b.SupportY, b.EndX, b.EndY, b.Steps, b.Clr, clip)
-//		c.sepBuf(clip, "LINE_STRIP")
-//	case Line:
-//		l := cmd.Line
-//		c.line(l.StartX, c.displaySize.Y-l.StartY, l.EndX, c.displaySize.Y-l.EndY, l.Clr)
-//		c.sepBuf(clip, "LINE")
-//	case LineStrip:
-//		l := cmd.Line
-//		changed := make([]utils.Vec2, len(l.Points))
-//		for i, p := range l.Points {
-//			changed[i].Y = c.displaySize.Y - p.Y
-//			changed[i].X = p.X
-//		}
-//		c.lineStrip(l.Clr, changed)
-//		c.sepBuf(clip, "LINE_STRIP")
-//	}
-//}
 
 func (c *CmdBuffer) SendToBuffer(vert []float32, indices []int32, vertCount int, ind int) {
 	c.Vertices = append(c.Vertices, vert...)
@@ -236,18 +157,14 @@ func (c *CmdBuffer) SendToBuffer(vert []float32, indices []int32, vertCount int,
 }
 
 func (c *CmdBuffer) CreateBorderBox(x, y, w, h, lineWidth float32, clr [4]float32) {
-	//c.CreateRect(x, y, w, lineWidth, clr)
-	//c.CreateRect(x+w-lineWidth, y, lineWidth, h, clr)
-	//c.CreateRect(x, y, lineWidth, h, clr)
-	//c.CreateRect(x, y+h-lineWidth, w, lineWidth, clr)
 	c.SendToBuffer(c.CreateRect(x, y, w, lineWidth, clr))
 	c.SendToBuffer(c.CreateRect(x+w-lineWidth, y, lineWidth, h, clr))
 	c.SendToBuffer(c.CreateRect(x, y, lineWidth, h, clr))
 	c.SendToBuffer(c.CreateRect(x, y+h-lineWidth, w, lineWidth, clr))
 }
 
-func (c *CmdBuffer) text(text *widgets.Text, font fonts.Font, x, y float32, scale float32, clr [4]float32) (vert []float32, ind []int32, cnt int) {
-	texId := font.TextureId
+func (c *CmdBuffer) text(text *widgets.Text, x, y float32, scale float32, clr [4]float32) (vert []float32, ind []int32, cnt int) {
+
 	for _, r := range text.Editor.CharsInfo {
 		//info := font.GetCharacter(r)
 
@@ -256,16 +173,16 @@ func (c *CmdBuffer) text(text *widgets.Text, font fonts.Font, x, y float32, scal
 		//}
 		xPos := x + r.Xpos
 		yPos := y - r.Ypos
-		v, idec, vc := c.addCharacter(xPos, yPos, scale, texId, *r.Info, clr)
+		v, idec, vc := c.addCharacter(xPos, yPos, scale, *r.Info, clr)
 		vert = append(vert, v...)
 		ind = append(ind, idec...)
 		cnt += vc
 	}
 	return vert, ind, cnt
 }
-func (c *CmdBuffer) addCharacter(x, y float32, scale float32, texId uint32, info fonts.CharInfo, clr [4]float32) ([]float32, []int32, int) {
+func (c *CmdBuffer) addCharacter(x, y float32, scale float32, info fonts.CharInfo, clr [4]float32) ([]float32, []int32, int) {
 
-	vert := make([]float32, 9*4)
+	vert := make([]float32, VERT_COUNT*4)
 	ind := make([]int32, 6)
 
 	x0 := x
@@ -281,9 +198,9 @@ func (c *CmdBuffer) addCharacter(x, y float32, scale float32, texId uint32, info
 	ind2 := ind1 + 1
 	offset := 0
 
-	fillVertices(vert, &offset, x1, y0, ux1, uy0, float32(texId), clr)
-	fillVertices(vert, &offset, x1, y1, ux1, uy1, float32(texId), clr)
-	fillVertices(vert, &offset, x0, y1, ux0, uy1, float32(texId), clr)
+	fillVertices(vert, &offset, x1, y0, ux1, uy0, clr)
+	fillVertices(vert, &offset, x1, y1, ux1, uy1, clr)
+	fillVertices(vert, &offset, x0, y1, ux0, uy1, clr)
 
 	ind[0] = int32(ind0)
 	ind[1] = int32(ind1)
@@ -291,7 +208,7 @@ func (c *CmdBuffer) addCharacter(x, y float32, scale float32, texId uint32, info
 
 	last := ind2 + 1
 
-	fillVertices(vert, &offset, x0, y0, ux0, uy0, float32(texId), clr)
+	fillVertices(vert, &offset, x0, y0, ux0, uy0, clr)
 
 	ind[3] = int32(ind0)
 	ind[4] = int32(ind2)
@@ -302,9 +219,9 @@ func (c *CmdBuffer) addCharacter(x, y float32, scale float32, texId uint32, info
 	return vert, ind, 6
 }
 
-func (c *CmdBuffer) rectangle(x, y, w, h float32, texId utils.Texture, coords [4]float32, clr [4]float32) ([]float32, []int32, int) {
+func (c *CmdBuffer) rectangle(x, y, w, h float32, coords [4]float32, clr [4]float32) ([]float32, []int32, int) {
 
-	vert := make([]float32, 9*4)
+	vert := make([]float32, VERT_COUNT*4)
 	ind := make([]int32, 6)
 
 	var ux0, uy0, ux1, uy1 float32
@@ -316,9 +233,9 @@ func (c *CmdBuffer) rectangle(x, y, w, h float32, texId utils.Texture, coords [4
 	ind2 := ind1 + 1
 	offset := 0
 
-	fillVertices(vert, &offset, x, y, ux1, uy0, float32(texId), clr)
-	fillVertices(vert, &offset, x, y-h, ux1, uy1, float32(texId), clr)
-	fillVertices(vert, &offset, x+w, y-h, ux0, uy1, float32(texId), clr)
+	fillVertices(vert, &offset, x, y, ux1, uy0, clr)
+	fillVertices(vert, &offset, x, y-h, ux1, uy1, clr)
+	fillVertices(vert, &offset, x+w, y-h, ux0, uy1, clr)
 
 	ind[0] = int32(ind0)
 	ind[1] = int32(ind1)
@@ -326,7 +243,7 @@ func (c *CmdBuffer) rectangle(x, y, w, h float32, texId utils.Texture, coords [4
 
 	last := ind2 + 1
 
-	fillVertices(vert, &offset, x+w, y, ux0, uy0, float32(texId), clr)
+	fillVertices(vert, &offset, x+w, y, ux0, uy0, clr)
 
 	ind[3] = int32(ind0)
 	ind[4] = int32(ind2)
@@ -338,7 +255,7 @@ func (c *CmdBuffer) rectangle(x, y, w, h float32, texId utils.Texture, coords [4
 	return vert, ind, 6
 }
 
-func fillVertices(vert []float32, startOffset *int, x, y, uv0, uv1, texId float32, clr [4]float32) {
+func fillVertices(vert []float32, startOffset *int, x, y, uv0, uv1 float32, clr [4]float32) {
 	offset := *startOffset
 	vert[offset] = x
 	vert[offset+1] = y
@@ -351,9 +268,7 @@ func fillVertices(vert []float32, startOffset *int, x, y, uv0, uv1, texId float3
 	vert[offset+6] = uv0
 	vert[offset+7] = uv1
 
-	vert[offset+8] = texId
-
-	*startOffset += 9
+	*startOffset += VERT_COUNT
 }
 
 type CircleSector int
@@ -391,8 +306,8 @@ func (c *CmdBuffer) Arc(x, y, radius float32, steps int, sector CircleSector, cl
 
 	numV := int(math.Floor(1.57 / float64(angle)))
 
-	ind := make([]int32, 3*(numV+1))    // 3 - triangle
-	vert := make([]float32, 9*(3+numV)) //polygon
+	ind := make([]int32, 3*(numV+1))             // 3 - triangle
+	vert := make([]float32, VERT_COUNT*(3+numV)) //polygon
 
 	var prevX, prevY, lastX, lastY float32
 
@@ -447,11 +362,11 @@ func (c *CmdBuffer) Arc(x, y, radius float32, steps int, sector CircleSector, cl
 		lastY = y
 	}
 
-	fillVertices(vert, &offset, x, y, 0, 0, 0, clr)
-	fillVertices(vert, &offset, prevX, prevY, 0, 0, 0, clr)
+	fillVertices(vert, &offset, x, y, 0, 0, clr)
+	fillVertices(vert, &offset, prevX, prevY, 0, 0, clr)
 	newx := sX(x, ang)
 	newY := sY(y, ang)
-	fillVertices(vert, &offset, newx, newY, 0, 0, 0, clr)
+	fillVertices(vert, &offset, newx, newY, 0, 0, clr)
 	ind[indOffset] = int32(ind0)
 	ind[indOffset+1] = int32(ind1)
 	ind[indOffset+2] = int32(ind2)
@@ -466,7 +381,7 @@ func (c *CmdBuffer) Arc(x, y, radius float32, steps int, sector CircleSector, cl
 		newx := sX(x, ang)
 		newY := sY(y, ang)
 
-		fillVertices(vert, &offset, newx, newY, 0, 0, 0, clr)
+		fillVertices(vert, &offset, newx, newY, 0, 0, clr)
 
 		ind[indOffset] = int32(ind0)
 		ind[indOffset+1] = int32(ind1)
@@ -478,7 +393,7 @@ func (c *CmdBuffer) Arc(x, y, radius float32, steps int, sector CircleSector, cl
 		ang += angle
 		vertC++
 	}
-	fillVertices(vert, &offset, lastX, lastY, 0, 0, 0, clr)
+	fillVertices(vert, &offset, lastX, lastY, 0, 0, clr)
 
 	ind[indOffset] = int32(ind0)
 	ind[indOffset+1] = int32(ind1)
@@ -520,13 +435,13 @@ func (c *CmdBuffer) CreateBezierQuad(startX, startY, supportX, supportY, endX, e
 func (c *CmdBuffer) line(startX, startY, endX, endY float32, clr [4]float32) ([]float32, []int32, int) {
 	ind0 := c.LastInd
 	offset := 0
-	ind := make([]int32, 2)      // 1 - point
-	vert := make([]float32, 9*2) //polygon
+	ind := make([]int32, 2)               // 1 - point
+	vert := make([]float32, VERT_COUNT*2) //polygon
 
-	fillVertices(vert, &offset, startX, startY, 0, 0, 0, clr)
+	fillVertices(vert, &offset, startX, startY, 0, 0, clr)
 	ind[0] = int32(ind0)
 	ind0++
-	fillVertices(vert, &offset, endX, endY, 0, 0, 0, clr)
+	fillVertices(vert, &offset, endX, endY, 0, 0, clr)
 	ind[1] = int32(ind0)
 
 	c.LastInd = ind0 + 1
@@ -536,10 +451,10 @@ func (c *CmdBuffer) lineStrip(points []utils.Vec2, clr [4]float32) ([]float32, [
 	ind0 := c.LastInd
 	offset := 0
 	pointsLen := len(points)
-	ind := make([]int32, pointsLen)      // 1 - point
-	vert := make([]float32, 9*pointsLen) //polygon
+	ind := make([]int32, pointsLen)               // 1 - point
+	vert := make([]float32, VERT_COUNT*pointsLen) //polygon
 	for i, point := range points {
-		fillVertices(vert, &offset, point.X, point.Y, 0, 0, 0, clr)
+		fillVertices(vert, &offset, point.X, point.Y, 0, 0, clr)
 		ind[i] = int32(ind0)
 		ind0++
 	}
@@ -698,48 +613,48 @@ func (c *CmdBuffer) roundedRectangle(x, y, w, h float32, radius int, shape Round
 	case TopLeftRect:
 		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), steps, TopLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), 0, emptyCoords, clr) //main rect
+		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), emptyCoords, clr) //main rect
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius), float32(radius), 0, emptyCoords, clr) //top rect
+		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius), float32(radius), emptyCoords, clr) //top rect
 		info.update(v, i, cnt)
 	case TopRightRect:
 		v, i, cnt := c.Arc(topRight.X, topRight.Y, float32(radius), steps, TopRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), 0, emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), emptyCoords, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w-float32(radius), float32(radius), 0, emptyCoords, clr)
+		v, i, cnt = c.rectangle(x, y, w-float32(radius), float32(radius), emptyCoords, clr)
 		info.update(v, i, cnt)
 	case BotLeftRect:
 		v, i, cnt := c.Arc(botLeft.X, botLeft.Y, float32(radius), steps, BotLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), 0, emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), emptyCoords, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius), float32(radius), 0, emptyCoords, clr)
+		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius), float32(radius), emptyCoords, clr)
 		info.update(v, i, cnt)
 	case BotRightRect:
 		v, i, cnt := c.Arc(botRight.X, botRight.Y, float32(radius), steps, BotRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), 0, emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), emptyCoords, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, botLeft.Y, w-float32(radius), float32(radius), 0, emptyCoords, clr)
+		v, i, cnt = c.rectangle(x, botLeft.Y, w-float32(radius), float32(radius), emptyCoords, clr)
 		info.update(v, i, cnt)
 	case TopRect:
 		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), steps, TopLeft, clr)
 		info.update(v, i, cnt)
 		v, i, cnt = c.Arc(topRight.X, topRight.Y, float32(radius), steps, TopRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), 0, emptyCoords, clr)
+		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), emptyCoords, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius)*2, float32(radius), 0, emptyCoords, clr)
+		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius)*2, float32(radius), emptyCoords, clr)
 		info.update(v, i, cnt)
 	case BotRect:
 		v, i, cnt := c.Arc(botLeft.X, botLeft.Y, float32(radius), steps, BotLeft, clr)
 		info.update(v, i, cnt)
 		v, i, cnt = c.Arc(botRight.X, botRight.Y, float32(radius), steps, BotRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), 0, emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), emptyCoords, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), 0, emptyCoords, clr)
+		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), emptyCoords, clr)
 		info.update(v, i, cnt)
 	case AllRounded:
 		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), steps, TopLeft, clr)
@@ -751,11 +666,11 @@ func (c *CmdBuffer) roundedRectangle(x, y, w, h float32, radius int, shape Round
 		v, i, cnt = c.Arc(botRight.X, botRight.Y, float32(radius), steps, BotRight, clr)
 		info.update(v, i, cnt)
 
-		v, i, cnt = c.rectangle(topLeft.X, topLeft.Y+float32(radius), w-float32(radius)*2, float32(radius), 0, emptyCoords, clr) //top
+		v, i, cnt = c.rectangle(topLeft.X, topLeft.Y+float32(radius), w-float32(radius)*2, float32(radius), emptyCoords, clr) //top
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, topLeft.Y, w, h-float32(radius)*2, 0, emptyCoords, clr) //center
+		v, i, cnt = c.rectangle(x, topLeft.Y, w, h-float32(radius)*2, emptyCoords, clr) //center
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), 0, emptyCoords, clr) //bottom
+		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), emptyCoords, clr) //bottom
 		info.update(v, i, cnt)
 	}
 	return

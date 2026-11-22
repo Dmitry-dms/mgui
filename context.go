@@ -338,12 +338,12 @@ func EndFrame(size [2]float32) {
 		v.buffer.Clear()
 	}
 	//fmt.Println(len(c.globalBuffer.DrawCalls))
-	if len(c.globalBuffer.DrawCalls) != 0 {
-		c.renderer.Draw(size, *c.globalBuffer)
-		c.globalBuffer.Clear()
-	}
+	//if len(c.globalBuffer.DrawCalls) != 0 {
+	//	c.renderer.Draw(size, *c.globalBuffer)
+	//	c.globalBuffer.Clear()
+	//}
 
-	// c.renderer.End()
+	//c.renderer.End()
 
 	//if !c.io.IsDragging && c.wantResizeH == true {
 	//	c.wantResizeH = false

@@ -175,7 +175,7 @@ func (s *SpriteSheet) AddToSheet(id string, pixels [][]color.Color) *SpriteInfo 
 	height := len(pixels)
 	width := len(pixels[0])
 	//fmt.Printf("%q x = %d, y = %d \n", char, s.SrcX, s.SrcY)
-	//fmt.Println(width+s.SrcX, s.Width)
+	//fmt.Println(width+s.SrcX, s.width)
 	if width+s.SrcX > s.Width {
 		s.SrcY -= s.currentHeight
 		if -s.SrcY+height > s.prevHeight {

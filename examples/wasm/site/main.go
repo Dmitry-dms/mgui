@@ -39,6 +39,20 @@ func main() {
 		}
 		w.Write(indexData)
 	})
+	http.HandleFunc("/test.png", func(w http.ResponseWriter, r *http.Request) {
+		indexData, err = ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/test.png")
+		if err != nil {
+			log.Fatalf("Could not read index file: %s\n", err)
+		}
+		w.Write(indexData)
+	})
+	http.HandleFunc("/test.json", func(w http.ResponseWriter, r *http.Request) {
+		indexData, err = ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/test.json")
+		if err != nil {
+			log.Fatalf("Could not read index file: %s\n", err)
+		}
+		w.Write(indexData)
+	})
 	http.HandleFunc("/atlas.json", func(w http.ResponseWriter, r *http.Request) {
 		indexData, err = ioutil.ReadFile("C:/Users/dmitry/go/src/github.com/Dmitry-dms/mgui/atlas.json")
 		if err != nil {
@@ -61,5 +75,5 @@ func main() {
 		w.Write(wasmData)
 	})
 
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", nil))
 }

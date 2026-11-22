@@ -1,3 +1,5 @@
+//go:build js && wasm
+
 package main
 
 import (
@@ -16,14 +18,14 @@ const (
 	posSize       = 2
 	colorSize     = 4
 	texCoordsSize = 2
-	texIdSize     = 1
+	//texIdSize     = 1
 
-	vertexSize = posSize + colorSize + texCoordsSize + texIdSize
+	vertexSize = posSize + colorSize + texCoordsSize
 
 	posOffset       = 0
 	colorOffset     = posOffset + posSize
 	texCoordsOffset = colorOffset + colorSize
-	texIdOffset     = texCoordsOffset + texCoordsSize
+	//texIdOffset     = texCoordsOffset + texCoordsSize
 )
 
 // TODO:(@Dmitry-dms): Make this more readable, maybe like https://github.com/goxjs/gl?
@@ -47,7 +49,6 @@ const vertSrcOrig = `# version 300 es
 layout (location=0) in vec3 aPos;
 layout (location=1) in vec4 aColor;
 layout (location=2) in vec2 aTexCoords;
-layout (location=3) in float aTexId;
 
 uniform mat4 uProjection;
 
@@ -59,7 +60,6 @@ void main()
 {
     fColor = aColor;
     fTexCoords = aTexCoords;
-    fTexId = aTexId;
     gl_Position = uProjection * vec4(aPos,1.0);
 }`
 
@@ -67,7 +67,6 @@ const fragSrcOrig = `# version 300 es
 precision mediump float;
 in vec4 fColor;
 in vec2 fTexCoords;
-in float fTexId;
 out vec4 color;
 
 uniform sampler2D Texture;
@@ -83,7 +82,18 @@ float screenPxRange() {
 
 void main()
 {
-	color = fColor;
+	if (textureType == 1) {
+        vec3 msd = texture(Texture, fTexCoords).rgb;
+        float sd = median(msd.r, msd.g, msd.b);
+        float screenPxDistance = screenPxRange()*(sd - 0.5);
+        float opacity = clamp(screenPxDistance + 0.5, 0.0, 1.0);
+        color = fColor * opacity;
+    } else if (textureType == 2) {
+        vec4 tex = texture(Texture, fTexCoords);
+        color = fColor * tex;
+    } else {
+        color = fColor;
+    }
 
 }`
 
@@ -197,8 +207,8 @@ func (w *WebGLRenderer) UploadRGBATextureFromMemory(data image.Image) *Texture {
 
 	textureStruct := Texture{
 		TextureId: texture,
-		Width:     int32(width),
-		Height:    int32(height),
+		width:     width,
+		height:    height,
 	}
 	pixels = nil
 	return &textureStruct
@@ -207,9 +217,54 @@ func (w *WebGLRenderer) UploadRGBATextureFromMemory(data image.Image) *Texture {
 type Texture struct {
 	Filepath  string   `json:"filepath"`
 	TextureId js.Value `json:"texture_id"`
-	Width     int32    `json:"texture_width"`
-	Height    int32    `json:"texture_height"`
+	width     int      `json:"texture_width"`
+	height    int      `json:"texture_height"`
 	TexCoords [4]float32
+}
+
+func (t *Texture) Width() int {
+	return width
+}
+
+func (t *Texture) Height() int {
+	return height
+}
+
+func (t *Texture) Bind(i int) {
+	glCtx.BindTexture(glCtx.TEXTURE_2D, t.TextureId)
+}
+
+func (t *Texture) Unbind() {
+}
+
+func (t *Texture) IsValid() bool {
+	return t.width != 0 && t.height != 0
+}
+
+func (t *Texture) OpenglId() uint32 {
+	return 2000
+}
+
+func (t *Texture) UV() [4]float32 {
+	return t.TexCoords
+}
+
+func (t *Texture) Activate(i int) {
+	//js.Global().Get("console").Call("log", "!!!!!!!!!!", glCtx)
+	//glCtx.ActiveTexture(i)
+}
+
+var locations map[string]js.Value = make(map[string]js.Value, 10)
+
+func getLocation(gl *Context, programId js.Value, name string) js.Value {
+	val, ok := locations[name]
+
+	if ok {
+		return val
+	}
+	loc := gl.GetUniformLocation(programId, name)
+	locations[name] = loc
+	return loc
 }
 
 func (w *WebGLRenderer) SetVertexAttribPointer(index int, size int, xtype js.Value, stride, offset int) {
@@ -219,32 +274,32 @@ func (w *WebGLRenderer) SetVertexAttribPointer(index int, size int, xtype js.Val
 	w.gl.EnableVertexAttribArray(index)
 }
 
-func (w *WebGLRenderer) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
+func (renderer *WebGLRenderer) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 	displayWidth := displaySize[0]
 	displayHeight := displaySize[1]
 
 	//js.Global().Get("console").Call("log", displayWidth, displayHeight)
 
-	gl := w.gl
+	gl := renderer.gl
 
-	gl.UseProgram(w.programID)
+	gl.UseProgram(renderer.programID)
 
 	vaoId := gl.CreateVertexArray()
 	gl.BindVertexArray(vaoId)
 
-	gl.BindBuffer(gl.ARRAY_BUFFER, w.vbo)
+	gl.BindBuffer(gl.ARRAY_BUFFER, renderer.vbo)
 
-	w.SetVertexAttribPointer(0, posSize, gl.FLOAT, vertexSize*4, posOffset)
-	w.SetVertexAttribPointer(1, colorSize, gl.FLOAT, vertexSize*4, colorOffset)
-	w.SetVertexAttribPointer(2, texCoordsSize, gl.FLOAT, vertexSize*4, texCoordsOffset)
-	w.SetVertexAttribPointer(3, texIdSize, gl.FLOAT, vertexSize*4, texIdOffset)
+	renderer.SetVertexAttribPointer(0, posSize, gl.FLOAT, vertexSize*4, posOffset)
+	renderer.SetVertexAttribPointer(1, colorSize, gl.FLOAT, vertexSize*4, colorOffset)
+	renderer.SetVertexAttribPointer(2, texCoordsSize, gl.FLOAT, vertexSize*4, texCoordsOffset)
+	//renderer.SetVertexAttribPointer(3, texIdSize, gl.FLOAT, vertexSize*4, texIdOffset)
 
 	gl.Enable(gl.SCISSOR_TEST)
 
-	gl.BindBuffer(gl.ARRAY_BUFFER, w.vbo)
+	gl.BindBuffer(gl.ARRAY_BUFFER, renderer.vbo)
 	gl.BufferData(gl.ARRAY_BUFFER, gltypes.SliceToTypedArray(buffer.Vertices), gl.STREAM_DRAW)
 
-	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, w.ebo)
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, renderer.ebo)
 	gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, gltypes.SliceToTypedArray(buffer.Indices), gl.STREAM_DRAW)
 
 	orthoProjection := [16]float32{
@@ -253,8 +308,8 @@ func (w *WebGLRenderer) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 		0.0, 0.0, -2.0, 0.0,
 		-1.0, -1.0, -1.0, 1.0,
 	}
-	ProjectionMatrix := gl.GetUniformLocation(w.programID, "uProjection")
-	gl.UseProgram(w.programID)
+	ProjectionMatrix := getLocation(gl, renderer.programID, "uProjection")
+	gl.UseProgram(renderer.programID)
 
 	var projMatrixBuffer *[16]float32
 	projMatrixBuffer = (*[16]float32)(unsafe.Pointer(&orthoProjection))
@@ -271,13 +326,35 @@ func (w *WebGLRenderer) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 		h := int(clipRect[3])
 
 		y = int(displayHeight) - (y + h)
+
+		if cmd.Texture.IsValid() {
+
+			//gl.ActiveTexture(gl.TEXTURE0 + cmd.Texture)
+			cmd.Texture.Activate(0)
+			cmd.Texture.Bind(0)
+			//gl.BindTexture(gl.TEXTURE_2D, cmd.Texture)
+			gl.Uniform1i(getLocation(gl, renderer.programID, "Texture"), 0)
+			switch cmd.Type {
+			case "msdf":
+				gl.Uniform1i(getLocation(gl, renderer.programID, "textureType"), 1)
+			case "bitmap":
+				gl.Uniform1i(getLocation(gl, renderer.programID, "textureType"), 2)
+			default:
+				gl.Uniform1i(getLocation(gl, renderer.programID, "textureType"), 2)
+			}
+
+		} else {
+			gl.Uniform1i(getLocation(gl, renderer.programID, "textureType"), 0)
+		}
+
 		gl.Scissor(x, y, w, h)
 
 		gl.DrawElements(gl.TRIANGLES, int32(cmd.Elems), gl.UNSIGNED_INT, cmd.IndexOffset*4)
 	}
-	js.Global().Call("requestAnimationFrame", w.renderFrame)
 
-	//gl.UseProgram(js.Null())
+	//js.Global().Call("requestAnimationFrame", renderer.renderFrame)
+
+	gl.UseProgram(js.Null())
 	gl.DeleteVertexArray(vaoId)
 	gl.Disable(gl.SCISSOR_TEST)
 }

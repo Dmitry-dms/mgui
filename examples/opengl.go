@@ -27,14 +27,12 @@ const (
 	posSize       = 2
 	colorSize     = 4
 	texCoordsSize = 2
-	texIdSize     = 1
 
-	vertexSize = posSize + colorSize + texCoordsSize + texIdSize
+	vertexSize = posSize + colorSize + texCoordsSize
 
 	posOffset       = 0
 	colorOffset     = posOffset + posSize
 	texCoordsOffset = colorOffset + colorSize
-	texIdOffset     = texCoordsOffset + texCoordsSize
 )
 
 func NewGlRenderer() *GLRender {
@@ -76,7 +74,7 @@ func (b *GLRender) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 	SetVertexAttribPointer(0, posSize, gl.FLOAT, vertexSize*4, posOffset)
 	SetVertexAttribPointer(1, colorSize, gl.FLOAT, vertexSize*4, colorOffset)
 	SetVertexAttribPointer(2, texCoordsSize, gl.FLOAT, vertexSize*4, texCoordsOffset)
-	SetVertexAttribPointer(3, texIdSize, gl.FLOAT, vertexSize*4, texIdOffset)
+	//SetVertexAttribPointer(3, texIdSize, gl.FLOAT, vertexSize*4, texIdOffset)
 
 	gl.Enable(gl.SCISSOR_TEST)
 
@@ -109,15 +107,23 @@ func (b *GLRender) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 		//_ = x
 		//_ = w
 		// fmt.Printf("type = %s, elems = %d, ofs = %d, texId = %d \n", cmd.Type, cmd.Elems, cmd.IndexOffset, cmd.Texture)
-		if cmd.Texture != 0 {
-			gl.ActiveTexture(gl.TEXTURE0 + cmd.Texture)
-			gl.BindTexture(gl.TEXTURE_2D, cmd.Texture)
-			b.shaderProgram.UploadTexture("Texture", int32(cmd.Texture))
-			if cmd.Type == "msdf" {
+		if cmd.Texture.IsValid() {
+
+			//gl.ActiveTexture(gl.TEXTURE0 + cmd.Texture)
+			cmd.Texture.Activate(gl.TEXTURE0)
+			cmd.Texture.Bind(gl.TEXTURE_2D)
+			//gl.BindTexture(gl.TEXTURE_2D, cmd.Texture)
+
+			b.shaderProgram.UploadTexture("Texture", int32(cmd.Texture.OpenglId()))
+			switch cmd.Type {
+			case "msdf":
 				b.shaderProgram.UploadInt("textureType", 1)
-			} else {
-				b.shaderProgram.UploadInt("textureType", 0)
+			default:
+				b.shaderProgram.UploadInt("textureType", 2)
 			}
+
+		} else {
+			b.shaderProgram.UploadInt("textureType", 0)
 		}
 		gl.Scissor(x, y, w, h)
 		if cmd.Type == "LINE_STRIP" {
@@ -179,7 +185,7 @@ func (s *ShaderProgram) UploadFloat(name string, f float32) {
 func (s *ShaderProgram) UploadTexture(name string, slot int32) {
 	name_cstr := gl.Str(name + "\x00")
 	// location := gl.GetUniformLocation(s.ProgramId, name_cstr)
-	// s.Use()
+	//s.Use()
 	gl.Uniform1i(gl.GetUniformLocation(s.ProgramId, name_cstr), slot)
 }
 
@@ -324,11 +330,31 @@ func useProgram(progId uint32) {
 }
 
 type Texture struct {
-	Filepath  string `json:"filepath"`
-	TextureId uint32 `json:"texture_id"`
-	Width     int32  `json:"texture_width"`
-	Height    int32  `json:"texture_height"`
+	Filepath  string
+	TextureId uint32
+	width     int32
+	height    int32
 	TexCoords [4]float32
+}
+
+func (t *Texture) Width() int {
+	return int(t.width)
+}
+
+func (t *Texture) Height() int {
+	return int(t.height)
+}
+
+func (t *Texture) IsValid() bool {
+	return t.width != 0 && t.height != 0
+}
+
+func (t *Texture) OpenglId() uint32 {
+	return t.TextureId
+}
+
+func (t *Texture) UV() [4]float32 {
+	return t.TexCoords
 }
 
 func (t *Texture) GetFilepath() string {
@@ -342,8 +368,12 @@ func genBindTexture() uint32 {
 	return texId
 }
 
-func (t *Texture) Bind() {
-	gl.BindTexture(gl.TEXTURE_2D, t.TextureId)
+func (t *Texture) Bind(target int) {
+	gl.BindTexture(uint32(target), t.TextureId)
+}
+
+func (t *Texture) Activate(target int) {
+	gl.ActiveTexture(uint32(target) + t.TextureId)
 }
 func (t *Texture) BindActive(texture uint32) {
 	gl.ActiveTexture(texture)
@@ -351,17 +381,6 @@ func (t *Texture) BindActive(texture uint32) {
 }
 func (t *Texture) Unbind() {
 	gl.BindTexture(gl.TEXTURE_2D, 0)
-}
-
-func (t *Texture) GetWidth() int32 {
-	return t.Width
-}
-func (t *Texture) GetHeight() int32 {
-	return t.Height
-}
-
-func (t *Texture) GetId() uint32 {
-	return t.TextureId
 }
 
 // TODO: Replace gl.RGBA with gl.RED (probably requires changing shaderProgram: separate font shaderProgram from general sahder gui.glsl)
@@ -406,8 +425,8 @@ func UploadRGBATextureFromMemory(data image.Image) *Texture {
 
 	textureStruct := Texture{
 		TextureId: texture,
-		Width:     int32(w),
-		Height:    int32(h),
+		width:     int32(w),
+		height:    int32(h),
 	}
 	textureStruct.Unbind()
 	pixels = nil
@@ -457,8 +476,8 @@ func TextureFromPNG(filepath string) (*Texture, error) {
 	textureStruct := Texture{
 		Filepath:  filepath,
 		TextureId: texture,
-		Width:     int32(w),
-		Height:    int32(h),
+		width:     int32(w),
+		height:    int32(h),
 	}
 	textureStruct.Unbind()
 	return &textureStruct, nil
@@ -506,8 +525,8 @@ func (t *Texture) Init(filepath string) (*Texture, error) {
 	textureStruct := Texture{
 		Filepath:  filepath,
 		TextureId: texture,
-		Width:     int32(w),
-		Height:    int32(h),
+		width:     int32(w),
+		height:    int32(h),
 	}
 	textureStruct.Unbind()
 	return &textureStruct, nil

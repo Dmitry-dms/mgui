@@ -4,8 +4,10 @@ package utils
 type Texture interface {
 	Width() int
 	Height() int
-	Bind()
+	Bind(int)
 	Unbind()
 	IsValid() bool
-	//Activate(int)
+	OpenglId() uint32
+	UV() [4]float32
+	Activate(int)
 }

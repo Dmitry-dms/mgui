@@ -8,5 +8,3 @@ require (
 	golang.org/x/image v0.6.0
 	golang.org/x/text v0.8.0
 )
-
-require github.com/go-gl/mathgl v1.0.0 // indirect

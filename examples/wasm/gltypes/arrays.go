@@ -61,7 +61,24 @@ func sliceToByteSlice(s interface{}) []byte {
 		panic(fmt.Sprintf("jsutil: unexpected value at sliceToBytesSlice: %T", s))
 	}
 }
+func SliceToTypedfloat32(s []float32) js.Value {
+	a := js.Global().Get("Uint8Array").New(len(s) * 4)
+	js.CopyBytesToJS(a, sliceToByteSlice(s))
+	runtime.KeepAlive(s)
+	buf := a.Get("bufferFloat32")
+	return js.Global().Get("Float32Array").New(buf, a.Get("byteOffset"), a.Get("byteLength").Int()/4)
+}
+
+func SliceToTypedint32(s []int32) js.Value {
+	a := js.Global().Get("Uint8Array").New(len(s) * 4)
+	js.CopyBytesToJS(a, sliceToByteSlice(s))
+	runtime.KeepAlive(s)
+	buf := a.Get("bufferInt32")
+	return js.Global().Get("Int32Array").New(buf, a.Get("byteOffset"), a.Get("byteLength").Int()/4)
+}
+
 func SliceToTypedArray(s interface{}) js.Value {
+
 	switch s := s.(type) {
 	case []int8:
 		a := js.Global().Get("Uint8Array").New(len(s))

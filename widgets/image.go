@@ -12,7 +12,7 @@ type Image struct {
 	//CurrentColor [4]float32
 }
 
-func NewImage2(id string, x, y, w, h float32, texture utils.Texture, texcoords, clr [4]float32) *Image {
+func NewImage2(id string, x, y, w, h float32, texture utils.Texture, clr [4]float32) *Image {
 	i := Image{
 		//Texture: tex,
 		baseWidget: baseWidget{
@@ -20,9 +20,9 @@ func NewImage2(id string, x, y, w, h float32, texture utils.Texture, texcoords, 
 			boundingBox:     [4]float32{x, y, w, h},
 			BackgroundColor: clr,
 		},
-		TexCoords: texcoords,
-		Texture:   texture,
+		Texture: texture,
 	}
+	i.TexCoords = texture.UV()
 	return &i
 }
 func NewImage(id string, x, y, w, h float32, clr [4]float32) *Image {

@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/Dmitry-dms/mgui/utils"
+	"golang.org/x/image/font/gofont/goregular"
 	"image"
 	"image/color"
 	"image/draw"
-	"os"
+	"io"
 	// "image/png"
 	"io/ioutil"
 	// "os"
@@ -28,7 +29,7 @@ type Font struct {
 	FontSize  int
 	CharMap   map[int]*CharInfo
 	CharSlice []*CharInfo
-	TextureId uint32
+	Texture   utils.Texture
 	Face      font.Face
 	Image     *image.RGBA
 	Type      string
@@ -40,21 +41,37 @@ func NewFont(filepath string, fontSize int, dpi float32, from, to int) *Font {
 		FontSize: fontSize,
 		CharMap:  make(map[int]*CharInfo, 50),
 	}
-	data := f.generateBitmap(dpi, from, to)
+	ttfBytes, err := ioutil.ReadFile(f.Filepath)
+	if err != nil {
+		panic(err)
+	}
+
+	data := f.generateBitmap(ttfBytes, dpi, from, to)
 	f.Image = data
 	return &f
 }
 
-// TODO(@Dmitry-dms): Is ptrToStruct can map to JSON, add a check method via reflecton
-func (f *Font) ReadInfoJson(filepath string, ptrToStruct any) error {
-	fil, err := os.OpenFile(filepath, os.O_RDONLY, 0664)
-	if err != nil {
-		return err
+func NewEmpty(dpi float32, fontSize, from, to int) *Font {
+	f := Font{
+		CharMap:  make(map[int]*CharInfo, 50),
+		FontSize: fontSize,
 	}
-	defer fil.Close()
 
-	dec := json.NewDecoder(fil)
-	err = dec.Decode(&ptrToStruct)
+	data := f.generateBitmap(goregular.TTF, dpi, from, to)
+	f.Image = data
+	return &f
+}
+
+// TODO(@Dmitry-dms): Is ptrToStruct can map to JSON? add a check method via reflecton
+func (f *Font) ReadInfoJson(filepath io.Reader, ptrToStruct any) error {
+	//fil, err := os.OpenFile(filepath, os.O_RDONLY, 0664)
+	//if err != nil {
+	//	return err
+	//}
+	//defer fil.Close()
+
+	dec := json.NewDecoder(filepath)
+	err := dec.Decode(&ptrToStruct)
 	if err != nil {
 		return err
 	}
@@ -93,105 +110,105 @@ type Text struct {
 
 // CalculateTextBounds is only optimized when you draw text top to down.
 // TODO: Create font interface and add it to mGUI
-func (f *Font) CalculateTextBounds(text string, scale float32) (width, height float32, lines []TextLine, chars []CombinedCharInfo) {
-	prevR := rune(-1)
+//func (f *Font) CalculateTextBounds(text string, scale float32) (width, height float32, lines []TextLine, chars []CombinedCharInfo) {
+//	prevR := rune(-1)
+//
+//	fontSize := f.XHeight() + 2
+//	height = scale * float32(fontSize)
+//	tmp := []rune(text)
+//	lines = make([]TextLine, 0)
+//	chars = make([]CombinedCharInfo, len(tmp))
+//
+//	var maxDescend, baseline, maxWidth float32
+//	linesCounter := 1
+//	baseline = scale * fontSize
+//	var dx float32 = 0
+//	currentLine := TextLine{}
+//	currentLine.Text = []CombinedCharInfo{}
+//	currentLine.StartX = dx
+//	currentLine.StartY = 0
+//	currentLine.Height = float32(f.Face.Metrics().Height.Ceil())
+//	currentLine.Width = 0
+//	var charInfo CombinedCharInfo
+//	for i, r := range tmp {
+//		info := f.GetCharacter(r)
+//		if info.Width == 0 {
+//			//fmt.Println("unknown char")
+//			continue
+//		}
+//		if prevR >= 0 {
+//			kern := f.Face.Kern(prevR, r).Ceil()
+//			dx += float32(kern)
+//		}
+//		if r != ' ' {
+//			dx += float32(info.LeftBearing)
+//		}
+//		if r == '\n' {
+//			linesCounter++
+//			lines = append(lines, currentLine)
+//			dx = 0
+//			currentLine.StartY = baseline
+//
+//			baseline += fontSize + maxDescend
+//			height += fontSize + maxDescend
+//
+//			currentLine.Text = []CombinedCharInfo{}
+//			currentLine.StartX = 0
+//			currentLine.Width = 0
+//			currentLine.Msg = ""
+//			prevR = rune(-1)
+//			continue
+//		}
+//		xPos := dx
+//		yPos := baseline
+//		if info.Descend != 0 {
+//			d := float32(info.Descend) * scale
+//			yPos += d
+//			if d > maxDescend {
+//				maxDescend = d
+//			}
+//		}
+//
+//		if info.Rune == ' ' {
+//			charInfo = CombinedCharInfo{
+//				Char:  *info,
+//				Pos:   utils.Vec2{X: xPos, Y: yPos},
+//				Width: float32(info.Width),
+//			}
+//		} else {
+//			charInfo = CombinedCharInfo{
+//				Char:  *info,
+//				Pos:   utils.Vec2{X: xPos, Y: yPos},
+//				Width: float32(info.LeftBearing + info.Width + info.RightBearing),
+//			}
+//		}
+//		chars[i] = charInfo
+//		currentLine.Text = append(currentLine.Text, charInfo)
+//		currentLine.Msg += string(r)
+//
+//		dx += float32(info.Width) * scale
+//		if r != ' ' {
+//			dx += float32(info.RightBearing)
+//		}
+//
+//		prevR = r
+//		width = dx
+//		currentLine.Width = width
+//		if linesCounter > 1 {
+//			if width > maxWidth {
+//				maxWidth = width
+//			}
+//		} else {
+//			maxWidth = width
+//		}
+//	}
+//	lines = append(lines, currentLine)
+//	height += maxDescend
+//	width = maxWidth
+//	return
+//}
 
-	fontSize := f.XHeight() + 2
-	height = scale * float32(fontSize)
-	tmp := []rune(text)
-	lines = make([]TextLine, 0)
-	chars = make([]CombinedCharInfo, len(tmp))
-
-	var maxDescend, baseline, maxWidth float32
-	linesCounter := 1
-	baseline = scale * fontSize
-	var dx float32 = 0
-	currentLine := TextLine{}
-	currentLine.Text = []CombinedCharInfo{}
-	currentLine.StartX = dx
-	currentLine.StartY = 0
-	currentLine.Height = float32(f.Face.Metrics().Height.Ceil())
-	currentLine.Width = 0
-	var charInfo CombinedCharInfo
-	for i, r := range tmp {
-		info := f.GetCharacter(r)
-		if info.Width == 0 {
-			//fmt.Println("unknown char")
-			continue
-		}
-		if prevR >= 0 {
-			kern := f.Face.Kern(prevR, r).Ceil()
-			dx += float32(kern)
-		}
-		if r != ' ' {
-			dx += float32(info.LeftBearing)
-		}
-		if r == '\n' {
-			linesCounter++
-			lines = append(lines, currentLine)
-			dx = 0
-			currentLine.StartY = baseline
-
-			baseline += fontSize + maxDescend
-			height += fontSize + maxDescend
-
-			currentLine.Text = []CombinedCharInfo{}
-			currentLine.StartX = 0
-			currentLine.Width = 0
-			currentLine.Msg = ""
-			prevR = rune(-1)
-			continue
-		}
-		xPos := dx
-		yPos := baseline
-		if info.Descend != 0 {
-			d := float32(info.Descend) * scale
-			yPos += d
-			if d > maxDescend {
-				maxDescend = d
-			}
-		}
-
-		if info.Rune == ' ' {
-			charInfo = CombinedCharInfo{
-				Char:  *info,
-				Pos:   utils.Vec2{X: xPos, Y: yPos},
-				Width: float32(info.Width),
-			}
-		} else {
-			charInfo = CombinedCharInfo{
-				Char:  *info,
-				Pos:   utils.Vec2{X: xPos, Y: yPos},
-				Width: float32(info.LeftBearing + info.Width + info.RightBearing),
-			}
-		}
-		chars[i] = charInfo
-		currentLine.Text = append(currentLine.Text, charInfo)
-		currentLine.Msg += string(r)
-
-		dx += float32(info.Width) * scale
-		if r != ' ' {
-			dx += float32(info.RightBearing)
-		}
-
-		prevR = r
-		width = dx
-		currentLine.Width = width
-		if linesCounter > 1 {
-			if width > maxWidth {
-				maxWidth = width
-			}
-		} else {
-			maxWidth = width
-		}
-	}
-	lines = append(lines, currentLine)
-	height += maxDescend
-	width = maxWidth
-	return
-}
-
-func (f *Font) generateBitmap(dpi float32, from, to int) *image.RGBA {
+func (f *Font) generateBitmap(fontBytes []byte, dpi float32, from, to int) *image.RGBA {
 	cp := charmap.Windows1251
 	var letters []rune
 	for i := from; i < to; i++ {
@@ -206,12 +223,8 @@ func (f *Font) generateBitmap(dpi float32, from, to int) *image.RGBA {
 	)
 	var face font.Face
 	{
-		ttfBytes, err := ioutil.ReadFile(f.Filepath)
-		if err != nil {
-			panic(err)
-		}
 
-		parsed, err := opentype.Parse(ttfBytes)
+		parsed, err := opentype.Parse(fontBytes)
 		if err != nil {
 			log.Fatalf("Parse: %v", err)
 		}
