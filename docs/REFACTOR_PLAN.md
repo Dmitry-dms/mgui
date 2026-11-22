@@ -235,12 +235,13 @@ type Batch struct {
 
 **Задачи**
 
-- [ ] Пакет `render/`: `Vertex` (Pos, UV, Color), `Batch` (Texture, Pipeline, Clip, IndexOffset, IndexCount).
-- [ ] `DrawList`: `Vertices []Vertex`, `Indices []uint32`, `Batches []Batch`, `FrameInfo`.
-- [ ] `Rect` + честное пересечение; clip-стек с push/pop.
-- [ ] Табличные тесты: пересечение (вложенное, нулевое, за границей), разбиение батчей, пустой кадр.
-- [ ] Документ контракта `render/doc.go` (Y-down, логические пиксели, владение памятью).
-- [ ] Переиспользование буферов между кадрами (`Reset()` без потери capacity).
+- [x] Пакет `render/`: `Vertex` (Pos, UV, Color), `Batch` (Texture, Pipeline, Clip, IndexOffset, IndexCount).
+- [x] `DrawList`: `Vertices []Vertex`, `Indices []uint32`, `Batches []Batch`, `FrameInfo`.
+- [x] `Rect` + честное пересечение; clip-стек с push/pop (zero value = без клипа).
+- [x] Табличные тесты: пересечение (вложенное, касание краёв, нулевое, за границей), clip-стек, разбиение батчей, пустой кадр.
+- [x] Документ контракта `render/doc.go` (Y-down, логические пиксели, владение памятью).
+- [x] Переиспользование буферов: `Reset()` сохраняет capacity, тест `AllocsPerRun` = 0, бенчмарк 0 B/op.
+- [x] Заодно введены `TextureID` (opaque, 0 = без текстуры) и `PipelineID` — понадобятся в главе 5.
 
 **Артефакты:** `render/drawlist.go`, `render/clip.go`, `render/clip_test.go`, `render/doc.go`.
 

@@ -23,12 +23,15 @@ jobs:
           cache: true
 
       - name: Build
-        run: go build . ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/...
+        run: go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/...
 
       # The composites analyzer flags pre-existing unkeyed utils.Vec2 literals.
       # Turn it off for now so CI starts green; fix them in a dedicated change.
       - name: Vet
-        run: go vet -composites=false . ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/...
+        run: go vet -composites=false . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/...
+
+      - name: Test
+        run: go test ./render/...
 
   gl-example:
     name: GL example (cgo + MinGW)
