@@ -51,10 +51,10 @@ var (
 	DefaultStyle = Style{
 		TransparentColor: [4]float32{0, 0, 0, 0},
 		Margin:           10,
-		AllPadding:       0,
+		AllPadding:       10,
 		TopMargin:        10,
 		BotMargin:        10,
-		LeftMargin:       0,
+		LeftMargin:       10,
 		BtnColor:         [4]float32{124, 90, 156, 1},
 		BtnHoveredColor:  [4]float32{200, 270, 30, 1},
 		BtnActiveColor:   [4]float32{255, 0, 0, 1},
@@ -70,7 +70,7 @@ var (
 		TabBtnActiveColor:     [4]float32{51, 105, 173, 1},
 		WidgSpaceDividerColor: [4]float32{70, 70, 79, 1},
 		Padding: Padding{
-			Left:   0,
+			Left:   10,
 			Top:    10,
 			Right:  10,
 			Bottom: 10,

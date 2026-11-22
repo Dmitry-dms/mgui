@@ -246,6 +246,18 @@ func (e invalidTexture) IsValid() bool { return false }
 
 func (e invalidTexture) OpenglId() uint32 { return 0 }
 
+// SetWindowPosition sets the position of a window the first time BeginWindow creates it.
+// Call it before the first frame that opens that window.
+func SetWindowPosition(windowName string, x, y float32) {
+	c := ctx()
+	if wnd, ok := c.windowCache.Get(windowName); ok {
+		wnd.x = x
+		wnd.y = y
+		return
+	}
+	c.pendingWindowPos[windowName] = [2]float32{x, y}
+}
+
 func BeginWindow(windowName string, opened *bool) {
 	if *opened == false {
 		return
@@ -255,9 +267,26 @@ func BeginWindow(windowName string, opened *bool) {
 	wnd, ok := c.windowCache.Get(windowName)
 	if !ok {
 
-		r := rand.Intn(500)
-		g := rand.Intn(300)
-		wnd = NewWindow(defx+float32(r), defy+float32(g), defw, defh)
+		x, y := defx+float32(rand.Intn(500)), defy+float32(rand.Intn(300))
+		if pos, ok := c.pendingWindowPos[windowName]; ok {
+			x, y = pos[0], pos[1]
+			delete(c.pendingWindowPos, windowName)
+		} else if dw, dh := c.io.DisplaySize.X, c.io.DisplaySize.Y; dw > 0 && dh > 0 {
+			// Keep new windows inside the visible area.
+			if x+defw > dw {
+				x = dw - defw
+			}
+			if y+defh > dh {
+				y = dh - defh
+			}
+			if x < 0 {
+				x = 0
+			}
+			if y < 0 {
+				y = 0
+			}
+		}
+		wnd = NewWindow(x, y, defw, defh)
 		c.Windows = append(c.Windows, wnd)
 		wnd.Id = windowName
 		c.windowCache.Add(windowName, wnd)
@@ -405,7 +434,7 @@ func (ws *WidgetSpace) widgetSpaceLogic(hovering, actWind, isScrollable bool, bu
 				scrlClip := scrollClip()
 				scrl := ws.verticalScrollbar
 				DrawRoundedRect(buffer, ws.id+"-vertScroll", scrl.x, scrl.y, scrl.w, scrl.h, scrl.clr, draw.AllRounded, 5)
-				DrawRoundedRect(buffer, ws.id+"-vertScroll-btn", scrl.bX, scrl.bY, scrl.bW, scrl.bH, [4]float32{255, 0, 0, 1}, draw.AllRounded, 5)
+				DrawRoundedRect(buffer, ws.id+"-vertScroll-btn", scrl.bX, scrl.bY, scrl.bW, scrl.bH, c.CurrentStyle.BtnColor, draw.AllRounded, 5)
 				buffer.SeparateBuffer(emptyTexture, scrlClip, draw.EmptyCallInfo)
 			}
 		}
@@ -1014,11 +1043,9 @@ func Image(id string, w, h float32, texture utils.Texture) bool {
 	hovered := IsHovered(wnd, ws, img)
 	clicked := hovered && c.io.MouseClicked[0]
 	if hovered {
-		img.SetColor(red)
 		c.setActiveWidget(img.Id())
-	} else {
-		img.SetColor(whiteColor)
 	}
+	img.SetColor(whiteColor)
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, img)
 	//println(int(x))
 	//js.Global().Get("console").Call("log", "img", x, y)
@@ -1050,7 +1077,6 @@ func Text(id string, msg string, flag widgets.TextFlag) {
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 
 	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
-	wnd.debugDrawS(txt.BoundingBox())
 	buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
 }
 
@@ -1294,7 +1320,6 @@ func Selection(id string, index *int, data []string, arrowBtn utils.Texture) {
 			c.DrawText(originX+padding.Left, originY+padding.Top, txt, c.font.Texture, wnd.buffer, txtClip)
 
 			if clicked {
-				fmt.Println("clcd")
 				s.Opened = true
 				c.setActiveWidget(id)
 			}

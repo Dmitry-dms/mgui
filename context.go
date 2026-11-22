@@ -61,7 +61,9 @@ type UiContext struct {
 
 	//cache
 	windowCache *cache.RamCache[*Window]
-	windowStack Stack
+	// pendingWindowPos stores positions requested via SetWindowPosition before a window is created.
+	pendingWindowPos map[string][2]float32
+	windowStack      Stack
 	//widgetsCache   *cache.RamCache[widgets.Widget]
 	widgetsCache   *widgets.WidgetsCache
 	widgSpaceCache *cache.RamCache[*WidgetSpace]
@@ -93,11 +95,12 @@ const (
 func NewContext(frontRenderer UiRenderer) *UiContext {
 	c := UiContext{
 		// rq:            NewRenderQueue(),
-		renderer:      frontRenderer,
-		io:            NewIo(),
-		Windows:       make([]*Window, 0),
-		sortedWindows: make([]*Window, 0),
-		windowCache:   cache.NewRamCache[*Window](),
+		renderer:         frontRenderer,
+		io:               NewIo(),
+		Windows:          make([]*Window, 0),
+		sortedWindows:    make([]*Window, 0),
+		windowCache:      cache.NewRamCache[*Window](),
+		pendingWindowPos: make(map[string][2]float32),
 		//widgetsCache:   cache.NewRamCache[widgets.Widget](),
 		widgetsCache:   widgets.New(),
 		windowStack:    NewStack(),
@@ -106,16 +109,18 @@ func NewContext(frontRenderer UiRenderer) *UiContext {
 		SelectedTexts:  []*widgets.Text{},
 	}
 	c.globalBuffer = draw.NewBuffer(c.io.DisplaySize)
+	// Default no-op so that a missing SetChangeCursorFunc doesn't panic the first frame.
+	c.io.SetCursor = func(CursorType) {}
 
 	return &c
 }
 
-//func UploadFont(path string, size int, dpi float32, from int, to int) (*fonts.Font, *image.RGBA) {
-//	c := ctx()
-//	f, data := fonts.NewFont(path, size, dpi, from, to)
-//	c.font = f
-//	return f, data
-//}
+//	func UploadFont(path string, size int, dpi float32, from int, to int) (*fonts.Font, *image.RGBA) {
+//		c := ctx()
+//		f, data := fonts.NewFont(path, size, dpi, from, to)
+//		c.font = f
+//		return f, data
+//	}
 func AddFont(font *fonts.Font) {
 	c := ctx()
 	c.font = font
@@ -337,11 +342,10 @@ func EndFrame(size [2]float32) {
 		c.renderer.Draw(size, *v.buffer)
 		v.buffer.Clear()
 	}
-	//fmt.Println(len(c.globalBuffer.DrawCalls))
-	//if len(c.globalBuffer.DrawCalls) != 0 {
-	//	c.renderer.Draw(size, *c.globalBuffer)
-	//	c.globalBuffer.Clear()
-	//}
+	if len(c.globalBuffer.DrawCalls) != 0 {
+		c.renderer.Draw(size, *c.globalBuffer)
+		c.globalBuffer.Clear()
+	}
 
 	//c.renderer.End()
 

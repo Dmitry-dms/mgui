@@ -3,6 +3,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"github.com/Dmitry-dms/mgui/draw"
@@ -15,6 +16,9 @@ import (
 	"os"
 	"strings"
 )
+
+//go:embed gui.glsl
+var guiShaderSource string
 
 type GLRender struct {
 	vaoId, vboId, ebo uint32
@@ -36,7 +40,7 @@ const (
 )
 
 func NewGlRenderer() *GLRender {
-	s, err := NewShaderProgram("examples/gui.glsl")
+	s, err := NewShaderProgramFromSource(guiShaderSource)
 	if err != nil {
 		panic(err)
 	}
@@ -153,13 +157,20 @@ type ShaderProgram struct {
 }
 
 func NewShaderProgram(path string) (*ShaderProgram, error) {
-	id, err := CreateProgram(path)
+	source, err := ioutil.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return NewShaderProgramFromSource(string(source))
+}
+
+func NewShaderProgramFromSource(source string) (*ShaderProgram, error) {
+	id, err := CreateProgramFromSource(source)
 	if err != nil {
 		return nil, err
 	}
 	result := ShaderProgram{
 		ProgramId: id,
-		path:      path,
 		beingUsed: false,
 	}
 	return &result, nil
@@ -203,20 +214,21 @@ func (s *ShaderProgram) UploadVec2(name string, vec []float32) {
 	gl.Uniform2f(location, vec[0], vec[1])
 }
 
-//func (s *ShaderProgram) UploadVec3(name string, vec mgl32.Vec3) {
-//	name_cstr := gl.Str(name + "\x00")
-//	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
-//	s.Use()
-//	v3 := [3]float32(vec)
-//	gl.Uniform3fv(location, 1, &v3[0])
-//}
-//func (s *ShaderProgram) UploadVec4(name string, vec mgl32.Vec4) {
-//	name_cstr := gl.Str(name + "\x00")
-//	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
-//	s.Use()
-//	v4 := [4]float32(vec)
-//	gl.Uniform4fv(location, 1, &v4[0])
-//}
+//	func (s *ShaderProgram) UploadVec3(name string, vec mgl32.Vec3) {
+//		name_cstr := gl.Str(name + "\x00")
+//		location := gl.GetUniformLocation(s.ProgramId, name_cstr)
+//		s.Use()
+//		v3 := [3]float32(vec)
+//		gl.Uniform3fv(location, 1, &v3[0])
+//	}
+//
+//	func (s *ShaderProgram) UploadVec4(name string, vec mgl32.Vec4) {
+//		name_cstr := gl.Str(name + "\x00")
+//		location := gl.GetUniformLocation(s.ProgramId, name_cstr)
+//		s.Use()
+//		v4 := [4]float32(vec)
+//		gl.Uniform4fv(location, 1, &v4[0])
+//	}
 func (s *ShaderProgram) UploadMatslice(name string, mat [4][4]float32) {
 	name_cstr := gl.Str(name + "\x00")
 	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
@@ -245,18 +257,28 @@ func LoadShaders(path string) (uint32, uint32, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	shaders := string(file)
+	return LoadShadersFromSource(string(file))
+}
+
+// LoadShadersFromSource parses a combined GLSL file with "#type vertex" and
+// "#type fragment" sections. Works with both LF and CRLF line endings.
+func LoadShadersFromSource(shaders string) (uint32, uint32, error) {
 	spl := strings.Split(shaders, "#type")
 	var vertexSource, fragmentSource string
 
 	for i := 1; i < len(spl); i++ {
-		tmp := strings.Split(spl[i], "\r\n")
-		shaderTypeStr := strings.TrimSpace(tmp[0])
+		section := spl[i]
+		lineEnd := strings.IndexByte(section, '\n')
+		if lineEnd < 0 {
+			continue
+		}
+		shaderTypeStr := strings.TrimSpace(section[:lineEnd])
+		body := section[lineEnd+1:]
 		switch shaderTypeStr {
 		case "vertex":
-			vertexSource = spl[i][len(tmp[0]):]
+			vertexSource = body
 		case "fragment":
-			fragmentSource = spl[i][len(tmp[0]):]
+			fragmentSource = body
 		}
 	}
 	vertId, err := CreateShader(vertexSource, gl.VERTEX_SHADER)
@@ -293,8 +315,15 @@ func Str(src string) *uint8 {
 }
 
 func CreateProgram(path string) (uint32, error) {
+	source, err := ioutil.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	return CreateProgramFromSource(string(source))
+}
 
-	vert, frag, err := LoadShaders(path)
+func CreateProgramFromSource(source string) (uint32, error) {
+	vert, frag, err := LoadShadersFromSource(source)
 	if err != nil {
 		return 0, err
 	}

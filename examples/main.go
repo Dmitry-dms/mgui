@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/fonts"
@@ -10,9 +11,11 @@ import (
 	"github.com/go-gl/glfw/v3.3/glfw"
 	"image"
 	"image/png"
+	"math/rand"
 	"net/http"
 	"net/http/pprof"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"time"
@@ -27,6 +30,14 @@ var Width, Height int = 1280, 720
 var steps int = 1
 var sdfAtlas, spritePackerAtlas *Texture
 var spriteSheet *sprite_packer.SpriteSheet
+
+var (
+	screenshotPath   = flag.String("screenshot", "", "render a few frames, save a PNG screenshot to this path and exit")
+	screenshotFrames = flag.Int("frames", 30, "number of frames to render before taking the screenshot")
+	fontPathFlag     = flag.String("font", "", "path to a TTF font (default: examples/assets/font.ttf, then C:/Windows/Fonts/times.ttf)")
+	windowWidth      = flag.Int("width", 1280, "window width")
+	windowHeight     = flag.Int("height", 720, "window height")
+)
 
 func startPprof() {
 	go func() {
@@ -181,7 +192,17 @@ func initializeImages() {
 }
 
 func main() {
+	flag.Parse()
 	//startPprof()
+
+	Width, Height = *windowWidth, *windowHeight
+
+	if *screenshotPath != "" {
+		// Window positions are generated randomly; seed and pin them for reproducible screenshots.
+		rand.Seed(1)
+		ui.SetWindowPosition("Th", 40, 40)
+		ui.SetWindowPosition("second wnd", float32(Width)-940, 140)
+	}
 
 	err := glfw.Init()
 	if err != nil {
@@ -232,7 +253,13 @@ func main() {
 	gl.Enable(gl.BLEND)
 	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
 
-	fontPath := "C:/Windows/Fonts/times.ttf"
+	fontPath := *fontPathFlag
+	if fontPath == "" {
+		fontPath = "examples/assets/font.ttf"
+		if _, statErr := os.Stat(fontPath); statErr != nil {
+			fontPath = "C:/Windows/Fonts/times.ttf"
+		}
+	}
 	fontSize := 40
 
 	spriteSheet, err = sprite_packer.GetSpriteSheetFromFile("atlas.json", "debug.png")
@@ -288,6 +315,7 @@ func main() {
 	dt = dt
 
 	var time float32 = 0
+	framesRendered := 0
 
 	go func() {
 		for {
@@ -317,6 +345,16 @@ func main() {
 		}
 
 		ui.EndFrame([2]float32{float32(Width), float32(Height)})
+
+		if *screenshotPath != "" {
+			framesRendered++
+			if framesRendered >= *screenshotFrames {
+				if err := saveScreenshot(*screenshotPath, window); err != nil {
+					panic(err)
+				}
+				window.SetShouldClose(true)
+			}
+		}
 
 		window.SwapBuffers()
 
@@ -609,4 +647,42 @@ func getImageFromFilePath(filePath string) (image.Image, error) {
 	defer f.Close()
 	image, _, err := image.Decode(f)
 	return image, err
+}
+
+// saveScreenshot reads the current back buffer and writes it as a PNG.
+// OpenGL's origin is bottom-left, so rows are flipped to produce a normal image.
+func saveScreenshot(path string, w *glfw.Window) error {
+	width, height := w.GetFramebufferSize()
+	if width <= 0 || height <= 0 {
+		return fmt.Errorf("invalid framebuffer size: %dx%d", width, height)
+	}
+
+	pixels := make([]byte, width*height*4)
+	gl.PixelStorei(gl.PACK_ALIGNMENT, 1)
+	gl.ReadBuffer(gl.BACK)
+	gl.ReadPixels(0, 0, int32(width), int32(height), gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))
+
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	rowSize := width * 4
+	for y := 0; y < height; y++ {
+		copy(img.Pix[y*img.Stride:(y+1)*img.Stride], pixels[(height-1-y)*rowSize:(height-y)*rowSize])
+	}
+
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	if err := png.Encode(f, img); err != nil {
+		return err
+	}
+	fmt.Printf("screenshot saved: %s (%dx%d)\n", path, width, height)
+	return nil
 }
