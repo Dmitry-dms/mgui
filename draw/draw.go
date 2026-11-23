@@ -3,9 +3,7 @@ package draw
 import (
 	"math"
 
-	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/utils"
-	"github.com/Dmitry-dms/mgui/widgets"
 )
 
 const VERT_COUNT = 8
@@ -114,14 +112,42 @@ func (c *CmdBuffer) SeparateBuffer(tex utils.Texture, clip ClipRectCompose, info
 	c.lastElems = c.VertCount
 }
 
-func (c *CmdBuffer) CreateText(x, y float32, txt *widgets.Text, scale float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.text(txt, x, c.displaySize.Y-y, scale, txt.CurrentColor)
-	return vert, ind, count, c.LastInd
+// Glyph is a single text quad in draw space.
+//
+// X/Y are the top-left corner after the Y axis has been flipped for the
+// backend; W/H are already scaled. The four UV values address the font atlas.
+type Glyph struct {
+	X, Y, W, H     float32
+	U0, V0, U1, V1 float32
+	Color          [4]float32
 }
 
-func (c *CmdBuffer) CheckIndicesChange(w widgets.Widget) bool {
-	vert, _, _, l := w.RenderInfo()
-	return l != (c.LastInd + len(vert)/VERT_COUNT)
+// CreateTextGlyphs builds quads for pre-laid-out glyphs.
+func (c *CmdBuffer) CreateTextGlyphs(glyphs []Glyph) ([]float32, []int32, int, int) {
+	vert := make([]float32, 0, len(glyphs)*VERT_COUNT*4)
+	ind := make([]int32, 0, len(glyphs)*6)
+
+	for _, g := range glyphs {
+		x0, y0 := g.X, g.Y
+		x1, y1 := g.X+g.W, g.Y+g.H
+
+		base := c.LastInd
+		vert = appendVertex(vert, x1, y0, g.U1, g.V0, g.Color)
+		vert = appendVertex(vert, x1, y1, g.U1, g.V1, g.Color)
+		vert = appendVertex(vert, x0, y1, g.U0, g.V1, g.Color)
+		vert = appendVertex(vert, x0, y0, g.U0, g.V0, g.Color)
+
+		ind = append(ind, int32(base), int32(base+1), int32(base+2), int32(base), int32(base+2), int32(base+3))
+		c.LastInd = base + 4
+	}
+
+	return vert, ind, len(ind), c.LastInd
+}
+
+// CheckIndicesChange reports whether cached geometry must be rebuilt because
+// it would land at a different place in the index buffer.
+func (c *CmdBuffer) CheckIndicesChange(cachedNextVertex, vertexCount int) bool {
+	return cachedNextVertex != c.LastInd+vertexCount
 }
 
 func (c *CmdBuffer) CreateTexturedRect(x, y, w, h float32, texId utils.Texture, coords, clr [4]float32) ([]float32, []int32, int, int) {
@@ -163,62 +189,6 @@ func (c *CmdBuffer) CreateBorderBox(x, y, w, h, lineWidth float32, clr [4]float3
 	c.SendToBuffer(c.CreateRect(x, y+h-lineWidth, w, lineWidth, clr))
 }
 
-func (c *CmdBuffer) text(text *widgets.Text, x, y float32, scale float32, clr [4]float32) (vert []float32, ind []int32, cnt int) {
-
-	for _, r := range text.Editor.CharsInfo {
-		//info := font.GetCharacter(r)
-
-		//if r == '\n' { // '\n'
-		//	continue
-		//}
-		xPos := x + r.Xpos
-		yPos := y - r.Ypos
-		v, idec, vc := c.addCharacter(xPos, yPos, scale, *r.Info, clr)
-		vert = append(vert, v...)
-		ind = append(ind, idec...)
-		cnt += vc
-	}
-	return vert, ind, cnt
-}
-func (c *CmdBuffer) addCharacter(x, y float32, scale float32, info fonts.CharInfo, clr [4]float32) ([]float32, []int32, int) {
-
-	vert := make([]float32, VERT_COUNT*4)
-	ind := make([]int32, 6)
-
-	x0 := x
-	y0 := y
-	x1 := x + scale*float32(info.Width)
-	y1 := y + scale*float32(info.Height)
-
-	ux0, uy0 := info.TexCoords[0].X, info.TexCoords[0].Y
-	ux1, uy1 := info.TexCoords[1].X, info.TexCoords[1].Y
-
-	ind0 := c.LastInd
-	ind1 := ind0 + 1
-	ind2 := ind1 + 1
-	offset := 0
-
-	fillVertices(vert, &offset, x1, y0, ux1, uy0, clr)
-	fillVertices(vert, &offset, x1, y1, ux1, uy1, clr)
-	fillVertices(vert, &offset, x0, y1, ux0, uy1, clr)
-
-	ind[0] = int32(ind0)
-	ind[1] = int32(ind1)
-	ind[2] = int32(ind2)
-
-	last := ind2 + 1
-
-	fillVertices(vert, &offset, x0, y0, ux0, uy0, clr)
-
-	ind[3] = int32(ind0)
-	ind[4] = int32(ind2)
-	ind[5] = int32(last)
-
-	c.LastInd = last + 1
-	//c.Render(vert, ind, 6)
-	return vert, ind, 6
-}
-
 func (c *CmdBuffer) rectangle(x, y, w, h float32, coords [4]float32, clr [4]float32) ([]float32, []int32, int) {
 
 	vert := make([]float32, VERT_COUNT*4)
@@ -253,6 +223,14 @@ func (c *CmdBuffer) rectangle(x, y, w, h float32, coords [4]float32, clr [4]floa
 	//fmt.Println(ind)
 	//c.Render(vert, ind, 6)
 	return vert, ind, 6
+}
+
+func appendVertex(dst []float32, x, y, uv0, uv1 float32, clr [4]float32) []float32 {
+	return append(dst,
+		x, y,
+		clr[0]/255, clr[1]/255, clr[2]/255, clr[3],
+		uv0, uv1,
+	)
 }
 
 func fillVertices(vert []float32, startOffset *int, x, y, uv0, uv1 float32, clr [4]float32) {

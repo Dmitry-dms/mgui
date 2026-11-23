@@ -577,7 +577,7 @@ func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture ut
 	}).(*widgets.Image)
 	img.UpdatePosition([4]float32{x, y, w, h})
 
-	if img.Updated || buffer.CheckIndicesChange(img) {
+	if img.Updated || buffer.CheckIndicesChange(img.LastBufferIndex, len(img.Vertices)/draw.VERT_COUNT) {
 		img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex = buffer.CreateTexturedRect(x, y,
 			img.Width(), img.Height(), img.Texture, img.TexCoords, img.Color())
 		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, 0)
@@ -598,7 +598,7 @@ func DrawRectEX(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]floa
 
 	r.UpdatePosition([4]float32{x, y, w, h})
 
-	if r.Updated || buff.CheckIndicesChange(r) {
+	if r.Updated || buff.CheckIndicesChange(r.LastBufferIndex, len(r.Vertices)/draw.VERT_COUNT) {
 		switch shape {
 		case draw.StraightCorners:
 			r.Vertices, r.Indices, r.VertCount, r.LastBufferIndex = buff.CreateRect(x, y, r.Width(), r.Height(), r.BackgroundColor)
@@ -933,7 +933,7 @@ func ClipRect(wnd *Window) draw.ClipRectCompose {
 	return clip
 }
 func (c *UiContext) DrawButton(x, y float32, btn *widgets.Button, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
-	if btn.Updated || buffer.CheckIndicesChange(btn) {
+	if btn.Updated || buffer.CheckIndicesChange(btn.LastBufferIndex, len(btn.Vertices)/draw.VERT_COUNT) {
 		btn.Vertices, btn.Indices, btn.VertCount, btn.LastBufferIndex = buffer.CreateRect(x, y,
 			btn.Width(), btn.Height(), btn.Color())
 		buffer.SendToBuffer(btn.Vertices, btn.Indices, btn.VertCount, 0)
@@ -944,7 +944,7 @@ func (c *UiContext) DrawButton(x, y float32, btn *widgets.Button, buffer *draw.C
 	buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
 }
 func (c *UiContext) DrawImage(x, y float32, img *widgets.Image, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
-	if img.Updated || buffer.CheckIndicesChange(img) {
+	if img.Updated || buffer.CheckIndicesChange(img.LastBufferIndex, len(img.Vertices)/draw.VERT_COUNT) {
 		img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex = buffer.CreateTexturedRect(x, y,
 			img.Width(), img.Height(), img.Texture, img.TexCoords, img.Color())
 		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, 0)
@@ -1081,8 +1081,8 @@ func Text(id string, msg string, flag widgets.TextFlag) {
 }
 
 func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture utils.Texture, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
-	if txt.Updated || buffer.CheckIndicesChange(txt) {
-		txt.Vertices, txt.Indices, txt.VertCount, txt.LastBufferIndex = buffer.CreateText(x, y, txt, txt.Scale)
+	if txt.Updated || buffer.CheckIndicesChange(txt.LastBufferIndex, len(txt.Vertices)/draw.VERT_COUNT) {
+		txt.Vertices, txt.Indices, txt.VertCount, txt.LastBufferIndex = buffer.CreateTextGlyphs(c.textGlyphs(txt, x, y))
 		buffer.SendToBuffer(txt.Vertices, txt.Indices, txt.VertCount, 0)
 		txt.Updated = false
 	} else {
@@ -1090,6 +1090,33 @@ func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture utils.Text
 	}
 	// TODO(@Dmitry-dms): Is there a way to place all text widgets on screen in 1 draw call? However, we may lose the ability to trim the text within the boundaries.
 	buffer.SeparateBuffer(texture, clip, draw.CallInfo{Type: c.font.Type})
+}
+
+// textGlyphs converts laid-out characters into neutral draw.Glyph quads.
+// This keeps the draw package free of widgets and fonts.
+func (c *UiContext) textGlyphs(txt *widgets.Text, x, y float32) []draw.Glyph {
+	chars := txt.Editor.CharsInfo
+	glyphs := make([]draw.Glyph, 0, len(chars))
+	yFlipped := c.io.DisplaySize.Y - y
+
+	for _, ch := range chars {
+		info := ch.Info
+		if info == nil {
+			continue
+		}
+		glyphs = append(glyphs, draw.Glyph{
+			X:     x + ch.Xpos,
+			Y:     yFlipped - ch.Ypos,
+			W:     txt.Scale * float32(info.Width),
+			H:     txt.Scale * float32(info.Height),
+			U0:    info.TexCoords[0].X,
+			V0:    info.TexCoords[0].Y,
+			U1:    info.TexCoords[1].X,
+			V1:    info.TexCoords[1].Y,
+			Color: txt.CurrentColor,
+		})
+	}
+	return glyphs
 }
 func (ws *WidgetSpace) UpdateWidgetPosition(xPos, yPos float32, isRow bool, wnd *Window, w widgets.Widget) (clip draw.ClipRectCompose, buffer *draw.CmdBuffer) {
 	c := ctx()
