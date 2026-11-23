@@ -834,7 +834,7 @@ func (c *UiContext) TextWrapped(id string, width float32, msg string, flag widge
 	}
 
 	hovered := IsHovered(wnd, ws, txt)
-	if hovered {
+	if hovered && flag&Selectable != 0 {
 		txt.SetTextColor(softGreen)
 	} else {
 		txt.SetTextColor(c.CurrentStyle.TextColor)
@@ -1088,7 +1088,7 @@ func (c *UiContext) Text(id string, msg string, flag widgets.TextFlag) {
 		wnd.VisibleTexts = append(wnd.VisibleTexts, txt)
 	}
 	hovered := IsHovered(wnd, ws, txt)
-	if hovered {
+	if hovered && flag&Selectable != 0 {
 		txt.SetTextColor(softGreen)
 	} else {
 		txt.SetTextColor(c.CurrentStyle.TextColor)

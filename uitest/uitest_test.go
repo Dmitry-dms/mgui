@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	ui "github.com/Dmitry-dms/mgui"
+	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/Dmitry-dms/mgui/widgets"
 )
 
@@ -97,6 +98,39 @@ func TestNewPressClearsPreviousSelection(t *testing.T) {
 	}
 	if strings.Contains(got, "\n") || strings.Contains(got, "world") {
 		t.Fatalf("first-line selection leaked to the second line: %q", got)
+	}
+}
+
+func TestHoverHighlightOnlyForSelectableText(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Text("label", "label", ui.DefaultTextFlag)
+		c.Text("sel", "selectable", ui.Selectable)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	labelWidget, _ := h.Ctx.GetWidget("label")
+	selWidget, _ := h.Ctx.GetWidget("sel")
+	label := labelWidget.(*widgets.Text)
+	sel := selWidget.(*widgets.Text)
+	defaultColor := styles.DefaultStyle.TextColor
+
+	b := label.BoundingBox()
+	h.Move(b[0]+5, b[1]+5)
+	h.Frame(draw)
+	if label.CurrentColor != defaultColor {
+		t.Fatalf("non-selectable text changed color on hover")
+	}
+
+	b = sel.BoundingBox()
+	h.Move(b[0]+5, b[1]+5)
+	h.Frame(draw)
+	if sel.CurrentColor == defaultColor {
+		t.Fatalf("selectable text did not highlight on hover")
 	}
 }
 
