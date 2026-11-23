@@ -5,13 +5,13 @@ import (
 	"fmt"
 	ui "github.com/Dmitry-dms/mgui"
 	backendgl "github.com/Dmitry-dms/mgui/backend/gl"
+	platformglfw "github.com/Dmitry-dms/mgui/backend/glfw"
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/sprite_packer"
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
 	"github.com/go-gl/gl/v4.2-core/gl"
-	"github.com/go-gl/glfw/v3.3/glfw"
 	"image"
 	"image/png"
 	"math/rand"
@@ -30,7 +30,7 @@ func init() {
 // app is the single UI context owned by this example.
 var app = ui.NewContext(nil)
 
-var window *glfw.Window
+var window *platformglfw.Window
 var Width, Height int = 1280, 720
 var steps int = 1
 var sdfAtlas, spritePackerAtlas render.Texture
@@ -197,34 +197,34 @@ func main() {
 		app.SetWindowPosition("second wnd", float32(Width)-940, 140)
 	}
 
-	err := glfw.Init()
+	err := platformglfw.Init()
 	if err != nil {
 		panic(err)
 	}
-	glfw.DefaultWindowHints()
-	// glfw.WindowHint(glfw.OpenGLDebugContext, 1)
+	defer platformglfw.Terminate()
 
-	window, err = glfw.CreateWindow(Width, Height, "example", nil, nil)
+	window, err = platformglfw.NewWindow("example", Width, Height)
 	if err != nil {
 		panic(err)
 	}
+	defer window.Close()
 	window.MakeContextCurrent()
 
-	glfw.SwapInterval(1)
+	window.SetSwapInterval(1)
 
-	size := func(w *glfw.Window, width int, height int) {
+	window.OnResize(func(width, height int) {
 		gl.Viewport(0, 0, int32(width), int32(height))
 		fmt.Println(width, height)
 		Width = width
 		Height = height
 		app.SetDisplaySize(float32(width), float32(height))
-	}
-
-	window.SetSizeCallback(size)
-	window.SetKeyCallback(onKey)
-	window.SetCursorPosCallback(cursorPosCallback)
-	window.SetMouseButtonCallback(mouseBtnCallback)
-	window.SetScrollCallback(scrollCallback)
+	})
+	window.BindInput(app.GetIo())
+	window.OnKey(func(key ui.GuiKey, pressed bool) {
+		if pressed && key == ui.GuiKey_Escape {
+			window.SetShouldClose(true)
+		}
+	})
 	gl.Init()
 
 	// gogl.InitGLdebug()
@@ -245,7 +245,6 @@ func main() {
 	}
 	defer front.Close()
 	app.AddRenderer(front)
-	app.SetChangeCursorFunc(setCursor)
 
 	gl.Enable(gl.BLEND)
 	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -306,7 +305,7 @@ func main() {
 		//}
 	}
 
-	beginTime := float32(glfw.GetTime())
+	beginTime := float32(window.Time())
 	var endTime float32
 	var dt float32
 	dt = dt
@@ -315,7 +314,7 @@ func main() {
 	framesRendered := 0
 
 	for !window.ShouldClose() {
-		glfw.PollEvents()
+		window.PollEvents()
 		gl.ClearColor(1, 1, 1, 1)
 		gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
 
@@ -344,7 +343,7 @@ func main() {
 
 		window.SwapBuffers()
 
-		endTime = float32(glfw.GetTime())
+		endTime = float32(window.Time())
 		dt = endTime - beginTime
 		beginTime = endTime
 
@@ -484,31 +483,6 @@ func secondWindow() {
 	app.EndWindow()
 }
 
-func cursorPosCallback(w *glfw.Window, xpos float64, ypos float64) {
-	app.GetIo().MousePosCallback(float32(xpos), float32(ypos))
-}
-
-func mouseBtnCallback(w *glfw.Window, button glfw.MouseButton, action glfw.Action, mods glfw.ModifierKey) {
-	app.GetIo().MouseBtnCallback(GlfwMouseKey(button), GlfwAction(action))
-}
-
-func onKey(window *glfw.Window, key glfw.Key, scancode int, action glfw.Action, mods glfw.ModifierKey) {
-
-	switch action {
-	case glfw.Press:
-		app.GetIo().KeyCallback(GlfwKeyToGuiKey(key), GlfwModKey(mods), true)
-	case glfw.Release:
-		app.GetIo().KeyCallback(GlfwKeyToGuiKey(key), GlfwModKey(mods), false)
-	}
-	if key == glfw.KeyEscape && action == glfw.Press {
-		window.SetShouldClose(true)
-	}
-}
-
-func scrollCallback(w *glfw.Window, xoff float64, yoff float64) {
-	app.GetIo().ScrollX = xoff
-	app.GetIo().ScrollY = yoff
-}
 func openImage(filepath string) image.Image {
 	infile, err := os.Open(filepath)
 	if err != nil {
@@ -574,11 +548,6 @@ func ConvertFontToAtlas(f *fonts.Font, sheet *sprite_packer.SpriteSheet, srcImag
 	}
 }
 
-func setCursor(c ui.CursorType) {
-	defC := glfw.CreateStandardCursor(Cursor(c))
-	window.SetCursor(defC)
-}
-
 func getImageFromFilePath(filePath string) (image.Image, error) {
 	f, err := os.Open(filePath)
 	if err != nil {
@@ -591,8 +560,8 @@ func getImageFromFilePath(filePath string) (image.Image, error) {
 
 // saveScreenshot reads the current back buffer and writes it as a PNG.
 // OpenGL's origin is bottom-left, so rows are flipped to produce a normal image.
-func saveScreenshot(path string, w *glfw.Window) error {
-	width, height := w.GetFramebufferSize()
+func saveScreenshot(path string, w *platformglfw.Window) error {
+	width, height := w.FramebufferSize()
 	if width <= 0 || height <= 0 {
 		return fmt.Errorf("invalid framebuffer size: %dx%d", width, height)
 	}

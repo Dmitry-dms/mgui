@@ -68,6 +68,8 @@ for !window.ShouldClose() {
 | `widgets` | Состояние виджетов и кэш |
 | `fonts` | Шрифты, bitmap/MSDF атласы, метрики |
 | `backend/gl` | OpenGL-бэкенд: `Renderer`, `TextureFromImage`, sRGB offscreen-таргет |
+| `backend/glfw` | Окно, ввод и курсор на GLFW; единственное место с `go-glfw` |
+| `platform` | Контракт окна (`platform.Window`), не зависит от GLFW и GL |
 | `backend/null` | Headless-бэкенд: записывает `DrawList` в JSON для тестов |
 | `examples` | Демо на GLFW |
 | `sprite_packer` | Утилита упаковки спрайтов |

@@ -1,43 +1,11 @@
-package main
+package platformglfw
 
 import (
-	"github.com/Dmitry-dms/mgui"
-	"github.com/Dmitry-dms/mgui/utils"
+	ui "github.com/Dmitry-dms/mgui"
 	"github.com/go-gl/glfw/v3.3/glfw"
-	//"github.com/go-gl/mathgl/mgl32"
 )
 
-type glfwHandler struct {
-	GlfwWindow         *glfw.Window
-	Time               float32
-	MouseWindow        *glfw.Window
-	MouseCursorse      [9]*glfw.Cursor
-	LastValidMousePos  utils.Vec2
-	InstalledCallbacks bool
-
-	//callbacks
-	// PrevUserCallbackWindowFocus GLFWwindowfocusfun
-	// PrevUserCallbackCursorPos   GLFWcursorposfun
-	// PrevUserCallbackCursorEnter GLFWcursorenterfun
-	PrevUserCallbackMousebutton glfw.MouseButtonCallback
-	PrevUserCallbackScroll      glfw.ScrollCallback
-	PrevUserCallbackKey         glfw.KeyCallback
-	// 	PrevUserCallbackChar        GLFWcharfun
-	// 	PrevUserCallbackMonitor     GLFWmonitorfun
-	SetCursor func(c ui.CursorType)
-}
-
-func NewData() *glfwHandler {
-	d := glfwHandler{}
-	f := func(c ui.CursorType) {
-		defC := glfw.CreateStandardCursor(Cursor(c))
-		d.GlfwWindow.SetCursor(defC)
-	}
-	d.SetCursor = f
-	return &d
-}
-
-func GlfwKeyToGuiKey(key glfw.Key) ui.GuiKey {
+func KeyToGuiKey(key glfw.Key) ui.GuiKey {
 	switch key {
 	case glfw.KeyTab:
 		return ui.GuiKey_Tab
@@ -254,7 +222,7 @@ func GlfwKeyToGuiKey(key glfw.Key) ui.GuiKey {
 	}
 }
 
-func GlfwMouseKey(btn glfw.MouseButton) ui.MouseKey {
+func MouseKey(btn glfw.MouseButton) ui.MouseKey {
 	switch btn {
 	case glfw.MouseButtonLeft:
 		return ui.MouseBtnLeft
@@ -267,7 +235,7 @@ func GlfwMouseKey(btn glfw.MouseButton) ui.MouseKey {
 	}
 }
 
-func GlfwModKey(mod glfw.ModifierKey) ui.ModKey {
+func ModKey(mod glfw.ModifierKey) ui.ModKey {
 	switch mod {
 	case glfw.ModAlt:
 		return ui.ModAlt
@@ -280,7 +248,7 @@ func GlfwModKey(mod glfw.ModifierKey) ui.ModKey {
 	}
 }
 
-func GlfwAction(action glfw.Action) ui.Action {
+func Action(action glfw.Action) ui.Action {
 	switch action {
 	case glfw.Press:
 		return ui.Press
@@ -291,25 +259,4 @@ func GlfwAction(action glfw.Action) ui.Action {
 	default:
 		return ui.UnknownAction
 	}
-}
-
-func Cursor(cur ui.CursorType) glfw.StandardCursor {
-	switch cur {
-	case ui.VResizeCursor:
-		return glfw.VResizeCursor
-	case ui.ArrowCursor:
-		return glfw.ArrowCursor
-	case ui.HResizeCursor:
-		return glfw.HResizeCursor
-	case ui.EditCursor:
-		return glfw.CrosshairCursor
-	default:
-		return glfw.ArrowCursor
-	}
-}
-
-type PlatformHandler interface {
-	IsKeyPressed(key ui.Key)
-	UpdateInputs()
-	SetCursor(c ui.CursorType)
 }

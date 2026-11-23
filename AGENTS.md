@@ -6,7 +6,7 @@
 
 ```powershell
 # ядро без cgo
-go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/...
+go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/...
 
 # ядро + тесты
 go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/...
@@ -30,7 +30,9 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `widgets/` — состояние виджетов и кэш; не рисует.
 - `fonts/` — атласы и метрики.
 - `backend/gl/` — OpenGL; единственное место с `go-gl`.
+- `backend/glfw/` — GLFW: окно, ввод, курсор; единственное место с `go-glfw`.
 - `backend/null/` — запись `DrawList` в JSON, тесты без GPU.
+- `platform/` — контракт окна (`platform.Window`), независимый от GLFW и GL.
 - `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
 - `examples/` — демо; ассеты в `examples/assets`.
 

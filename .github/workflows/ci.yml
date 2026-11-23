@@ -23,12 +23,12 @@ jobs:
           cache: true
 
       - name: Build
-        run: go build . ./render/... ./backend/null/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./uitest/...
+        run: go build . ./render/... ./backend/null/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./uitest/... ./platform/...
 
       # The composites analyzer flags pre-existing unkeyed utils.Vec2 literals.
       # Turn it off for now so CI starts green; fix them in a dedicated change.
       - name: Vet
-        run: go vet -composites=false . ./render/... ./backend/null/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./uitest/...
+        run: go vet -composites=false . ./render/... ./backend/null/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./uitest/... ./platform/...
 
       - name: Test
         run: go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/...
@@ -56,6 +56,6 @@ jobs:
           CGO_ENABLED: '1'
           CC: gcc
         run: |
-          go build ./backend/gl/...
+          go build ./backend/gl/... ./backend/glfw/...
           go build -o examples.exe ./examples
-          go test ./backend/gl
+          go test ./backend/gl ./backend/glfw

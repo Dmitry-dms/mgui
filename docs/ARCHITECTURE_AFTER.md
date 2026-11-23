@@ -8,9 +8,9 @@
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                          examples  (package main)                           │
-│  main.go    окно GLFW, цикл кадра, флаги (-screenshot/-font/-width)          │
+│  main.go    окно через platformglfw, цикл кадра, флаги (-screenshot/-font/-width) │
 │             ассеты в examples/assets                                        │
-│  использует только публичный API: backendgl.NewRenderer, Renderer.TextureFromImage │
+│  использует только публичный API: platformglfw.NewWindow, backendgl.NewRenderer │
 └──────────┬───────────────────────────────────────────────────────┬───────────┘
            │ c.* методы UiContext                                 │ c.SetRenderer
            ▼                                                      ▼
@@ -51,7 +51,7 @@
 | UI → бэкенд | `UiRenderer` | `gl.Renderer`, `null.Renderer` | `NewFrame()`, `Draw(size, render.DrawList)` |
 | Текстуры | `render.Texture` + `render.TextureManager` | `gl.Renderer` | opaque ID, размер, UV, `ColorSpace` |
 | Внутри UI | `widgets.Widget` | виджеты | состояние и bbox |
-| Платформа | интерфейса пока нет | GLFW напрямую | события → `ui.Io` |
+| Платформа | `platform.Window` | `platformglfw.Window` | события → `ui.Io`, размеры, DPI/cursor |
 | Контракт кадра | `render.DrawList` | строит `draw`, потребляет бэкенд | вершины, индексы, батчи |
 
 ## 2. Один кадр
@@ -59,7 +59,7 @@
 ```
  main loop (examples)
    │
-   ├─1 glfw.PollEvents ─────────────► callbacks → ui.Io
+   ├─1 window.PollEvents ──────────► callbacks → ui.Io
    │                                   (MousePos делится на DPI)
    ├─2 gl.Clear
    ├─3 c.NewFrame(w,h)                       [UiContext]
@@ -155,7 +155,7 @@ GPU → SwapBuffers
 
 ## 5. Что осталось за пределами плана
 
-1. **Платформенный слой** — GLFW вызывается из примера напрямую; wasm-порт вне области.
-2. **Vulkan/DX12** — только после стабилизации GL-контракта.
-3. **LICENSE** — не выбран.
-4. **Косметика примеров** — закомментированные эксперименты в `examples/main.go`.
+1. **Vulkan/DX12** — только после стабилизации GL-контракта.
+2. **LICENSE** — не выбран.
+3. **HiDPI-рендер** — контракт окна уже отдаёт `ContentScale`, но UI пока рисует в логических пикселях.
+4. **wasm** — платформенный слой готов к отдельной реализации, но порт вне области.
