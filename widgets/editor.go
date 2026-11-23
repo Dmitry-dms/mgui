@@ -28,6 +28,7 @@ type Buffer struct {
 type Character struct {
 	Rune          rune
 	Xpos, Ypos    float32
+	PenX          float32 // caret cell start: Xpos includes kerning and left bearing
 	absoluteYpos  float32 //uses in case of selection
 	Width, Height float32
 	Info          *fonts.CharInfo
@@ -148,7 +149,7 @@ func (e *Editor) GetTextSelection(x, y float32) (text string, selectedRegions []
 	lineHeight := e.Lines[0].Height
 	currentY := e.CharsInfo[begin].absoluteYpos
 	line := utils.Rect{
-		Min: utils.Vec2{X: x + e.CharsInfo[begin].Xpos, Y: y + currentY},
+		Min: utils.Vec2{X: x + e.CharsInfo[begin].PenX, Y: y + currentY},
 	}
 	line.Max = utils.Vec2{X: line.Min.X, Y: line.Min.Y + lineHeight}
 
@@ -157,7 +158,7 @@ func (e *Editor) GetTextSelection(x, y float32) (text string, selectedRegions []
 		if char.absoluteYpos != currentY {
 			selectedRegions = append(selectedRegions, line)
 			currentY = char.absoluteYpos
-			line.Min = utils.Vec2{X: x + char.Xpos, Y: y + currentY}
+			line.Min = utils.Vec2{X: x + char.PenX, Y: y + currentY}
 			line.Max = utils.Vec2{X: line.Min.X, Y: line.Min.Y + lineHeight}
 		}
 
@@ -166,7 +167,10 @@ func (e *Editor) GetTextSelection(x, y float32) (text string, selectedRegions []
 			r = char.Info.Rune
 		}
 		sb.WriteRune(r)
-		line.Max.X += char.Width
+		// Width is the advance from PenX to the next caret cell. Deriving the
+		// right edge from the last character (instead of summing widths from
+		// Min.X) keeps it stable when selecting backwards.
+		line.Max.X = x + char.PenX + char.Width
 	}
 
 	selectedRegions = append(selectedRegions, line)
@@ -265,6 +269,7 @@ func (e *Editor) retokenize() {
 			chars = append(chars, Character{
 				Rune:         '\n',
 				Xpos:         dx,
+				PenX:         dx,
 				Ypos:         line.Ypos,
 				absoluteYpos: line.Ypos,
 			})
@@ -284,6 +289,7 @@ func (e *Editor) retokenize() {
 			continue
 		}
 
+		char.PenX = dx
 		if prevR >= 0 {
 			kern := e.font.Face.Kern(prevR, r).Ceil()
 			dx += float32(kern)

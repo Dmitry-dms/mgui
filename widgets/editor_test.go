@@ -13,9 +13,9 @@ func rectEqual(a, b utils.Rect) bool {
 func TestGetTextSelectionSingleLine(t *testing.T) {
 	e := &Editor{
 		CharsInfo: []Character{
-			{Rune: 'a', Xpos: 0, Width: 10, absoluteYpos: 0},
-			{Rune: 'b', Xpos: 10, Width: 10, absoluteYpos: 0},
-			{Rune: 'c', Xpos: 20, Width: 10, absoluteYpos: 0},
+			{Rune: 'a', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 10, PenX: 10, Width: 10, absoluteYpos: 0},
+			{Rune: 'c', Xpos: 20, PenX: 20, Width: 10, absoluteYpos: 0},
 		},
 		Lines:          []Line{{Height: 20}},
 		SelectionBegin: 1,
@@ -35,11 +35,35 @@ func TestGetTextSelectionSingleLine(t *testing.T) {
 	}
 }
 
+func TestGetTextSelectionBackwardKeepsRightEdge(t *testing.T) {
+	e := &Editor{
+		CharsInfo: []Character{
+			{Rune: 'a', Xpos: 2, PenX: 0, Width: 12, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 14, PenX: 12, Width: 10, absoluteYpos: 0},
+			{Rune: 'c', Xpos: 24, PenX: 22, Width: 9, absoluteYpos: 0},
+		},
+		Lines:          []Line{{Height: 20}},
+		SelectionBegin: 2, // anchor on the right
+	}
+
+	e.SelectionEnd = 0
+	_, left := e.GetTextSelection(100, 200)
+	e.SelectionEnd = 1
+	_, right := e.GetTextSelection(100, 200)
+
+	if left[0].Max.X != 131 || right[0].Max.X != 131 {
+		t.Fatalf("right edge jitters: %v vs %v, want 131", left[0].Max.X, right[0].Max.X)
+	}
+	if left[0].Min.X != 100 || right[0].Min.X != 112 {
+		t.Fatalf("left edges = %v, %v; want 100, 112", left[0].Min.X, right[0].Min.X)
+	}
+}
+
 func TestGetTextSelectionReversed(t *testing.T) {
 	e := &Editor{
 		CharsInfo: []Character{
-			{Rune: 'a', Xpos: 0, Width: 10, absoluteYpos: 0},
-			{Rune: 'b', Xpos: 10, Width: 10, absoluteYpos: 0},
+			{Rune: 'a', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 10, PenX: 10, Width: 10, absoluteYpos: 0},
 		},
 		Lines:          []Line{{Height: 20}},
 		SelectionBegin: 1,
@@ -61,9 +85,9 @@ func TestGetTextSelectionReversed(t *testing.T) {
 func TestGetTextSelectionMultiLine(t *testing.T) {
 	e := &Editor{
 		CharsInfo: []Character{
-			{Rune: 'a', Xpos: 0, Width: 10, absoluteYpos: 0},
-			{Rune: '\n', Xpos: 10, Width: 0, absoluteYpos: 0},
-			{Rune: 'b', Xpos: 0, Width: 10, absoluteYpos: 20},
+			{Rune: 'a', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 0},
+			{Rune: '\n', Xpos: 10, PenX: 10, Width: 0, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 20},
 		},
 		Lines:          []Line{{Height: 20}, {Height: 20}},
 		SelectionBegin: 0,
@@ -87,11 +111,11 @@ func TestGetTextSelectionMultiLine(t *testing.T) {
 func TestStartSelectionDoesNotLeakPreviousEndpoint(t *testing.T) {
 	e := &Editor{
 		CharsInfo: []Character{
-			{Rune: 'a', Xpos: 0, Width: 10, absoluteYpos: 0},
-			{Rune: 'b', Xpos: 10, Width: 10, absoluteYpos: 0},
-			{Rune: '\n', Xpos: 20, Width: 0, absoluteYpos: 0},
-			{Rune: 'c', Xpos: 0, Width: 10, absoluteYpos: 20},
-			{Rune: 'd', Xpos: 10, Width: 10, absoluteYpos: 20},
+			{Rune: 'a', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 10, PenX: 10, Width: 10, absoluteYpos: 0},
+			{Rune: '\n', Xpos: 20, PenX: 20, Width: 0, absoluteYpos: 0},
+			{Rune: 'c', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 20},
+			{Rune: 'd', Xpos: 10, PenX: 10, Width: 10, absoluteYpos: 20},
 		},
 		Lines: []Line{{Height: 20}, {Height: 20}},
 		// Previous selection ended on the second line.
@@ -114,11 +138,11 @@ func TestStartSelectionDoesNotLeakPreviousEndpoint(t *testing.T) {
 func TestIndexAtClampsToLine(t *testing.T) {
 	e := &Editor{
 		CharsInfo: []Character{
-			{Rune: 'a', Xpos: 0, Width: 10, absoluteYpos: 0},
-			{Rune: 'b', Xpos: 10, Width: 10, absoluteYpos: 0},
-			{Rune: '\n', Xpos: 20, Width: 0, absoluteYpos: 0},
-			{Rune: 'c', Xpos: 0, Width: 10, absoluteYpos: 20},
-			{Rune: 'd', Xpos: 10, Width: 10, absoluteYpos: 20},
+			{Rune: 'a', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 10, PenX: 10, Width: 10, absoluteYpos: 0},
+			{Rune: '\n', Xpos: 20, PenX: 20, Width: 0, absoluteYpos: 0},
+			{Rune: 'c', Xpos: 0, PenX: 0, Width: 10, absoluteYpos: 20},
+			{Rune: 'd', Xpos: 10, PenX: 10, Width: 10, absoluteYpos: 20},
 		},
 		Lines: []Line{
 			{Begin: 0, End: 2, Ypos: 0, Height: 20},
