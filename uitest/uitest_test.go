@@ -100,6 +100,38 @@ func TestNewPressClearsPreviousSelection(t *testing.T) {
 	}
 }
 
+func TestTabBarRendersActiveTabContent(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TabBar("bar", 300, 200, func() {
+			c.TabItem("First", func() {
+				c.Button("tab-button")
+				c.Text("tab-text", "tab content", ui.DefaultTextFlag)
+			})
+			c.TabItem("Second", func() {
+				c.Button("other-tab-button")
+			})
+		})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	h.Frame(draw)
+
+	if _, ok := h.Ctx.GetWidget("tab-button"); !ok {
+		t.Fatal("active tab content was not rendered")
+	}
+	if _, ok := h.Ctx.GetWidget("other-tab-button"); ok {
+		t.Fatal("inactive tab content must not be rendered")
+	}
+	if _, ok := h.Ctx.GetWidget("tab-text"); !ok {
+		t.Fatal("active tab text was not rendered")
+	}
+}
+
 func TestTextInputTypingUpdatesBinding(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
