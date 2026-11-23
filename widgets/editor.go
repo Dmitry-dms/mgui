@@ -26,6 +26,7 @@ type Buffer struct {
 }
 
 type Character struct {
+	Rune          rune
 	Xpos, Ypos    float32
 	absoluteYpos  float32 //uses in case of selection
 	Width, Height float32
@@ -90,47 +91,49 @@ func (e *Editor) StartSelection(i int) {
 }
 
 func (e *Editor) GetTextSelection(x, y float32) (text string, selectedRegions []utils.Rect) {
-
-	//if e.SelectionEnd < e.SelectionBegin {
-	//	tmp := e.SelectionBegin
-	//	e.SelectionBegin = e.SelectionEnd
-	//	e.SelectionEnd = tmp
-	//}
-	//sb.Grow(e.SelectionEnd - e.SelectionBegin)
-	var yPosChecker float32
-
-	var (
-		begin int
-		end   int
-	)
-	if e.SelectionEnd < e.SelectionBegin {
-		begin = e.SelectionEnd
-		end = e.SelectionPoint
-	} else {
-		begin = e.SelectionBegin
-		end = e.SelectionEnd
+	if len(e.CharsInfo) == 0 || len(e.Lines) == 0 {
+		return
 	}
 
-	var selectedLine utils.Rect
-	firstChar := e.CharsInfo[begin]
-	selectedLine.Min = utils.Vec2{x + firstChar.Xpos, y + firstChar.absoluteYpos}
-	selectedLine.Max.Y = e.Lines[0].Height * e.Scale
-	//fmt.Println(begin, end)
+	begin, end := e.SelectionBegin, e.SelectionEnd
+	if end < begin {
+		begin, end = end, begin
+	}
+	if begin < 0 {
+		begin = 0
+	}
+	if end >= len(e.CharsInfo) {
+		end = len(e.CharsInfo) - 1
+	}
+	if begin > end {
+		return
+	}
+
+	lineHeight := e.Lines[0].Height
+	currentY := e.CharsInfo[begin].absoluteYpos
+	line := utils.Rect{
+		Min: utils.Vec2{X: x + e.CharsInfo[begin].Xpos, Y: y + currentY},
+	}
+	line.Max = utils.Vec2{X: line.Min.X, Y: line.Min.Y + lineHeight}
 
 	for i := begin; i <= end; i++ {
 		char := e.CharsInfo[i]
-		sb.WriteRune(char.Info.Rune)
-		if yPosChecker != char.absoluteYpos {
-			selectedLine.Max.X -= char.Width
-			selectedRegions = append(selectedRegions, selectedLine)
-			selectedLine.Min = utils.Vec2{x + char.Xpos, y + char.absoluteYpos}
-			selectedLine.Max.X = 0
-			yPosChecker = char.absoluteYpos
+		if char.absoluteYpos != currentY {
+			selectedRegions = append(selectedRegions, line)
+			currentY = char.absoluteYpos
+			line.Min = utils.Vec2{X: x + char.Xpos, Y: y + currentY}
+			line.Max = utils.Vec2{X: line.Min.X, Y: line.Min.Y + lineHeight}
 		}
 
-		selectedLine.Max.X += char.Width
+		r := char.Rune
+		if r == 0 && char.Info != nil {
+			r = char.Info.Rune
+		}
+		sb.WriteRune(r)
+		line.Max.X += char.Width
 	}
-	selectedRegions = append(selectedRegions, selectedLine)
+
+	selectedRegions = append(selectedRegions, line)
 	text = sb.String()
 	sb.Reset()
 
@@ -221,6 +224,14 @@ func (e *Editor) retokenize() {
 	for i, r := range srcString {
 		var charWidth float32 = 0
 		if r == '\n' {
+			// Newline occupies an index in CharsInfo (cursor/selection are
+			// index-based) but has no glyph; selection text uses Rune.
+			chars = append(chars, Character{
+				Rune:         '\n',
+				Xpos:         dx,
+				Ypos:         line.Ypos,
+				absoluteYpos: line.Ypos,
+			})
 			e.linesCount++
 			line.End = i
 			line.Width = dx
@@ -232,7 +243,6 @@ func (e *Editor) retokenize() {
 			line.Width = 0
 			boundHeight += fontSize
 			line.Begin = i + 1
-			chars = append(chars, char)
 
 			prevR = rune(-1)
 			continue
@@ -244,6 +254,7 @@ func (e *Editor) retokenize() {
 			charWidth += float32(kern)
 		}
 
+		char.Rune = r
 		char.Info = e.font.GetCharacter(r)
 
 		//if r != ' ' {

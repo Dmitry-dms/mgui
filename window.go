@@ -48,6 +48,10 @@ type Window struct {
 
 	VisibleTexts []*widgets.Text
 	textRegions  []utils.Rect
+	// selectableRects caches selectable text bounds from the previous frame so
+	// BeginWindow does not start dragging the window when a text selection
+	// begins. VisibleTexts is cleared at the end of every frame.
+	selectableRects []utils.Rect
 
 	//intent
 	wantResizeH, wantResizeV bool
@@ -162,7 +166,8 @@ func (c *UiContext) BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH 
 		c.dragBehavior(wnd.outerRect, &wnd.capturedWin)
 		// Изменение положения окна
 		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
-			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection {
+			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
+			!c.dragStartedInSelectableText(wnd) {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -333,7 +338,8 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 		c.dragBehavior(wnd.outerRect, &wnd.capturedWin)
 		// Изменение положения окна
 		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
-			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection {
+			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
+			!c.dragStartedInSelectableText(wnd) {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -1859,6 +1865,9 @@ func (c *UiContext) solveTextSelection(wnd *Window) {
 				for _, line := range t.Editor.Lines {
 					for i := line.Begin; i < line.End; i++ {
 						char := t.Editor.CharsInfo[i]
+						if char.Info == nil {
+							continue
+						}
 						if x >= char.Xpos-5 && x <= char.Xpos+float32(char.Info.Advance) && !startFounded &&
 							y <= line.Ypos+line.Height {
 
@@ -1885,6 +1894,9 @@ func (c *UiContext) solveTextSelection(wnd *Window) {
 				for _, line := range t.Editor.Lines {
 					for i := line.Begin; i < line.End; i++ {
 						char := t.Editor.CharsInfo[i]
+						if char.Info == nil {
+							continue
+						}
 						if x >= char.Xpos-5 && x <= char.Xpos+float32(char.Info.Advance)*c.CurrentStyle.FontScale && !endfounded &&
 							y <= line.Ypos+line.Height*c.CurrentStyle.FontScale {
 							t.EndInd = i
@@ -1961,6 +1973,15 @@ func (c *UiContext) EndWindow() {
 		f()
 	}
 	wnd.delayedWidgets = wnd.delayedWidgets[:0]
+
+	// Remember selectable text bounds for the next frame: BeginWindow uses them
+	// to avoid dragging the window when a text selection starts.
+	wnd.selectableRects = wnd.selectableRects[:0]
+	for _, text := range wnd.VisibleTexts {
+		if text.Flag&widgets.Selectable != 0 {
+			wnd.selectableRects = append(wnd.selectableRects, utils.NewRectS(text.BoundingBox()))
+		}
+	}
 
 	wnd.VisibleTexts = wnd.VisibleTexts[:0]
 

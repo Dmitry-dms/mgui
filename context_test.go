@@ -6,6 +6,7 @@ import (
 
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/styles"
+	"github.com/Dmitry-dms/mgui/utils"
 )
 
 type stubRenderer struct{}
@@ -119,6 +120,21 @@ func TestStyleStack(t *testing.T) {
 	c.PopStyle()
 	if c.CurrentStyle.BtnColor == full.BtnColor {
 		t.Fatal("PopStyle did not restore the previous style")
+	}
+}
+
+func TestDragStartedInSelectableText(t *testing.T) {
+	c := NewContext(stubRenderer{})
+	wnd := &Window{selectableRects: []utils.Rect{utils.NewRect(10, 20, 100, 30)}}
+
+	c.io.dragStarted = utils.Vec2{X: 50, Y: 30}
+	if !c.dragStartedInSelectableText(wnd) {
+		t.Fatal("drag started inside a selectable text must suppress window dragging")
+	}
+
+	c.io.dragStarted = utils.Vec2{X: 200, Y: 30}
+	if c.dragStartedInSelectableText(wnd) {
+		t.Fatal("drag started outside selectable text must allow window dragging")
 	}
 }
 

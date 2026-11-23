@@ -217,6 +217,17 @@ func (c *UiContext) dragBehavior(rect utils.Rect, captured *bool) {
 	}
 }
 
+// dragStartedInSelectableText reports whether the current drag began over a
+// selectable text of wnd. In that case BeginWindow must not move the window.
+func (c *UiContext) dragStartedInSelectableText(wnd *Window) bool {
+	for _, rect := range wnd.selectableRects {
+		if utils.PointInRect(c.io.dragStarted, rect) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *UiContext) SetScrollY(scrollY float32) {
 	wnd := c.windowStack.Peek()
 	wnd.currentWidgetSpace.setScrollY(scrollY)
