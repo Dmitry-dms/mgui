@@ -180,18 +180,19 @@ func (e *Editor) GetTextSelection(x, y float32) (text string, selectedRegions []
 }
 
 func (e *Editor) Backspace() {
-
-	if e.cursor > e.Buff.Len() {
-		e.cursor = e.Buff.Len()
-	}
-
-	if e.cursor == 0 {
+	if !e.HasSelection() {
+		if e.cursor > e.Buff.Len() {
+			e.cursor = e.Buff.Len()
+		}
+		if e.cursor == 0 {
+			return
+		}
+		e.Buff.Data = append(e.Buff.Data[:e.cursor-1], e.Buff.Data[e.cursor:]...)
+		e.cursor--
+		e.retokenize()
 		return
 	}
-
-	e.Buff.Data = append(e.Buff.Data[:e.cursor-1], e.Buff.Data[e.cursor:]...)
-	e.cursor--
-	e.retokenize()
+	e.DeleteSelection()
 }
 
 func (e *Editor) ReplaceBuffer(msg string) (width, height float32) {
@@ -206,7 +207,10 @@ func (e *Editor) ReplaceBuffer(msg string) (width, height float32) {
 }
 
 func (e *Editor) Delete() {
-
+	if e.HasSelection() {
+		e.DeleteSelection()
+		return
+	}
 	if e.cursor >= e.Buff.Len() {
 		return
 	}
@@ -230,6 +234,9 @@ func (e *Editor) insertIntoBuffer(txt string) {
 	e.Buff.insertIntoBuffer(txt, e.cursor)
 }
 func (e *Editor) InsertText(txt string) {
+	if e.HasSelection() {
+		e.DeleteSelection()
+	}
 	if e.cursor > e.Buff.Len() {
 		e.cursor = e.Buff.Len()
 	}
@@ -254,6 +261,70 @@ func (e *Editor) SetCursor(i int) {
 // Cursor returns the caret index.
 func (e *Editor) Cursor() int {
 	return e.cursor
+}
+
+// MoveLineStart moves the caret to the beginning of the current line.
+func (e *Editor) MoveLineStart() {
+	e.SetCursor(e.Lines[e.cursorRow()].Begin)
+}
+
+// MoveLineEnd moves the caret to the end of the current line.
+func (e *Editor) MoveLineEnd() {
+	e.SetCursor(e.Lines[e.cursorRow()].End)
+}
+
+// MoveBufferStart moves the caret to the beginning of the buffer.
+func (e *Editor) MoveBufferStart() {
+	e.SetCursor(0)
+}
+
+// MoveBufferEnd moves the caret to the end of the buffer.
+func (e *Editor) MoveBufferEnd() {
+	e.SetCursor(e.Buff.Len())
+}
+
+// HasSelection reports whether a non-empty range is selected.
+func (e *Editor) HasSelection() bool {
+	return e.SelectionBegin != e.SelectionEnd
+}
+
+// ClearSelection collapses the selection at the caret.
+func (e *Editor) ClearSelection() {
+	e.SelectionBegin = e.cursor
+	e.SelectionEnd = e.cursor
+	e.SelectionPoint = e.cursor
+}
+
+// SelectionRange returns the selected range in reading order, clamped to the
+// buffer bounds.
+func (e *Editor) SelectionRange() (begin, end int) {
+	begin, end = e.SelectionBegin, e.SelectionEnd
+	if end < begin {
+		begin, end = end, begin
+	}
+	if begin < 0 {
+		begin = 0
+	}
+	if end >= e.Buff.Len() {
+		end = e.Buff.Len() - 1
+	}
+	return begin, end
+}
+
+// DeleteSelection removes the selected range and collapses the caret at its
+// start.
+func (e *Editor) DeleteSelection() {
+	if !e.HasSelection() || e.Buff.Len() == 0 {
+		return
+	}
+	begin, end := e.SelectionRange()
+	if begin > end {
+		return
+	}
+	e.Buff.Data = append(e.Buff.Data[:begin], e.Buff.Data[end+1:]...)
+	e.cursor = begin
+	e.ClearSelection()
+	e.retokenize()
 }
 
 // SetCursorAt places the caret at the character under the point (x, y),

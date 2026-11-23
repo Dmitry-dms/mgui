@@ -87,12 +87,22 @@ func (h *Harness) Click(x, y float32) {
 
 // KeyDown sends a key press. The next Frame processes it.
 func (h *Harness) KeyDown(key ui.GuiKey) {
-	h.Ctx.GetIo().KeyCallback(key, ui.UnknownMod, true)
+	h.KeyDownMod(key, ui.UnknownMod)
+}
+
+// KeyDownMod sends a key press with the given modifier.
+func (h *Harness) KeyDownMod(key ui.GuiKey, mod ui.ModKey) {
+	h.Ctx.GetIo().KeyCallback(key, mod, true)
 }
 
 // KeyUp releases a key.
 func (h *Harness) KeyUp(key ui.GuiKey) {
-	h.Ctx.GetIo().KeyCallback(key, ui.UnknownMod, false)
+	h.KeyUpMod(key, ui.UnknownMod)
+}
+
+// KeyUpMod releases a key with the given modifier.
+func (h *Harness) KeyUpMod(key ui.GuiKey, mod ui.ModKey) {
+	h.Ctx.GetIo().KeyCallback(key, mod, false)
 }
 
 func findFont() (string, bool) {

@@ -105,6 +105,10 @@ type UiContext struct {
 	lastWindowLen     int
 	windowIDCounter   int
 	windowStack       Stack
+	// Scrollbar rects from the last frame let BeginWindow avoid moving the
+	// window when a drag starts on a scrollbar in any child widget space.
+	dragBlockRects     []utils.Rect
+	dragBlockRectsNext []utils.Rect
 	//widgetsCache   *cache.RamCache[widgets.Widget]
 	widgetsCache   *widgets.WidgetsCache
 	widgSpaceCache *cache.RamCache[*WidgetSpace]
@@ -194,12 +198,11 @@ func (c *UiContext) getPeekWindow() *Window {
 
 func (c *UiContext) dragBehaviorInWindow(rect utils.Rect, captured *bool) {
 	if !*captured {
-		*captured = utils.PointInRect(c.io.MousePos, rect) && c.io.DragStarted(rect) && c.io.IsDragging
+		*captured = c.io.DragStarted(rect) && c.io.IsDragging
 		if c.ActiveWindow != nil {
 			// FIXME(@Dmitry-dms): The next frame window moves a bit.
 			c.ActiveWindow.capturedInsideWin = *captured
 		}
-	} else {
 	}
 	if c.io.MouseReleased[0] {
 		*captured = false
@@ -211,7 +214,7 @@ func (c *UiContext) dragBehaviorInWindow(rect utils.Rect, captured *bool) {
 
 func (c *UiContext) dragBehavior(rect utils.Rect, captured *bool) {
 	if !*captured {
-		*captured = utils.PointInRect(c.io.MousePos, rect) && c.io.DragStarted(rect) && c.io.IsDragging
+		*captured = c.io.DragStarted(rect) && c.io.IsDragging
 	}
 	if c.io.MouseReleased[0] {
 		*captured = false
@@ -222,6 +225,17 @@ func (c *UiContext) dragBehavior(rect utils.Rect, captured *bool) {
 // selectable text of wnd. In that case BeginWindow must not move the window.
 func (c *UiContext) dragStartedInSelectableText(wnd *Window) bool {
 	for _, rect := range wnd.selectableRects {
+		if utils.PointInRect(c.io.dragStarted, rect) {
+			return true
+		}
+	}
+	return false
+}
+
+// dragStartedInScrollbar reports whether the current drag began on a scrollbar
+// collected during the previous frame.
+func (c *UiContext) dragStartedInScrollbar() bool {
+	for _, rect := range c.dragBlockRects {
 		if utils.PointInRect(c.io.dragStarted, rect) {
 			return true
 		}
@@ -254,6 +268,7 @@ func (c *UiContext) NewFrame(displaySize [2]float32) {
 	if c.io.MouseClicked[0] {
 		c.clearTextSelection()
 	}
+	c.dragBlockRectsNext = c.dragBlockRectsNext[:0]
 
 	now := time.Now()
 	if !c.lastFrameTime.IsZero() {
@@ -483,6 +498,9 @@ func (c *UiContext) EndFrame(size [2]float32) {
 	c.io.PressedKey = GuiKey_None
 	c.io.modPressed = [8]bool{}
 	c.io.KeyPressedThisFrame = false
+
+	// Keep the scrollbar rects for the next frame's window-drag check.
+	c.dragBlockRects = append(c.dragBlockRects[:0], c.dragBlockRectsNext...)
 
 	c.WindowCounter = 0
 }

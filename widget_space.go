@@ -119,6 +119,11 @@ func (ws *WidgetSpace) handleMouseDrag() {
 	vB.bX = ws.X + ws.W - vB.w
 	vB.bY = ws.Y + ws.scrlY*ws.ratio
 
+	if ws.ctx != nil && ws.flags&ShowScrollbar != 0 && ws.isVertScrollShown {
+		ws.ctx.dragBlockRectsNext = append(ws.ctx.dragBlockRectsNext,
+			utils.NewRect(vB.bX, vB.bY, vB.bW, vB.bH))
+	}
+
 }
 func (ws *WidgetSpace) handleMouseScroll(scrollY float32) {
 	var factor = -scrollY * step

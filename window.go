@@ -175,7 +175,7 @@ func (c *UiContext) BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH 
 		// Изменение положения окна
 		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
-			!c.dragStartedInSelectableText(wnd) {
+			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInScrollbar() {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -347,7 +347,7 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 		// Изменение положения окна
 		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
-			!c.dragStartedInSelectableText(wnd) {
+			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInScrollbar() {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -728,7 +728,19 @@ func (c *UiContext) InputTextEX(ws *WidgetSpace, wnd *Window, id string, inputMs
 	}
 
 	if key != GuiKey_None && flag&widgets.Editable != 0 && c.FocusedTextInput == txt {
-		if key == GuiKey_Backspace {
+		if c.io.IsKeyModPressed(ModCtrl) && key == GuiKey_A {
+			if txt.Editor.Buff.Len() > 0 {
+				txt.Editor.SelectionBegin = 0
+				txt.Editor.SelectionEnd = txt.Editor.Buff.Len() - 1
+				txt.Editor.SelectionPoint = 0
+				c.SelectedTextStart = txt
+				c.SelectedTextEnd = txt
+			}
+		} else if key == GuiKey_Home {
+			txt.Editor.MoveLineStart()
+		} else if key == GuiKey_End {
+			txt.Editor.MoveLineEnd()
+		} else if key == GuiKey_Backspace {
 			txt.Editor.Backspace()
 		} else if key == GuiKey_RightArrow {
 			txt.Editor.MoveCharRight()
@@ -746,6 +758,12 @@ func (c *UiContext) InputTextEX(ws *WidgetSpace, wnd *Window, id string, inputMs
 
 		} else if key != GuiKey_None {
 			txt.Editor.InsertText(inputMsg)
+		}
+
+		if !txt.Editor.HasSelection() {
+			c.SelectedTextStart = nil
+			c.SelectedTextEnd = nil
+			wnd.textRegions = wnd.textRegions[:0]
 		}
 
 		// Keep the widget, the caller's string and the cached geometry in sync.

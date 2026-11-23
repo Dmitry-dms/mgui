@@ -134,6 +134,161 @@ func TestHoverHighlightOnlyForSelectableText(t *testing.T) {
 	}
 }
 
+func TestScrollbarDragMovesContent(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.SubWidgetSpace("scroll", 200, 100, ui.Scrollable|ui.ShowScrollbar, func() {
+			c.Text("long", strings.Repeat("line\n", 30), ui.DefaultTextFlag)
+		})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("long")
+	b := w.BoundingBox()
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x0, y0 := win.Position()
+	before := b[1]
+
+	// Press the thumb at the right edge of the sub-space and drag down.
+	h.Click(b[0]+195, b[1]+3)
+	h.Frame(draw)
+	h.Move(b[0]+195, b[1]+43)
+	h.Frame(draw)
+
+	after := w.BoundingBox()[1]
+	if after >= before {
+		t.Fatalf("scrollbar drag did not scroll: y %v -> %v", before, after)
+	}
+	if x, y := win.Position(); x != x0 || y != y0 {
+		t.Fatalf("scrollbar drag moved the window: (%v,%v) -> (%v,%v)", x0, y0, x, y)
+	}
+}
+
+func TestTextInputHomeEnd(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "abc"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("inp")
+	b := w.BoundingBox()
+	tw := w.(*widgets.Text)
+	h.Click(b[0]+10, b[1]+8)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	tw.Editor.SetCursor(tw.Editor.Buff.Len())
+
+	h.KeyDown(ui.GuiKey_Home)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_Home)
+	h.Frame(draw)
+	h.KeyDown(ui.GuiKey_X)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_X)
+	h.Frame(draw)
+	if value != "xabc" {
+		t.Fatalf("after Home+type value = %q, want xabc", value)
+	}
+
+	h.KeyDown(ui.GuiKey_End)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_End)
+	h.Frame(draw)
+	h.KeyDown(ui.GuiKey_Y)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_Y)
+	h.Frame(draw)
+	if value != "xabcy" {
+		t.Fatalf("after End+type value = %q, want xabcy", value)
+	}
+}
+
+func TestTextInputSelectAllAndReplace(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "abc"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("inp")
+	b := w.BoundingBox()
+	h.Click(b[0]+10, b[1]+8)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+
+	h.KeyDownMod(ui.GuiKey_A, ui.ModCtrl)
+	h.Frame(draw)
+	h.KeyUpMod(ui.GuiKey_A, ui.ModCtrl)
+	h.Frame(draw)
+	if got := strings.TrimSpace(h.Ctx.SelectedText); got != "abc" {
+		t.Fatalf("Ctrl+A selected %q, want abc", got)
+	}
+
+	h.KeyDown(ui.GuiKey_Z)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_Z)
+	h.Frame(draw)
+	if value != "z" {
+		t.Fatalf("typing over a selection gave %q, want z", value)
+	}
+}
+
+func TestTextInputMultiline(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "ab"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("inp")
+	b := w.BoundingBox()
+	tw := w.(*widgets.Text)
+	h.Click(b[0]+10, b[1]+8)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	tw.Editor.SetCursor(tw.Editor.Buff.Len())
+
+	h.KeyDown(ui.GuiKey_Enter)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_Enter)
+	h.Frame(draw)
+	if value != "ab\n" {
+		t.Fatalf("after Enter value = %q, want ab\\n", value)
+	}
+
+	h.KeyDown(ui.GuiKey_Z)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_Z)
+	h.Frame(draw)
+	if value != "ab\nz" {
+		t.Fatalf("after multiline typing value = %q, want ab\\nz", value)
+	}
+}
+
 func TestTextDragDoesNotMoveWindow(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
