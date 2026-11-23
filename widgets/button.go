@@ -15,6 +15,9 @@ func NewButton(id string, x, y, w, h float32, backClr [4]float32) *Button {
 			id:              id,
 			boundingBox:     [4]float32{x, y, w, h},
 			BackgroundColor: backClr,
+			// Force geometry generation on the first frame: the position may
+			// equal the cursor position, so updatePosition would not toggle it.
+			Updated: true,
 		},
 		IsActive: false,
 		//CurrentColor: backClr,
