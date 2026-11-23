@@ -289,6 +289,36 @@ func TestTextInputMultiline(t *testing.T) {
 	}
 }
 
+func TestTabBarRowButtonsDoNotOverlap(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TabBar("bar", 400, 300, func() {
+			c.TabItem("First", func() {
+				c.Row("actions", widgets.NoAlign, func() {
+					c.Button("b1", ui.Size(120, 40), ui.Label("Primary"))
+					c.Button("b2", ui.Size(120, 40), ui.Label("Secondary"))
+				})
+			})
+		})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	h.Frame(draw)
+	w1, ok1 := h.Ctx.GetWidget("b1")
+	w2, ok2 := h.Ctx.GetWidget("b2")
+	if !ok1 || !ok2 {
+		t.Fatal("buttons in the tab content were not created")
+	}
+	b1, b2 := w1.BoundingBox(), w2.BoundingBox()
+	if b2[0] < b1[0]+b1[2] {
+		t.Fatalf("tab row buttons overlap: b1=%v b2=%v", b1, b2)
+	}
+}
+
 func TestRowPlacesButtonsSideBySide(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
