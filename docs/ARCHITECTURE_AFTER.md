@@ -1,6 +1,6 @@
 # MGUI — как устроен кадр после рефакторинга
 
-> Снимок после глав 1–10 (ветка `refactor/render`).
+> Снимок после глав 1–10 и пост-плана: method API и sRGB (ветка `refactor/render`).
 > Схема «до» — в [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## 1. Карта модулей и интерфейсов
@@ -10,7 +10,7 @@
 │                          examples  (package main)                           │
 │  main.go    окно GLFW, цикл кадра, флаги (-screenshot/-font/-width)          │
 │             ассеты в examples/assets                                        │
-│  использует только публичный API: backendgl.NewRenderer, TextureFromImage   │
+│  использует только публичный API: backendgl.NewRenderer, Renderer.TextureFromImage │
 └──────────┬───────────────────────────────────────────────────────┬───────────┘
            │ c.* методы UiContext                                 │ c.SetRenderer
            ▼                                                      ▼
@@ -38,6 +38,8 @@
                                                                   │ DrawList
                                                      ┌────────────┴─────────────┐
                                                      │ backend/gl               │
+                                                     │  RGBA16F offscreen       │
+                                                     │  → resolve в sRGB        │
                                                      │ backend/null (JSON)      │
                                                      └──────────────────────────┘
 ```
@@ -47,7 +49,7 @@
 | Граница | Тип Go | Кто реализует | Что передаётся |
 |---|---|---|---|
 | UI → бэкенд | `UiRenderer` | `gl.Renderer`, `null.Renderer` | `NewFrame()`, `Draw(size, render.DrawList)` |
-| Текстуры | `render.Texture` + `render.TextureManager` | `gl.Renderer` | opaque ID, размер, UV |
+| Текстуры | `render.Texture` + `render.TextureManager` | `gl.Renderer` | opaque ID, размер, UV, `ColorSpace` |
 | Внутри UI | `widgets.Widget` | виджеты | состояние и bbox |
 | Платформа | интерфейса пока нет | GLFW напрямую | события → `ui.Io` |
 | Контракт кадра | `render.DrawList` | строит `draw`, потребляет бэкенд | вершины, индексы, батчи |
@@ -96,8 +98,12 @@
    │      ├─ BindVertexArray (создан один раз в NewRenderer)
    │      ├─ один upload вершин и индексов (STREAM_DRAW)
    │      ├─ uniform-локации из кэша
+   │      ├─ sRGB-путь: Clear прозрачного RGBA16F FBO → батчи (linear blend)
+   │      ├─ resolve: fullscreen triangle, linear → sRGB, alpha-композит
+   │      │            поверх уже нарисованной сцены
    │      └─ для каждого батча:
-   │            BindTexture(TextureID), pipeline → textureType,
+   │            BindTexture(TextureID; sRGB8_ALPHA8 декодирует на сэмпле),
+   │            pipeline → textureType, uSRGB (декод вершинных цветов),
    │            uScreenPxRange для MSDF, Scissor(Clip),
    │            DrawElements(TRIANGLES/LINES)
    │
@@ -123,7 +129,8 @@ UiContext.frameBuffer ← Append всех окон
         │
         ▼
 UiRenderer.Draw → gl.Renderer
-        │  один VBO/EBO upload, scissor на батч
+        │  один VBO/EBO upload, scissor на батч,
+        │  linear blend в RGBA16F, затем sRGB resolve
         ▼
 GPU → SwapBuffers
 ```
@@ -137,7 +144,8 @@ GPU → SwapBuffers
 | `Draw` на каждое окно + `globalBuffer` | один `Draw` и один upload на кадр |
 | клип — эвристика в `draw` | `render.Rect.Intersect`, пустые клипы отбрасываются |
 | `utils.Texture`-интерфейс с GL-методами | `render.Texture` (ID + размер + UV) |
-| глобальный `uiCtx` | переключаемый `currentContext` + `SetCurrentContext` |
+| `uiCtx` — глобальный синглтон | `UiContext` — явный объект, API на методах |
+| блендинг в sRGB-пространстве | линейный `RGBA16F` таргет + sRGB resolve |
 | `DeltaTime = 1/60` | реальное время кадра с клампом |
 | кэш виджетов рос вечно | TTL + LRU-лимит |
 | строковые ID вручную | `PushID/PopID`, авто-ID по call site |
@@ -147,9 +155,7 @@ GPU → SwapBuffers
 
 ## 5. Что осталось за пределами плана
 
-1. **sRGB** — текстуры/блендинг пока линейные.
-2. **Полное удаление current context** — API всё ещё пакетный; цель — методы `c.BeginWindow(...)`.
-3. **Платформенный слой** — GLFW вызывается из примера напрямую; wasm-порт вне области.
-4. **Vulkan/DX12** — только после стабилизации GL-контракта.
-5. **LICENSE** — не выбран.
-6. **Косметика примеров** — закомментированные эксперименты в `examples/main.go`.
+1. **Платформенный слой** — GLFW вызывается из примера напрямую; wasm-порт вне области.
+2. **Vulkan/DX12** — только после стабилизации GL-контракта.
+3. **LICENSE** — не выбран.
+4. **Косметика примеров** — закомментированные эксперименты в `examples/main.go`.

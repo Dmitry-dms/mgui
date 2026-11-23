@@ -58,3 +58,4 @@ jobs:
         run: |
           go build ./backend/gl/...
           go build -o examples.exe ./examples
+          go test ./backend/gl

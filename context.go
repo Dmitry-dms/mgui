@@ -394,11 +394,15 @@ func (c *UiContext) EndFrame(size [2]float32) {
 	//}
 
 	c.frameBuffer.Reset()
+	srgb := true
+	if reporter, ok := c.renderer.(interface{ SRGB() bool }); ok {
+		srgb = reporter.SRGB()
+	}
 	c.frameBuffer.Frame = render.FrameInfo{
 		Width:  int(size[0]),
 		Height: int(size[1]),
 		DPI:    c.dpi,
-		SRGB:   true,
+		SRGB:   srgb,
 	}
 
 	for _, v := range c.sortedWindows {

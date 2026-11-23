@@ -3,8 +3,8 @@
 > **Репозиторий:** `github.com/Dmitry-dms/mgui`
 > **Ветка аудита:** `rework_widgets_system` (`1f83c39`)
 > **Окружение аудита:** Go 1.27.4, Windows amd64, cgo выключен
-> **Статус:** главы 1–10 выполнены (ветка `refactor/render`)
-> **Дата:** 2026-11-22
+> **Статус:** главы 1–10 выполнены (ветка `refactor/render`), пост-план — method API и sRGB — закрыт
+> **Дата:** 2026-11-23
 >
 > **Область работ:** только Go + OpenGL (десктоп). WebGL/wasm и Vulkan/DX12
 > вынесены за пределы плана — см. «Вне области».
@@ -302,13 +302,13 @@ type Batch struct {
 
 **Задачи**
 
-- [x] `render.Texture` — opaque-хендл; `TextureDesc` (размер, формат, фильтры, wrap, sRGB).
+- [x] `TextureDesc` — размер, формат, фильтры, wrap и `ColorSpace` (SRGB/Linear).
 - [x] `TextureManager` в бэкенде: create/update/destroy; освобождение при выходе (`DestroyTexture`, `Renderer.Close`).
 - [x] Заменены `texId`/`texCoords` в `Image`, `Selection`, `BeginCustomWindow`, `DrawImage`.
 - [x] `PipelineID` вместо `Type string`: image / bitmap-text / msdf-text / line; `draw.CallInfo` удалён.
 - [x] WIP из бэкапа сверен: идея `utils.Texture` реализована как `render.Texture`; сам интерфейс удалён.
 - [x] Тесты хендла и `TextureManager`-контракта: `render/texture_test.go`; golden совпал побайтно.
-- [ ] `TextureDesc.SRGB` пока только хранится: шейдер и блендинг не sRGB-корректны (перенесено в главу 7).
+- [x] `TextureDesc.ColorSpace` учитывается бэкендом: sRGB-текстуры загружаются как `GL_SRGB8_ALPHA8` (декодирование на сэмпле), линейные (MSDF/coverage) — как `GL_RGBA`.
 
 **Артефакты:** `render/texture.go`, `render/pipeline.go`, `backend/gl/texture.go`, `backend/gl/pipeline.go`.
 
@@ -351,7 +351,7 @@ type Batch struct {
 - [x] `Font` как объект: атлас, `CharMap` (глиф-кэш), `Measure`, безопасный fallback (`GetCharacter` не возвращает nil-падение).
 - [x] Unicode: `NewFontWithRunes` + `DefaultRunes` (ASCII, Latin-1, кириллица, типографика); `NewFont` оставлен для Windows-1251-атласов.
 - [x] MSDF: `screenPxRange` считается из `DistanceRange * FontSize / AtlasEmSize` и уходит в шейдер через `uScreenPxRange`.
-- [ ] sRGB-корректный блендинг текста — отложен до отдельной цветовой главы (сейчас линейный блендинг).
+- [x] sRGB-корректный блендинг: UI рисуется в линейный `RGBA16F` offscreen-таргет, вершинные цвета декодируются из sRGB, финальный resolve-шейдер кодирует линейное изображение обратно в sRGB. Golden перегенерирован осознанно (меняются только пиксели с альфа-смешением).
 - [x] Глобальные `steps`/`emptyCoords` убраны: `arcSteps` — константа, UV-координаты — литерал.
 - [x] Подсветка выделения: передаётся `Max-Min`, а не `Max` как ширина/высота.
 - [x] Тесты метрик: пустая строка, одна/две строки, высота строки; тесты Unicode-набора и `ScreenPxRange`.
@@ -430,10 +430,18 @@ type Batch struct {
 
 ---
 
+### Закрыто после плана (2026-11-23)
+
+- [x] Полный method-based API: `UiContext` без глобального current context, все виджеты — методы `c.*`.
+- [x] sRGB: линейный `RGBA16F` offscreen, alpha-композит поверх сцены, `ColorSpace` у текстур, resolve в sRGB.
+
+---
+
 ### Вне области: когда вернёмся
 
 - **WebGL/wasm**: `backend/webgl` на общем контракте, текстуры из `image.Image`, один RAF на кадр.
 - **Vulkan/DX12**: `backend/vulkan` с треугольником и текстурой — только после глав 1–6.
+- **Платформенный слой**: GLFW пока вызывается напрямую из примера; `backend/glfw` уже содержит маппинг ввода.
 
 ---
 

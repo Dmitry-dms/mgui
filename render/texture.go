@@ -72,13 +72,25 @@ const (
 	WrapRepeat
 )
 
+// ColorSpace describes how texture RGB values are encoded.
+type ColorSpace uint8
+
+const (
+	// ColorSpaceLinear stores values as-is (data textures: MSDF atlases,
+	// coverage masks, lookup tables).
+	ColorSpaceLinear ColorSpace = iota
+	// ColorSpaceSRGB means the RGB channels are sRGB-encoded. The backend
+	// decodes them on sampling so that blending happens in linear space.
+	ColorSpaceSRGB
+)
+
 // TextureDesc describes a texture to create on the backend.
 type TextureDesc struct {
-	Width  int
-	Height int
-	Filter TextureFilter
-	Wrap   TextureWrap
-	SRGB   bool
+	Width      int
+	Height     int
+	Filter     TextureFilter
+	Wrap       TextureWrap
+	ColorSpace ColorSpace
 }
 
 // TextureManager creates and owns backend textures.

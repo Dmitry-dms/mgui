@@ -26,6 +26,7 @@ out vec4 color;
 
 uniform sampler2D Texture;
 uniform int textureType;
+uniform int uSRGB;
 uniform float uScreenPxRange;
 
 float median(float r, float g, float b) {
@@ -36,18 +37,34 @@ float screenPxRange() {
     return uScreenPxRange > 0.0 ? uScreenPxRange : 4.5;
 }
 
+float srgbToLinearChannel(float c) {
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+vec3 srgbToLinear(vec3 c) {
+    return vec3(srgbToLinearChannel(c.r), srgbToLinearChannel(c.g), srgbToLinearChannel(c.b));
+}
+
 void main()
 {
+    // Vertex colors are authored in sRGB; textures in the sRGB color space are
+    // decoded by the sampler. Convert the tint once, then blend in linear space.
+    vec4 tint = fColor;
+    if (uSRGB == 1) {
+        tint.rgb = srgbToLinear(clamp(tint.rgb, 0.0, 1.0));
+    }
+
+    vec4 result;
     if (textureType == 1) {
         vec3 msd = texture(Texture, fTexCoords).rgb;
         float sd = median(msd.r, msd.g, msd.b);
         float screenPxDistance = screenPxRange()*(sd - 0.5);
         float opacity = clamp(screenPxDistance + 0.5, 0.0, 1.0);
-        color = fColor * opacity;
+        result = tint * opacity;
     } else if (textureType == 2) {
-        vec4 tex = texture(Texture, fTexCoords);
-        color = fColor * tex;
+        result = tint * texture(Texture, fTexCoords);
     } else {
-        color = fColor;
+        result = tint;
     }
+    color = result;
 }

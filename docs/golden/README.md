@@ -13,7 +13,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 
 Что делает режим `-screenshot`:
 
-- фиксирует seed `math/rand` и позиции окон (`ui.SetWindowPosition`), чтобы кадр был детерминированным;
+- фиксирует seed `math/rand` и позиции окон (`c.SetWindowPosition`), чтобы кадр был детерминированным;
 - рендерит `-frames` кадров;
 - читает back buffer через `gl.ReadPixels`, переворачивает строки и сохраняет PNG;
 - закрывает окно и завершается.

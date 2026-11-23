@@ -67,7 +67,7 @@ for !window.ShouldClose() {
 | `ui` (корень) | Контекст, окна, layout, фасад виджетов |
 | `widgets` | Состояние виджетов и кэш |
 | `fonts` | Шрифты, bitmap/MSDF атласы, метрики |
-| `backend/gl` | OpenGL-бэкенд (`Renderer`, `TextureFromImage`, `TextureManager`) |
+| `backend/gl` | OpenGL-бэкенд: `Renderer`, `TextureFromImage`, sRGB offscreen-таргет |
 | `backend/null` | Headless-бэкенд: записывает `DrawList` в JSON для тестов |
 | `examples` | Демо на GLFW |
 | `sprite_packer` | Утилита упаковки спрайтов |
@@ -76,13 +76,17 @@ for !window.ShouldClose() {
 
 ```
 NewFrame → BeginWindow → виджеты (Text/Button/Image/...) → EndWindow → EndFrame
-   → UiRenderer.Draw(render.DrawList) → backend/gl → GPU
+   → UiRenderer.Draw(render.DrawList) → backend/gl (linear FBO → sRGB resolve) → GPU
 ```
 
 - UI знает только `render.DrawList`; GL-типы в него не проникают.
 - Батчи склеиваются по `(texture, pipeline, clip)`, один upload на кадр.
 - Клип — честное пересечение прямоугольников, пустые клипы отбрасываются.
-- Текстуры — opaque-хендлы `render.Texture`.
+- Текстуры — opaque-хендлы `render.Texture`, с явным `ColorSpace`.
+- Цвет: UI рисуется в прозрачный линейный `RGBA16F` таргет (blending в
+  linear space), resolve-шейдер кодирует результат в sRGB и композитит его
+  поверх уже нарисованной сцены. Текстуры с `ColorSpaceSRGB` декодируются
+  сэмплером (`GL_SRGB8_ALPHA8`), MSDF/coverage — линейные.
 
 Подробная схема «до рефакторинга» — в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -97,7 +101,9 @@ go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/...
 - `fonts` — метрики, Unicode-набор, `screenPxRange`;
 - `backend/null` — запись/JSON и golden-кадр (`testdata/frame.json`).
 - Визуальный эталон — `docs/golden/demo.png`; как обновлять, написано в
-  [`docs/golden/README.md`](docs/golden/README.md).
+  [`docs/golden/README.md`](docs/golden/README.md). Переход на sRGB осознанно
+  изменил эталон: отличаются только пиксели с альфа-смешением (края глифов и
+  спрайтов), непрозрачные области остались прежними.
 
 ## Лицензия
 

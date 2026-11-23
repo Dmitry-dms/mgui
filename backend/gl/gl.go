@@ -11,6 +11,7 @@ import (
 	idraw "image/draw"
 	"image/png"
 	"io/ioutil"
+	"math"
 	"os"
 	"strings"
 )
@@ -18,10 +19,24 @@ import (
 //go:embed gui.glsl
 var guiShaderSource string
 
+//go:embed resolve.glsl
+var resolveShaderSource string
+
 type Renderer struct {
 	vaoId, vboId, ebo uint32
 	shaderProgram     *ShaderProgram
+	resolveProgram    *ShaderProgram
 	vertexData        []float32
+
+	// Offscreen target. UI geometry is blended in linear space into an
+	// RGBA16F framebuffer and then encoded to sRGB by a resolve pass.
+	fbo, colorTex, resolveVAO uint32
+	targetW, targetH          int
+	clearColor                [4]float32 // linear RGBA
+
+	// srgb is true when the linear offscreen pipeline is active.
+	srgb        bool
+	textureSRGB map[render.TextureID]bool
 }
 
 const (
@@ -38,13 +53,28 @@ const (
 	texCoordsOffset = colorOffset + colorSize
 )
 
+func boolToInt32(v bool) int32 {
+	if v {
+		return 1
+	}
+	return 0
+}
+
 // NewRenderer creates the OpenGL backend. A current GL context is required.
 func NewRenderer() (*Renderer, error) {
 	s, err := NewShaderProgramFromSource(guiShaderSource)
 	if err != nil {
 		return nil, err
 	}
-	r := &Renderer{shaderProgram: s}
+	resolve, err := NewShaderProgramFromSource(resolveShaderSource)
+	if err != nil {
+		return nil, err
+	}
+	r := &Renderer{
+		shaderProgram:  s,
+		resolveProgram: resolve,
+		textureSRGB:    make(map[render.TextureID]bool),
+	}
 
 	gogl.GenVertexArrays(1, &r.vaoId)
 	gogl.BindVertexArray(r.vaoId)
@@ -58,11 +88,29 @@ func NewRenderer() (*Renderer, error) {
 	gogl.BindBuffer(gogl.ELEMENT_ARRAY_BUFFER, r.ebo)
 	gogl.BindVertexArray(0)
 
+	gogl.GenVertexArrays(1, &r.resolveVAO)
+
+	r.srgb = r.initTarget()
+	// Transparent by default so the UI composites over the application scene.
+	r.SetClearColor([4]float32{0, 0, 0, 0})
+
 	return r, nil
 }
 
 // Close releases the GPU resources owned by the renderer.
 func (r *Renderer) Close() {
+	if r.fbo != 0 {
+		gogl.DeleteFramebuffers(1, &r.fbo)
+		r.fbo = 0
+	}
+	if r.colorTex != 0 {
+		gogl.DeleteTextures(1, &r.colorTex)
+		r.colorTex = 0
+	}
+	if r.resolveVAO != 0 {
+		gogl.DeleteVertexArrays(1, &r.resolveVAO)
+		r.resolveVAO = 0
+	}
 	if r.vaoId != 0 {
 		gogl.DeleteVertexArrays(1, &r.vaoId)
 		r.vaoId = 0
@@ -77,16 +125,124 @@ func (r *Renderer) Close() {
 	}
 }
 
+// SRGB reports whether the backend blends in linear space and encodes the
+// final image to sRGB.
+func (r *Renderer) SRGB() bool {
+	return r.srgb
+}
+
+// SetClearColor sets the color the UI target is cleared with. RGB components
+// use MGUI's 0..255 sRGB range; alpha is 0..1.
+func (r *Renderer) SetClearColor(c [4]float32) {
+	for i := 0; i < 3; i++ {
+		v := c[i] / 255
+		if v < 0 {
+			v = 0
+		}
+		if v > 1 {
+			v = 1
+		}
+		if r.srgb {
+			v = srgbToLinear(v)
+		}
+		r.clearColor[i] = v
+	}
+	r.clearColor[3] = c[3]
+}
+
+func srgbToLinear(c float32) float32 {
+	if c <= 0.04045 {
+		return c / 12.92
+	}
+	return float32(math.Pow(float64((c+0.055)/1.055), 2.4))
+}
+
+// initTarget creates the linear offscreen framebuffer used for sRGB output.
+// It returns false when floating-point color attachments are unavailable, in
+// which case the renderer falls back to direct, non-color-managed output.
+func (r *Renderer) initTarget() bool {
+	gogl.GenFramebuffers(1, &r.fbo)
+	gogl.GenTextures(1, &r.colorTex)
+
+	gogl.BindTexture(gogl.TEXTURE_2D, r.colorTex)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, gogl.LINEAR)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, gogl.LINEAR)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, gogl.CLAMP_TO_EDGE)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, gogl.CLAMP_TO_EDGE)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA16F, 1, 1, 0, gogl.RGBA, gogl.FLOAT, nil)
+	gogl.BindTexture(gogl.TEXTURE_2D, 0)
+
+	gogl.BindFramebuffer(gogl.FRAMEBUFFER, r.fbo)
+	gogl.FramebufferTexture2D(gogl.FRAMEBUFFER, gogl.COLOR_ATTACHMENT0, gogl.TEXTURE_2D, r.colorTex, 0)
+	status := gogl.CheckFramebufferStatus(gogl.FRAMEBUFFER)
+	gogl.BindFramebuffer(gogl.FRAMEBUFFER, 0)
+	return status == gogl.FRAMEBUFFER_COMPLETE
+}
+
+// ensureTarget reallocates the offscreen color buffer on resize.
+func (r *Renderer) ensureTarget(width, height int) {
+	if !r.srgb || width <= 0 || height <= 0 {
+		return
+	}
+	if width == r.targetW && height == r.targetH {
+		return
+	}
+	gogl.BindTexture(gogl.TEXTURE_2D, r.colorTex)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA16F, int32(width), int32(height), 0, gogl.RGBA, gogl.FLOAT, nil)
+	gogl.BindTexture(gogl.TEXTURE_2D, 0)
+	r.targetW, r.targetH = width, height
+}
+
 func (r *Renderer) NewFrame() {
 
 }
 
 func (b *Renderer) Draw(displaySize [2]float32, list render.DrawList) {
+	width := int(displaySize[0])
+	height := int(displaySize[1])
+
+	if !b.srgb {
+		b.renderList(displaySize, list, false)
+		return
+	}
+
+	b.ensureTarget(width, height)
+	gogl.BindFramebuffer(gogl.FRAMEBUFFER, b.fbo)
+	gogl.Viewport(0, 0, int32(width), int32(height))
+	gogl.Disable(gogl.SCISSOR_TEST)
+	gogl.ClearColor(b.clearColor[0], b.clearColor[1], b.clearColor[2], b.clearColor[3])
+	gogl.Clear(gogl.COLOR_BUFFER_BIT)
+
+	b.renderList(displaySize, list, true)
+
+	// Resolve: unpremultiply, encode the linear image to sRGB and composite it
+	// over whatever the application already rendered.
+	gogl.BindFramebuffer(gogl.FRAMEBUFFER, 0)
+	gogl.Viewport(0, 0, int32(width), int32(height))
+	gogl.Disable(gogl.SCISSOR_TEST)
+	gogl.Enable(gogl.BLEND)
+	gogl.BlendFuncSeparate(gogl.SRC_ALPHA, gogl.ONE_MINUS_SRC_ALPHA, gogl.ONE, gogl.ONE_MINUS_SRC_ALPHA)
+	b.resolveProgram.Use()
+	gogl.ActiveTexture(gogl.TEXTURE0)
+	gogl.BindTexture(gogl.TEXTURE_2D, b.colorTex)
+	b.resolveProgram.UploadTexture("uScene", 0)
+	gogl.BindVertexArray(b.resolveVAO)
+	gogl.DrawArrays(gogl.TRIANGLES, 0, 3)
+	b.resolveProgram.Detach()
+	gogl.BindVertexArray(0)
+}
+
+// renderList draws the batches into the currently bound framebuffer.
+func (b *Renderer) renderList(displaySize [2]float32, list render.DrawList, srgb bool) {
 
 	displayWidth := displaySize[0]
 	displayHeight := displaySize[1]
 
+	gogl.Enable(gogl.BLEND)
+	gogl.BlendFuncSeparate(gogl.SRC_ALPHA, gogl.ONE_MINUS_SRC_ALPHA, gogl.ONE, gogl.ONE_MINUS_SRC_ALPHA)
+
 	b.shaderProgram.Use()
+	b.shaderProgram.UploadInt("uSRGB", boolToInt32(srgb))
 	gogl.BindVertexArray(b.vaoId)
 	gogl.BindBuffer(gogl.ARRAY_BUFFER, b.vboId)
 
@@ -418,17 +574,34 @@ func rgbaPixels(data image.Image) ([]byte, int, int) {
 	return pixels, w, h
 }
 
-// TextureFromImage uploads an image as a standalone texture.
-func TextureFromImage(data image.Image) render.Texture {
+// textureFromImage uploads pixels with the given internal format.
+func textureFromImage(data image.Image, internalFormat int32) render.Texture {
 	pixels, w, h := rgbaPixels(data)
 	id := genBindTexture()
 	applyTextureParams(render.FilterLinear, render.WrapClamp)
-	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, internalFormat, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
 	gogl.BindTexture(gogl.TEXTURE_2D, 0)
 	return render.NewTexture(render.TextureID(id), w, h, [4]float32{0, 0, 1, 1})
 }
 
-// TextureFromPNG loads a PNG file and uploads it as a texture.
+// TextureFromImage uploads an image as a non-color-managed texture.
+//
+// Deprecated: use (*Renderer).TextureFromImage, which takes an explicit color
+// space and enables hardware sRGB decoding when the framebuffer supports it.
+func TextureFromImage(data image.Image) render.Texture {
+	return textureFromImage(data, gogl.RGBA)
+}
+
+// TextureFromImage uploads an image as a standalone texture. Color textures
+// should pass render.ColorSpaceSRGB so that sampling returns linear values.
+func (r *Renderer) TextureFromImage(data image.Image, space render.ColorSpace) render.Texture {
+	internal := r.textureInternalFormat(space)
+	tex := textureFromImage(data, internal)
+	r.textureSRGB[tex.TextureID()] = internal == int32(gogl.SRGB8_ALPHA8)
+	return tex
+}
+
+// TextureFromPNG loads a PNG file and uploads it as a non-color-managed texture.
 func TextureFromPNG(filepath string) (render.Texture, error) {
 	infile, err := os.Open(filepath)
 	if err != nil {
@@ -443,16 +616,28 @@ func TextureFromPNG(filepath string) (render.Texture, error) {
 	return TextureFromImage(img), nil
 }
 
+// textureInternalFormat maps a UI color space to a GL internal format. sRGB
+// storage is only used when the framebuffer can encode on write.
+func (r *Renderer) textureInternalFormat(space render.ColorSpace) int32 {
+	if space == render.ColorSpaceSRGB && r.srgb {
+		return gogl.SRGB8_ALPHA8
+	}
+	return gogl.RGBA
+}
+
 // CreateTexture implements render.TextureManager.
 func (r *Renderer) CreateTexture(desc render.TextureDesc) (render.Texture, error) {
 	if desc.Width <= 0 || desc.Height <= 0 {
 		return render.Texture{}, fmt.Errorf("invalid texture size %dx%d", desc.Width, desc.Height)
 	}
+	internal := r.textureInternalFormat(desc.ColorSpace)
 	id := genBindTexture()
 	applyTextureParams(desc.Filter, desc.Wrap)
-	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(desc.Width), int32(desc.Height), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, nil)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, internal, int32(desc.Width), int32(desc.Height), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, nil)
 	gogl.BindTexture(gogl.TEXTURE_2D, 0)
-	return render.NewTexture(render.TextureID(id), desc.Width, desc.Height, [4]float32{0, 0, 1, 1}), nil
+	tex := render.NewTexture(render.TextureID(id), desc.Width, desc.Height, [4]float32{0, 0, 1, 1})
+	r.textureSRGB[tex.TextureID()] = internal == int32(gogl.SRGB8_ALPHA8)
+	return tex, nil
 }
 
 // UpdateTexture implements render.TextureManager.
@@ -463,7 +648,16 @@ func (r *Renderer) UpdateTexture(tex render.Texture, img image.Image) error {
 	pixels, w, h := rgbaPixels(img)
 	id := uint32(tex.TextureID())
 	gogl.BindTexture(gogl.TEXTURE_2D, id)
-	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	if w == tex.Width() && h == tex.Height() {
+		// TexSubImage2D keeps the internal format (and thus sRGB decoding).
+		gogl.TexSubImage2D(gogl.TEXTURE_2D, 0, 0, 0, int32(w), int32(h), gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	} else {
+		internal := int32(gogl.RGBA)
+		if r.textureSRGB[tex.TextureID()] {
+			internal = gogl.SRGB8_ALPHA8
+		}
+		gogl.TexImage2D(gogl.TEXTURE_2D, 0, internal, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	}
 	gogl.BindTexture(gogl.TEXTURE_2D, 0)
 	return nil
 }
@@ -473,6 +667,7 @@ func (r *Renderer) DestroyTexture(tex render.Texture) {
 	if !tex.IsValid() {
 		return
 	}
+	delete(r.textureSRGB, tex.TextureID())
 	id := uint32(tex.TextureID())
 	gogl.DeleteTextures(1, &id)
 }
