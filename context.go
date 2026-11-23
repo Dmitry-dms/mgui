@@ -248,6 +248,12 @@ func (c *UiContext) GetIo() *Io {
 func (c *UiContext) NewFrame(displaySize [2]float32) {
 	c.UpdateMouseInputs()
 
+	// A new press starts a new selection: drop the previous selection before
+	// BeginWindow draws the regions from the previous frame.
+	if c.io.MouseClicked[0] {
+		c.clearTextSelection()
+	}
+
 	now := time.Now()
 	if !c.lastFrameTime.IsZero() {
 		dt := float32(now.Sub(c.lastFrameTime).Seconds())
@@ -478,6 +484,17 @@ func (c *UiContext) EndFrame(size [2]float32) {
 	c.io.KeyPressedThisFrame = false
 
 	c.WindowCounter = 0
+}
+
+// clearTextSelection drops the current selection and any cached highlight
+// regions. It is called on a new press and when the click is outside the text.
+func (c *UiContext) clearTextSelection() {
+	c.SelectedTextStart = nil
+	c.SelectedTextEnd = nil
+	c.SelectedText = ""
+	for _, wnd := range c.Windows {
+		wnd.textRegions = wnd.textRegions[:0]
+	}
 }
 
 func (c *UiContext) SetDisplaySize(w, h float32) {

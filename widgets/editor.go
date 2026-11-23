@@ -88,6 +88,42 @@ var sb strings.Builder
 
 func (e *Editor) StartSelection(i int) {
 	e.SelectionBegin = i
+	e.SelectionEnd = i
+	e.SelectionPoint = i
+}
+
+// IndexAt returns the character index under (x, y), where the point is relative
+// to the text origin. It clamps to the line selected by y and to that line's
+// first/last character on x.
+func (e *Editor) IndexAt(x, y float32) int {
+	if len(e.CharsInfo) == 0 || len(e.Lines) == 0 {
+		return 0
+	}
+
+	lineIdx := 0
+	for i, line := range e.Lines {
+		if y >= line.Ypos {
+			lineIdx = i
+		}
+	}
+	line := e.Lines[lineIdx]
+
+	if line.Begin >= len(e.CharsInfo) {
+		return len(e.CharsInfo) - 1
+	}
+	if line.Begin >= line.End {
+		return line.Begin
+	}
+	if x <= e.CharsInfo[line.Begin].Xpos {
+		return line.Begin
+	}
+	for i := line.Begin; i < line.End; i++ {
+		char := e.CharsInfo[i]
+		if x <= char.Xpos+char.Width {
+			return i
+		}
+	}
+	return line.End - 1
 }
 
 func (e *Editor) GetTextSelection(x, y float32) (text string, selectedRegions []utils.Rect) {

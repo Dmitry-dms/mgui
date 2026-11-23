@@ -7,6 +7,7 @@ import (
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/Dmitry-dms/mgui/utils"
+	"github.com/Dmitry-dms/mgui/widgets"
 )
 
 type stubRenderer struct{}
@@ -120,6 +121,28 @@ func TestStyleStack(t *testing.T) {
 	c.PopStyle()
 	if c.CurrentStyle.BtnColor == full.BtnColor {
 		t.Fatal("PopStyle did not restore the previous style")
+	}
+}
+
+func TestNewFrameClearsSelectionOnPress(t *testing.T) {
+	c := NewContext(stubRenderer{})
+	c.SelectedText = "old"
+	c.SelectedTextStart = new(widgets.Text)
+	c.SelectedTextEnd = new(widgets.Text)
+	c.Windows = append(c.Windows, &Window{textRegions: []utils.Rect{utils.NewRect(0, 0, 10, 10)}})
+
+	c.io.MouseDown[0] = true
+	c.io.MouseDownDuration[0] = -1
+	c.NewFrame([2]float32{100, 100})
+
+	if !c.io.MouseClicked[0] {
+		t.Fatal("expected a click to be registered")
+	}
+	if c.SelectedText != "" || c.SelectedTextStart != nil || c.SelectedTextEnd != nil {
+		t.Fatal("a new press must clear the previous selection")
+	}
+	if len(c.Windows[0].textRegions) != 0 {
+		t.Fatal("a new press must clear cached highlight regions")
 	}
 }
 

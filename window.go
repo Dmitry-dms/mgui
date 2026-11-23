@@ -1842,7 +1842,6 @@ func (c *UiContext) Row(id string, align widgets.RowAlign, widgFunc func(), opts
 // TODO: improve this algorithm
 // TODO: add upstring selection with several Text widgets. Today, works only downstring selection
 func (c *UiContext) solveTextSelection(wnd *Window) {
-	startFounded := false
 	// Iterate through all visible texts on the screen
 	for _, t := range wnd.VisibleTexts {
 		if t.Flag&Selectable == 0 {
@@ -1857,57 +1856,32 @@ func (c *UiContext) solveTextSelection(wnd *Window) {
 		}
 		if c.hoverBehavior(wnd, utils.NewRectS(t.BoundingBox())) {
 			c.dragBehavior(wnd.outerRect, &wnd.capturedTextSelection)
+			b := t.BoundingBox()
 			// If we don't have a selected text yet, place a cursor to it
 			if c.io.MouseClicked[0] {
-				b := t.BoundingBox()
 				x := c.io.dragStarted.X - b[0]
 				y := c.io.dragStarted.Y - b[1]
-				for _, line := range t.Editor.Lines {
-					for i := line.Begin; i < line.End; i++ {
-						char := t.Editor.CharsInfo[i]
-						if char.Info == nil {
-							continue
-						}
-						if x >= char.Xpos-5 && x <= char.Xpos+float32(char.Info.Advance) && !startFounded &&
-							y <= line.Ypos+line.Height {
 
-							t.StartInd = i
-							startFounded = true
-							t.Editor.Selection = true
-							t.Editor.StartSelection(i)
-							c.SelectedTextStart = t
-							if t == c.FocusedTextInput {
-								//t.CursorInd = ind
-								//t.CursorLine = t.StartLine
-							}
-						}
-					}
-				}
+				t.StartInd = t.Editor.IndexAt(x, y)
+				t.Editor.Selection = true
+				t.Editor.StartSelection(t.StartInd)
+				c.SelectedTextStart = t
+				// Do not reuse the endpoint of a previous selection:
+				// otherwise the first frame of a new selection spans
+				// from the new anchor to the old endpoint.
+				c.SelectedTextEnd = nil
+				wnd.textRegions = wnd.textRegions[:0]
 
 				// If text start was founded, drag delta helps to find boundaries of selected texts
 			} else if c.SelectedTextStart != nil && wnd.capturedTextSelection {
-				b := t.BoundingBox()
 				x := c.io.dragStarted.X + c.io.dragDelta.X - b[0]
 				y := c.io.dragStarted.Y + c.io.dragDelta.Y - b[1]
 
-				endfounded := false // Should use this because we need to find only the first hovered line
-				for _, line := range t.Editor.Lines {
-					for i := line.Begin; i < line.End; i++ {
-						char := t.Editor.CharsInfo[i]
-						if char.Info == nil {
-							continue
-						}
-						if x >= char.Xpos-5 && x <= char.Xpos+float32(char.Info.Advance)*c.CurrentStyle.FontScale && !endfounded &&
-							y <= line.Ypos+line.Height*c.CurrentStyle.FontScale {
-							t.EndInd = i
-							t.Editor.SelectionEnd = i
-							c.SelectedTextEnd = t
-							endfounded = true
-							if i < t.Editor.SelectionBegin {
-								t.Editor.SelectionPoint = t.Editor.SelectionBegin
-							}
-						}
-					}
+				t.EndInd = t.Editor.IndexAt(x, y)
+				t.Editor.SelectionEnd = t.EndInd
+				c.SelectedTextEnd = t
+				if t.EndInd < t.Editor.SelectionBegin {
+					t.Editor.SelectionPoint = t.Editor.SelectionBegin
 				}
 			}
 		}

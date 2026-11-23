@@ -84,6 +84,68 @@ func TestGetTextSelectionMultiLine(t *testing.T) {
 	}
 }
 
+func TestStartSelectionDoesNotLeakPreviousEndpoint(t *testing.T) {
+	e := &Editor{
+		CharsInfo: []Character{
+			{Rune: 'a', Xpos: 0, Width: 10, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 10, Width: 10, absoluteYpos: 0},
+			{Rune: '\n', Xpos: 20, Width: 0, absoluteYpos: 0},
+			{Rune: 'c', Xpos: 0, Width: 10, absoluteYpos: 20},
+			{Rune: 'd', Xpos: 10, Width: 10, absoluteYpos: 20},
+		},
+		Lines: []Line{{Height: 20}, {Height: 20}},
+		// Previous selection ended on the second line.
+		SelectionBegin: 3,
+		SelectionEnd:   4,
+		SelectionPoint: 3,
+	}
+
+	// A new press on the first line must not reuse the old endpoint for a frame.
+	e.StartSelection(0)
+	text, regions := e.GetTextSelection(100, 200)
+	if text != "a" {
+		t.Fatalf("text = %q, want a", text)
+	}
+	if len(regions) != 1 || regions[0].Min.Y != 200 || regions[0].Max.Y != 220 {
+		t.Fatalf("regions = %+v, want a single first-line rect", regions)
+	}
+}
+
+func TestIndexAtClampsToLine(t *testing.T) {
+	e := &Editor{
+		CharsInfo: []Character{
+			{Rune: 'a', Xpos: 0, Width: 10, absoluteYpos: 0},
+			{Rune: 'b', Xpos: 10, Width: 10, absoluteYpos: 0},
+			{Rune: '\n', Xpos: 20, Width: 0, absoluteYpos: 0},
+			{Rune: 'c', Xpos: 0, Width: 10, absoluteYpos: 20},
+			{Rune: 'd', Xpos: 10, Width: 10, absoluteYpos: 20},
+		},
+		Lines: []Line{
+			{Begin: 0, End: 2, Ypos: 0, Height: 20},
+			{Begin: 3, End: 5, Ypos: 20, Height: 20},
+		},
+	}
+
+	cases := []struct {
+		name string
+		x, y float32
+		want int
+	}{
+		{"before first char", -10, 5, 0},
+		{"first char", 5, 5, 0},
+		{"second char", 15, 5, 1},
+		{"past line end", 500, 5, 1},
+		{"second line", 5, 25, 3},
+		{"second line past end", 500, 25, 4},
+		{"below last line clamps", 5, 500, 3},
+	}
+	for _, c := range cases {
+		if got := e.IndexAt(c.x, c.y); got != c.want {
+			t.Errorf("%s: IndexAt(%v,%v) = %d, want %d", c.name, c.x, c.y, got, c.want)
+		}
+	}
+}
+
 func TestGetTextSelectionEmpty(t *testing.T) {
 	e := &Editor{}
 	if text, regions := e.GetTextSelection(0, 0); text != "" || len(regions) != 0 {
