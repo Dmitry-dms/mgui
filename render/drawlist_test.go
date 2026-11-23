@@ -58,6 +58,68 @@ func TestDrawListAddAndBatches(t *testing.T) {
 	}
 }
 
+func TestDrawListAppend(t *testing.T) {
+	var dst DrawList
+	dst.AddVertices([]Vertex{
+		{Pos: [2]float32{0, 0}},
+		{Pos: [2]float32{1, 0}},
+	})
+	idx := dst.AddBatch(Batch{Texture: 1, Pipeline: PipelineImage, Clip: NewRect(0, 0, 10, 10)})
+	dst.AddIndices([]uint32{0, 1, 0})
+	dst.CloseBatch(idx)
+
+	var src DrawList
+	src.AddVertices([]Vertex{
+		{Pos: [2]float32{2, 0}},
+		{Pos: [2]float32{3, 0}},
+		{Pos: [2]float32{4, 0}},
+		{Pos: [2]float32{5, 0}},
+	})
+	idx = src.AddBatch(Batch{Texture: 2, Pipeline: PipelineMSDFText, Clip: NewRect(0, 0, 20, 20)})
+	src.AddIndices([]uint32{0, 1, 2, 0, 2, 3})
+	src.CloseBatch(idx)
+
+	dst.Append(&src)
+
+	if len(dst.Vertices) != 6 {
+		t.Fatalf("vertices = %d, want 6", len(dst.Vertices))
+	}
+	if len(dst.Indices) != 9 {
+		t.Fatalf("indices = %d, want 9", len(dst.Indices))
+	}
+	wantIndices := []uint32{0, 1, 0, 2, 3, 4, 2, 4, 5}
+	for i, want := range wantIndices {
+		if dst.Indices[i] != want {
+			t.Fatalf("index %d = %d, want %d (all: %v)", i, dst.Indices[i], want, dst.Indices)
+		}
+	}
+	if len(dst.Batches) != 2 {
+		t.Fatalf("batches = %d, want 2", len(dst.Batches))
+	}
+	if b := dst.Batches[0]; b.IndexOffset != 0 || b.IndexCount != 3 {
+		t.Fatalf("batch 0 = %d/%d, want 0/3", b.IndexOffset, b.IndexCount)
+	}
+	if b := dst.Batches[1]; b.IndexOffset != 3 || b.IndexCount != 6 {
+		t.Fatalf("batch 1 = %d/%d, want 3/6", b.IndexOffset, b.IndexCount)
+	}
+	if b := dst.Batches[1]; b.Texture != 2 || b.Pipeline != PipelineMSDFText {
+		t.Fatalf("batch 1 metadata = %+v", b)
+	}
+
+	// Source must stay unchanged.
+	if len(src.Vertices) != 4 || src.Indices[0] != 0 || src.Batches[0].IndexOffset != 0 {
+		t.Fatal("Append must not mutate the source list")
+	}
+}
+
+func TestDrawListAppendNil(t *testing.T) {
+	var l DrawList
+	l.Append(nil)
+	if len(l.Vertices) != 0 || len(l.Indices) != 0 || len(l.Batches) != 0 {
+		t.Fatal("appending nil must be a no-op")
+	}
+}
+
 func TestDrawListZeroValueIsEmpty(t *testing.T) {
 	var l DrawList
 	if len(l.Vertices) != 0 || len(l.Indices) != 0 || len(l.Batches) != 0 {

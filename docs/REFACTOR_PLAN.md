@@ -280,12 +280,13 @@ type Batch struct {
 
 **Задачи**
 
-- [ ] Перенести `examples/opengl.go` → `backend/gl`; примеры используют только публичный API бэкенда.
-- [ ] Постоянные VAO/VBO/EBO; orphaning/`BufferSubData`; один upload вершин и индексов на кадр.
-- [ ] Кэш uniform-локаций, шейдеры через `embed`, пайплайн на тип отрисовки.
-- [ ] `backend/null`: сериализует `DrawList` в JSON — база golden-тестов без GPU.
-- [ ] `ui.SetRenderer` / `NewContext` реально подключают бэкенд.
-- [ ] `FrameInfo`: размер, DPI, sRGB; корректный ресайз.
+- [x] `examples/opengl.go` перенесён в `backend/gl` (пакет `gl`); пример использует только публичный API бэкенда (`NewRenderer`, `Close`, `Texture`, `TextureFromImage`).
+- [x] Постоянные VAO/VBO/EBO, настройка атрибутов один раз в `NewRenderer`; один upload вершин и индексов на кадр (буферы окон сливаются в `UiContext.frameBuffer`).
+- [x] Кэш uniform-локаций (`shaderProgram.location`), шейдер через `//go:embed gui.glsl`, пайплайны `Image/BitmapText/MSDFText/Line`.
+- [x] `backend/null`: записывает deep-copy `DrawList`, сериализует в JSON, покрыт тестами; GPU не нужен.
+- [x] `ui.SetRenderer` добавлен (алиас `AddRenderer`), `NewContext` по-прежнему принимает бэкенд.
+- [x] `FrameInfo` (Width/Height/DPI/SRGB) заполняется в `EndFrame`; ресайз идёт через колбэк окна.
+- [x] Golden после переноса и слияния буферов совпал **побайтно**.
 
 **Артефакты:** `backend/gl/*`, `backend/null/*`, `render/renderer.go`, правки `context.go`.
 

@@ -1,13 +1,11 @@
-////go:build opengl
-
-package main
+package gl
 
 import (
 	_ "embed"
 	"errors"
 	"fmt"
 	"github.com/Dmitry-dms/mgui/render"
-	"github.com/go-gl/gl/v4.2-core/gl"
+	gogl "github.com/go-gl/gl/v4.2-core/gl"
 	"image"
 	"image/color"
 	idraw "image/draw"
@@ -20,7 +18,7 @@ import (
 //go:embed gui.glsl
 var guiShaderSource string
 
-type GLRender struct {
+type Renderer struct {
 	vaoId, vboId, ebo uint32
 	shaderProgram     *ShaderProgram
 	vertexData        []float32
@@ -40,47 +38,59 @@ const (
 	texCoordsOffset = colorOffset + colorSize
 )
 
-func NewGlRenderer() *GLRender {
+// NewRenderer creates the OpenGL backend. A current GL context is required.
+func NewRenderer() (*Renderer, error) {
 	s, err := NewShaderProgramFromSource(guiShaderSource)
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
-	r := GLRender{
-		vaoId:         0,
-		vboId:         0,
-		ebo:           0,
-		shaderProgram: s,
-	}
+	r := &Renderer{shaderProgram: s}
 
-	gl.GenBuffers(1, &r.vboId)
-	gl.GenBuffers(1, &r.ebo)
+	gogl.GenVertexArrays(1, &r.vaoId)
+	gogl.BindVertexArray(r.vaoId)
+	gogl.GenBuffers(1, &r.vboId)
+	gogl.GenBuffers(1, &r.ebo)
 
-	//включаем layout
-	// gogl.SetVertexAttribPointer(0, posSize, gl.FLOAT, vertexSize*4, posOffset)
-	// gogl.SetVertexAttribPointer(1, colorSize, gl.FLOAT, vertexSize*4, colorOffset)
-	// gogl.SetVertexAttribPointer(2, texCoordsSize, gl.FLOAT, vertexSize*4, texCoordsOffset)
-	// gogl.SetVertexAttribPointer(3, texIdSize, gl.FLOAT, vertexSize*4, texIdOffset)
-	return &r
+	gogl.BindBuffer(gogl.ARRAY_BUFFER, r.vboId)
+	setVertexAttribPointer(0, posSize, gogl.FLOAT, vertexSize*4, posOffset)
+	setVertexAttribPointer(1, colorSize, gogl.FLOAT, vertexSize*4, colorOffset)
+	setVertexAttribPointer(2, texCoordsSize, gogl.FLOAT, vertexSize*4, texCoordsOffset)
+	gogl.BindBuffer(gogl.ELEMENT_ARRAY_BUFFER, r.ebo)
+	gogl.BindVertexArray(0)
+
+	return r, nil
 }
 
-func (r *GLRender) NewFrame() {
+// Close releases the GPU resources owned by the renderer.
+func (r *Renderer) Close() {
+	if r.vaoId != 0 {
+		gogl.DeleteVertexArrays(1, &r.vaoId)
+		r.vaoId = 0
+	}
+	if r.vboId != 0 {
+		gogl.DeleteBuffers(1, &r.vboId)
+		r.vboId = 0
+	}
+	if r.ebo != 0 {
+		gogl.DeleteBuffers(1, &r.ebo)
+		r.ebo = 0
+	}
+}
+
+func (r *Renderer) NewFrame() {
 
 }
 
-func (b *GLRender) Draw(displaySize [2]float32, list render.DrawList) {
+func (b *Renderer) Draw(displaySize [2]float32, list render.DrawList) {
 
 	displayWidth := displaySize[0]
 	displayHeight := displaySize[1]
 
 	b.shaderProgram.Use()
-	vaoId := GenBindVAO()
-	gl.BindBuffer(gl.ARRAY_BUFFER, b.vboId)
+	gogl.BindVertexArray(b.vaoId)
+	gogl.BindBuffer(gogl.ARRAY_BUFFER, b.vboId)
 
-	SetVertexAttribPointer(0, posSize, gl.FLOAT, vertexSize*4, posOffset)
-	SetVertexAttribPointer(1, colorSize, gl.FLOAT, vertexSize*4, colorOffset)
-	SetVertexAttribPointer(2, texCoordsSize, gl.FLOAT, vertexSize*4, texCoordsOffset)
-
-	gl.Enable(gl.SCISSOR_TEST)
+	gogl.Enable(gogl.SCISSOR_TEST)
 
 	b.vertexData = b.vertexData[:0]
 	for _, v := range list.Vertices {
@@ -94,14 +104,14 @@ func (b *GLRender) Draw(displaySize [2]float32, list render.DrawList) {
 		)
 	}
 
-	gl.BindBuffer(gl.ARRAY_BUFFER, b.vboId)
+	gogl.BindBuffer(gogl.ARRAY_BUFFER, b.vboId)
 	if len(b.vertexData) > 0 {
-		gl.BufferData(gl.ARRAY_BUFFER, len(b.vertexData)*4, gl.Ptr(b.vertexData), gl.STREAM_DRAW)
+		gogl.BufferData(gogl.ARRAY_BUFFER, len(b.vertexData)*4, gogl.Ptr(b.vertexData), gogl.STREAM_DRAW)
 	}
 
-	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.ebo)
+	gogl.BindBuffer(gogl.ELEMENT_ARRAY_BUFFER, b.ebo)
 	if len(list.Indices) > 0 {
-		gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(list.Indices)*4, gl.Ptr(list.Indices), gl.STREAM_DRAW)
+		gogl.BufferData(gogl.ELEMENT_ARRAY_BUFFER, len(list.Indices)*4, gogl.Ptr(list.Indices), gogl.STREAM_DRAW)
 	}
 
 	orthoProjection := [4][4]float32{
@@ -127,8 +137,8 @@ func (b *GLRender) Draw(displaySize [2]float32, list render.DrawList) {
 
 		if batch.Texture != render.NoTexture {
 			tex := uint32(batch.Texture)
-			gl.ActiveTexture(gl.TEXTURE0 + tex)
-			gl.BindTexture(gl.TEXTURE_2D, tex)
+			gogl.ActiveTexture(gogl.TEXTURE0 + tex)
+			gogl.BindTexture(gogl.TEXTURE_2D, tex)
 			b.shaderProgram.UploadTexture("Texture", int32(tex))
 			if batch.Pipeline == render.PipelineMSDFText {
 				b.shaderProgram.UploadInt("textureType", 1)
@@ -139,26 +149,27 @@ func (b *GLRender) Draw(displaySize [2]float32, list render.DrawList) {
 			b.shaderProgram.UploadInt("textureType", 0)
 		}
 
-		gl.Scissor(x, y, w, h)
+		gogl.Scissor(x, y, w, h)
 		if batch.Pipeline == render.PipelineLine {
-			gl.LineWidth(3)
-			gl.DrawElementsBaseVertexWithOffset(gl.LINES, int32(batch.IndexCount), gl.UNSIGNED_INT,
+			gogl.LineWidth(3)
+			gogl.DrawElementsBaseVertexWithOffset(gogl.LINES, int32(batch.IndexCount), gogl.UNSIGNED_INT,
 				uintptr(batch.IndexOffset*4), 0)
 		} else {
-			gl.DrawElementsBaseVertexWithOffset(gl.TRIANGLES, int32(batch.IndexCount), gl.UNSIGNED_INT,
+			gogl.DrawElementsBaseVertexWithOffset(gogl.TRIANGLES, int32(batch.IndexCount), gogl.UNSIGNED_INT,
 				uintptr(batch.IndexOffset*4), 0)
 		}
 	}
 
 	b.shaderProgram.Detach()
-	gl.DeleteVertexArrays(1, &vaoId)
-	gl.Disable(gl.SCISSOR_TEST)
+	gogl.BindVertexArray(0)
+	gogl.Disable(gogl.SCISSOR_TEST)
 }
 
 type ShaderProgram struct {
 	ProgramId uint32
 	path      string
 	beingUsed bool
+	uniforms  map[string]int32
 }
 
 func NewShaderProgram(path string) (*ShaderProgram, error) {
@@ -177,8 +188,19 @@ func NewShaderProgramFromSource(source string) (*ShaderProgram, error) {
 	result := ShaderProgram{
 		ProgramId: id,
 		beingUsed: false,
+		uniforms:  make(map[string]int32),
 	}
 	return &result, nil
+}
+
+// location returns a cached uniform location.
+func (s *ShaderProgram) location(name string) int32 {
+	if loc, ok := s.uniforms[name]; ok {
+		return loc
+	}
+	loc := gogl.GetUniformLocation(s.ProgramId, gogl.Str(name+"\x00"))
+	s.uniforms[name] = loc
+	return loc
 }
 
 func (s *ShaderProgram) Use() {
@@ -193,68 +215,55 @@ func (s *ShaderProgram) Detach() {
 }
 
 func (s *ShaderProgram) UploadFloat(name string, f float32) {
-	name_cstr := gl.Str(name + "\x00")
-	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
 	s.Use()
-	gl.Uniform1f(location, f)
+	gogl.Uniform1f(s.location(name), f)
 }
 func (s *ShaderProgram) UploadTexture(name string, slot int32) {
-	name_cstr := gl.Str(name + "\x00")
-	// location := gl.GetUniformLocation(s.ProgramId, name_cstr)
-	//s.Use()
-	gl.Uniform1i(gl.GetUniformLocation(s.ProgramId, name_cstr), slot)
+	gogl.Uniform1i(s.location(name), slot)
 }
 
 func (s *ShaderProgram) UploadInt(name string, slot int32) {
-	name_cstr := gl.Str(name + "\x00")
-	// location := gl.GetUniformLocation(s.ProgramId, name_cstr)
-	// s.Use()
-	gl.Uniform1i(gl.GetUniformLocation(s.ProgramId, name_cstr), slot)
+	gogl.Uniform1i(s.location(name), slot)
 }
 
 func (s *ShaderProgram) UploadVec2(name string, vec []float32) {
-	name_cstr := gl.Str(name + "\x00")
-	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
 	s.Use()
-	gl.Uniform2f(location, vec[0], vec[1])
+	gogl.Uniform2f(s.location(name), vec[0], vec[1])
 }
 
 //	func (s *ShaderProgram) UploadVec3(name string, vec mgl32.Vec3) {
-//		name_cstr := gl.Str(name + "\x00")
-//		location := gl.GetUniformLocation(s.ProgramId, name_cstr)
+//		name_cstr := gogl.Str(name + "\x00")
+//		location := gogl.GetUniformLocation(s.ProgramId, name_cstr)
 //		s.Use()
 //		v3 := [3]float32(vec)
-//		gl.Uniform3fv(location, 1, &v3[0])
+//		gogl.Uniform3fv(location, 1, &v3[0])
 //	}
 //
 //	func (s *ShaderProgram) UploadVec4(name string, vec mgl32.Vec4) {
-//		name_cstr := gl.Str(name + "\x00")
-//		location := gl.GetUniformLocation(s.ProgramId, name_cstr)
+//		name_cstr := gogl.Str(name + "\x00")
+//		location := gogl.GetUniformLocation(s.ProgramId, name_cstr)
 //		s.Use()
 //		v4 := [4]float32(vec)
-//		gl.Uniform4fv(location, 1, &v4[0])
+//		gogl.Uniform4fv(location, 1, &v4[0])
 //	}
 func (s *ShaderProgram) UploadMatslice(name string, mat [4][4]float32) {
-	name_cstr := gl.Str(name + "\x00")
-	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
 	s.Use()
-	// m4 := [16]float32(mat)
-	gl.UniformMatrix4fv(location, 1, false, &mat[0][0])
+	gogl.UniformMatrix4fv(s.location(name), 1, false, &mat[0][0])
 }
 
 //func (s *ShaderProgram) UploadMat4(name string, mat mgl32.Mat4) {
-//	name_cstr := gl.Str(name + "\x00")
-//	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
+//	name_cstr := gogl.Str(name + "\x00")
+//	location := gogl.GetUniformLocation(s.ProgramId, name_cstr)
 //	s.Use()
 //	m4 := [16]float32(mat)
-//	gl.UniformMatrix4fv(location, 1, false, &m4[0])
+//	gogl.UniformMatrix4fv(location, 1, false, &m4[0])
 //}
 //
 //func (s *ShaderProgram) UploadIntArray(name string, array []int32) {
-//	name_cstr := gl.Str(name + "\x00")
-//	location := gl.GetUniformLocation(s.ProgramId, name_cstr)
+//	name_cstr := gogl.Str(name + "\x00")
+//	location := gogl.GetUniformLocation(s.ProgramId, name_cstr)
 //	s.Use()
-//	gl.Uniform1iv(location, int32(len(array)), &array[0])
+//	gogl.Uniform1iv(location, int32(len(array)), &array[0])
 //}
 
 func LoadShaders(path string) (uint32, uint32, error) {
@@ -286,11 +295,11 @@ func LoadShadersFromSource(shaders string) (uint32, uint32, error) {
 			fragmentSource = body
 		}
 	}
-	vertId, err := CreateShader(vertexSource, gl.VERTEX_SHADER)
+	vertId, err := CreateShader(vertexSource, gogl.VERTEX_SHADER)
 	if err != nil {
 		return 0, 0, err
 	}
-	fragId, err := CreateShader(fragmentSource, gl.FRAGMENT_SHADER)
+	fragId, err := CreateShader(fragmentSource, gogl.FRAGMENT_SHADER)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -298,25 +307,25 @@ func LoadShadersFromSource(shaders string) (uint32, uint32, error) {
 }
 
 func CreateShader(source string, shaderType uint32) (uint32, error) {
-	shaderId := gl.CreateShader(shaderType)
-	vsource, free := gl.Strs(source, "\x00")
-	gl.ShaderSource(shaderId, 1, vsource, nil)
+	shaderId := gogl.CreateShader(shaderType)
+	vsource, free := gogl.Strs(source, "\x00")
+	gogl.ShaderSource(shaderId, 1, vsource, nil)
 	free()
-	gl.CompileShader(shaderId)
+	gogl.CompileShader(shaderId)
 	var status int32
-	gl.GetShaderiv(shaderId, gl.COMPILE_STATUS, &status) //logging
-	if status == gl.FALSE {
+	gogl.GetShaderiv(shaderId, gogl.COMPILE_STATUS, &status) //logging
+	if status == gogl.FALSE {
 		var logLength int32
-		gl.GetShaderiv(shaderId, gl.INFO_LOG_LENGTH, &logLength)
+		gogl.GetShaderiv(shaderId, gogl.INFO_LOG_LENGTH, &logLength)
 		log := strings.Repeat("\x00", int(logLength)+1)
-		gl.GetShaderInfoLog(shaderId, logLength, nil, gl.Str(log))
+		gogl.GetShaderInfoLog(shaderId, logLength, nil, gogl.Str(log))
 		return 0, errors.New(log)
 	}
 	return shaderId, nil
 }
 
 func Str(src string) *uint8 {
-	return gl.Str(src + "\x00")
+	return gogl.Str(src + "\x00")
 }
 
 func CreateProgram(path string) (uint32, error) {
@@ -332,35 +341,35 @@ func CreateProgramFromSource(source string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	shaderProgram := gl.CreateProgram()
-	gl.AttachShader(shaderProgram, vert)
-	gl.AttachShader(shaderProgram, frag)
-	gl.LinkProgram(shaderProgram)
+	shaderProgram := gogl.CreateProgram()
+	gogl.AttachShader(shaderProgram, vert)
+	gogl.AttachShader(shaderProgram, frag)
+	gogl.LinkProgram(shaderProgram)
 	var status int32
-	gl.GetProgramiv(shaderProgram, gl.LINK_STATUS, &status) //logging
-	if status == gl.FALSE {
+	gogl.GetProgramiv(shaderProgram, gogl.LINK_STATUS, &status) //logging
+	if status == gogl.FALSE {
 		var logLength int32
-		gl.GetProgramiv(shaderProgram, gl.INFO_LOG_LENGTH, &logLength)
+		gogl.GetProgramiv(shaderProgram, gogl.INFO_LOG_LENGTH, &logLength)
 		log := strings.Repeat("\x00", int(logLength)+1)
-		gl.GetProgramInfoLog(shaderProgram, logLength, nil, gl.Str(log))
+		gogl.GetProgramInfoLog(shaderProgram, logLength, nil, gogl.Str(log))
 		return 0, fmt.Errorf("failed to link program: %s \n", log)
 	}
 
-	gl.DeleteShader(vert)
-	gl.DeleteShader(frag)
+	gogl.DeleteShader(vert)
+	gogl.DeleteShader(frag)
 
 	return shaderProgram, nil
 }
 
-func GenBindVAO() uint32 {
+func genBindVAO() uint32 {
 	var VAO uint32
-	gl.GenVertexArrays(1, &VAO)
-	gl.BindVertexArray(VAO)
+	gogl.GenVertexArrays(1, &VAO)
+	gogl.BindVertexArray(VAO)
 	return VAO
 }
 
 func useProgram(progId uint32) {
-	gl.UseProgram(progId)
+	gogl.UseProgram(progId)
 }
 
 type Texture struct {
@@ -391,34 +400,40 @@ func (t *Texture) UV() [4]float32 {
 	return t.TexCoords
 }
 
+// SetSize updates the logical dimensions of a texture or a region inside an atlas.
+func (t *Texture) SetSize(w, h int) {
+	t.width = int32(w)
+	t.height = int32(h)
+}
+
 func (t *Texture) GetFilepath() string {
 	return t.Filepath
 }
 
 func genBindTexture() uint32 {
 	var texId uint32
-	gl.GenTextures(1, &texId)
-	gl.BindTexture(gl.TEXTURE_2D, texId)
+	gogl.GenTextures(1, &texId)
+	gogl.BindTexture(gogl.TEXTURE_2D, texId)
 	return texId
 }
 
 func (t *Texture) Bind(target int) {
-	gl.BindTexture(uint32(target), t.TextureId)
+	gogl.BindTexture(uint32(target), t.TextureId)
 }
 
 func (t *Texture) Activate(target int) {
-	gl.ActiveTexture(uint32(target) + t.TextureId)
+	gogl.ActiveTexture(uint32(target) + t.TextureId)
 }
 func (t *Texture) BindActive(texture uint32) {
-	gl.ActiveTexture(texture)
-	gl.BindTexture(gl.TEXTURE_2D, t.TextureId)
+	gogl.ActiveTexture(texture)
+	gogl.BindTexture(gogl.TEXTURE_2D, t.TextureId)
 }
 func (t *Texture) Unbind() {
-	gl.BindTexture(gl.TEXTURE_2D, 0)
+	gogl.BindTexture(gogl.TEXTURE_2D, 0)
 }
 
-// TODO: Replace gl.RGBA with gl.RED (probably requires changing shaderProgram: separate font shaderProgram from general sahder gui.glsl)
-func UploadRGBATextureFromMemory(data image.Image) *Texture {
+// TODO: Replace gogl.RGBA with gogl.RED (probably requires changing shaderProgram: separate font shaderProgram from general sahder gui.glsl)
+func TextureFromImage(data image.Image) *Texture {
 	w := data.Bounds().Max.X
 	h := data.Bounds().Max.Y
 	pixels := make([]byte, w*h*4)
@@ -451,11 +466,11 @@ func UploadRGBATextureFromMemory(data image.Image) *Texture {
 		}
 	}
 	texture := genBindTexture()
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(w), int32(h), 0, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, gogl.CLAMP_TO_EDGE)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, gogl.CLAMP_TO_EDGE)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, gogl.LINEAR)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, gogl.LINEAR)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
 
 	textureStruct := Texture{
 		TextureId: texture,
@@ -500,12 +515,12 @@ func TextureFromPNG(filepath string) (*Texture, error) {
 
 	texture := genBindTexture()
 
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(w), int32(h), 0, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))
-	//gl.GenerateMipmap(gl.TEXTURE_2D)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, gogl.REPEAT)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, gogl.REPEAT)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, gogl.NEAREST)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, gogl.NEAREST)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	//gl.GenerateMipmap(gogl.TEXTURE_2D)
 
 	textureStruct := Texture{
 		Filepath:  filepath,
@@ -548,13 +563,13 @@ func (t *Texture) Init(filepath string) (*Texture, error) {
 
 	texture := genBindTexture()
 
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, gogl.REPEAT)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, gogl.REPEAT)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, gogl.NEAREST)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, gogl.LINEAR)
 
-	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(w), int32(h), 0, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))
-	// gl.GenerateMipmap(gl.TEXTURE_2D)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	// gogl.GenerateMipmap(gogl.TEXTURE_2D)
 
 	textureStruct := Texture{
 		Filepath:  filepath,
@@ -643,14 +658,14 @@ func flipImageY(stride, height int, pixels []byte) {
 	}
 }
 
-func SetVertexAttribPointer(index uint32, size int32, xtype uint32, stride, offset int) {
+func setVertexAttribPointer(index uint32, size int32, xtype uint32, stride, offset int) {
 	var memSize int = 0
 	switch xtype {
-	case gl.INT:
+	case gogl.INT:
 		fallthrough
-	case gl.FLOAT:
+	case gogl.FLOAT:
 		memSize = 4
 	}
-	gl.VertexAttribPointer(index, size, xtype, false, int32(stride), gl.PtrOffset(offset*memSize))
-	gl.EnableVertexAttribArray(index)
+	gogl.VertexAttribPointer(index, size, xtype, false, int32(stride), gogl.PtrOffset(offset*memSize))
+	gogl.EnableVertexAttribArray(index)
 }

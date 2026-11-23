@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	ui "github.com/Dmitry-dms/mgui"
+	backendgl "github.com/Dmitry-dms/mgui/backend/gl"
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/sprite_packer"
 	"github.com/Dmitry-dms/mgui/utils"
@@ -28,7 +29,7 @@ func init() {
 var window *glfw.Window
 var Width, Height int = 1280, 720
 var steps int = 1
-var sdfAtlas, spritePackerAtlas *Texture
+var sdfAtlas, spritePackerAtlas *backendgl.Texture
 var spriteSheet *sprite_packer.SpriteSheet
 
 var (
@@ -120,7 +121,7 @@ func initMsdfFont(fontPath string, size int) {
 		char.TexCoords = [2]utils.Vec2{{x0, y1},
 			{x1, y0}}
 	}
-	sdfAtlas = UploadRGBATextureFromMemory(openImage("test.png"))
+	sdfAtlas = backendgl.TextureFromImage(openImage("test.png"))
 	msdfFont.Texture = sdfAtlas
 	msdfFont.Type = "msdf"
 	ui.AddFont(msdfFont)
@@ -142,7 +143,7 @@ func initSpritePackerFont(fontPath string, size int) {
 }
 func initTtfFont(fontPath string, size int) {
 	font := fonts.NewFont(fontPath, size, 157, 32, 256)
-	font.Texture = UploadRGBATextureFromMemory(font.Image)
+	font.Texture = backendgl.TextureFromImage(font.Image)
 	font.Type = "bitmap"
 	ui.AddFont(font)
 }
@@ -157,10 +158,10 @@ func initializeFont(fontPath string, size int) {
 	//initTtfFont(fontPath, size)
 }
 
-var tex Texture
-var tex2 Texture
-var arrowDown Texture
-var custWnd Texture
+var tex backendgl.Texture
+var tex2 backendgl.Texture
+var arrowDown backendgl.Texture
+var custWnd backendgl.Texture
 
 func initializeImages() {
 	s, ok := spriteSheet.GetGroup("sprites")
@@ -170,8 +171,7 @@ func initializeImages() {
 	for _, info := range s.Contents {
 		if info.Id == "mario" {
 			tex.TexCoords = info.TextCoords
-			tex.width = int32(info.Width)
-			tex.height = int32(info.Height)
+			tex.SetSize(int(info.Width), int(info.Height))
 			tex.TextureId = spritePackerAtlas.TextureId
 		}
 		if info.Id == "goomba" {
@@ -181,8 +181,7 @@ func initializeImages() {
 		if info.Id == "arrow-down" {
 			arrowDown.TextureId = spritePackerAtlas.TextureId
 			arrowDown.TexCoords = info.TextCoords
-			arrowDown.width = int32(info.Width)
-			arrowDown.height = int32(info.Height)
+			arrowDown.SetSize(int(info.Width), int(info.Height))
 		}
 		if info.Id == "window" {
 			custWnd.TextureId = spritePackerAtlas.TextureId
@@ -246,7 +245,11 @@ func main() {
 
 	// batch := fonts.NewTextBatch(msdfFont)
 	// batch.Init()
-	front := NewGlRenderer()
+	front, err := backendgl.NewRenderer()
+	if err != nil {
+		panic(err)
+	}
+	defer front.Close()
 	ui.AddRenderer(front)
 	ui.SetChangeCursorFunc(setCursor)
 
@@ -266,7 +269,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	spritePackerAtlas = UploadRGBATextureFromMemory(spriteSheet.Image())
+	spritePackerAtlas = backendgl.TextureFromImage(spriteSheet.Image())
 	spriteSheet.ClearImage() // after we transferred it into GPU, we don't need it anymore
 
 	initializeFont(fontPath, fontSize)
@@ -300,7 +303,7 @@ func main() {
 		//ard := sheet.AddSprite("sprites", "arrow-down", arrow)
 		//sheet.AddSprite("sprites", "window", windowCustom)
 
-		//spritePackerAtlas := gogl.UploadRGBATextureFromMemory(sheet.Image())
+		//spritePackerAtlas := gogl.backendgl.TextureFromImage(sheet.Image())
 		//f2.Texture = spritePackerAtlas.GetId()
 		//CreateImage("debug.png", sheet.Image())
 		//err = sheet.SaveSpriteSheetInfo("atlas.json")

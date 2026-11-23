@@ -97,6 +97,25 @@ func (l *DrawList) CloseBatch(batchIndex int) {
 	b.IndexCount = len(l.Indices) - b.IndexOffset
 }
 
+// Append appends another draw list, rebasing its indices and batch offsets.
+// The source list is left untouched.
+func (l *DrawList) Append(other *DrawList) {
+	if other == nil || len(other.Vertices) == 0 && len(other.Indices) == 0 {
+		return
+	}
+	vertexBase := uint32(len(l.Vertices))
+	indexBase := len(l.Indices)
+
+	l.Vertices = append(l.Vertices, other.Vertices...)
+	for _, idx := range other.Indices {
+		l.Indices = append(l.Indices, idx+vertexBase)
+	}
+	for _, b := range other.Batches {
+		b.IndexOffset += indexBase
+		l.Batches = append(l.Batches, b)
+	}
+}
+
 // RGBA packs an 8-bit RGBA color into the Vertex color format.
 func RGBA(r, g, b, a uint8) uint32 {
 	return uint32(r) | uint32(g)<<8 | uint32(b)<<16 | uint32(a)<<24

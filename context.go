@@ -82,6 +82,7 @@ type UiContext struct {
 	font *fonts.Font
 
 	globalBuffer *draw.CmdBuffer
+	frameBuffer  render.DrawList
 }
 
 const (
@@ -130,6 +131,11 @@ func AddFont(font *fonts.Font) {
 func AddRenderer(frontRenderer UiRenderer) {
 	c := ctx()
 	c.renderer = frontRenderer
+}
+
+// SetRenderer connects a rendering backend. It is an alias for AddRenderer.
+func SetRenderer(frontRenderer UiRenderer) {
+	AddRenderer(frontRenderer)
 }
 
 func SetChangeCursorFunc(f func(c CursorType)) {
@@ -339,14 +345,25 @@ func EndFrame(size [2]float32) {
 	//	return
 	//}
 
+	c.frameBuffer.Reset()
+	c.frameBuffer.Frame = render.FrameInfo{
+		Width:  int(size[0]),
+		Height: int(size[1]),
+		DPI:    1,
+		SRGB:   true,
+	}
+
 	for _, v := range c.sortedWindows {
-		c.renderer.Draw(size, v.buffer.List)
+		c.frameBuffer.Append(&v.buffer.List)
 		v.buffer.Clear()
 	}
 	if c.globalBuffer.BatchCount() != 0 {
-		c.renderer.Draw(size, c.globalBuffer.List)
+		c.frameBuffer.Append(&c.globalBuffer.List)
 		c.globalBuffer.Clear()
 	}
+
+	// Draw the whole frame in one call: one vertex/index upload per frame.
+	c.renderer.Draw(size, c.frameBuffer)
 
 	//c.renderer.End()
 
