@@ -302,12 +302,13 @@ type Batch struct {
 
 **Задачи**
 
-- [ ] `render.Texture` — opaque-хендл; `TextureDesc` (размер, формат, фильтры, wrap, sRGB).
-- [ ] `TextureManager` в бэкенде: create/update/destroy; освобождение при выходе.
-- [ ] Заменить `texId`/`texCoords` в `Image`, `Selection`, `BeginCustomWindow`, `DrawImage`.
-- [ ] `PipelineID` вместо `Type string`: image / bitmap-text / msdf-text / line.
-- [ ] Сверить `wip/backup-2023`: там уже есть `utils.Texture` — переиспользовать идеи, не код вслепую.
-- [ ] Тест: создать текстуру, отрисовать квад, сравнить с эталоном.
+- [x] `render.Texture` — opaque-хендл; `TextureDesc` (размер, формат, фильтры, wrap, sRGB).
+- [x] `TextureManager` в бэкенде: create/update/destroy; освобождение при выходе (`DestroyTexture`, `Renderer.Close`).
+- [x] Заменены `texId`/`texCoords` в `Image`, `Selection`, `BeginCustomWindow`, `DrawImage`.
+- [x] `PipelineID` вместо `Type string`: image / bitmap-text / msdf-text / line; `draw.CallInfo` удалён.
+- [x] WIP из бэкапа сверен: идея `utils.Texture` реализована как `render.Texture`; сам интерфейс удалён.
+- [x] Тесты хендла и `TextureManager`-контракта: `render/texture_test.go`; golden совпал побайтно.
+- [ ] `TextureDesc.SRGB` пока только хранится: шейдер и блендинг не sRGB-корректны (перенесено в главу 7).
 
 **Артефакты:** `render/texture.go`, `render/pipeline.go`, `backend/gl/texture.go`, `backend/gl/pipeline.go`.
 

@@ -44,13 +44,7 @@ func (c *CmdBuffer) BatchCount() int {
 	return len(c.List.Batches)
 }
 
-type CallInfo struct {
-	Type string
-}
-
-var EmptyCallInfo = CallInfo{}
-
-func (c *CmdBuffer) SeparateBuffer(tex utils.Texture, clip ClipRectCompose, info CallInfo) {
+func (c *CmdBuffer) SeparateBuffer(tex render.Texture, clip ClipRectCompose, pipeline render.PipelineID) {
 	indexCount := len(c.List.Indices) - c.batchStart
 	if indexCount == 0 {
 		return
@@ -58,7 +52,7 @@ func (c *CmdBuffer) SeparateBuffer(tex utils.Texture, clip ClipRectCompose, info
 
 	c.List.Batches = append(c.List.Batches, render.Batch{
 		Texture:     textureID(tex),
-		Pipeline:    pipelineID(info.Type),
+		Pipeline:    pipeline,
 		Clip:        composeClipRect(clip),
 		IndexOffset: c.batchStart,
 		IndexCount:  indexCount,
@@ -66,24 +60,11 @@ func (c *CmdBuffer) SeparateBuffer(tex utils.Texture, clip ClipRectCompose, info
 	c.batchStart = len(c.List.Indices)
 }
 
-func textureID(tex utils.Texture) render.TextureID {
-	if tex == nil || !tex.IsValid() {
+func textureID(tex render.Texture) render.TextureID {
+	if !tex.IsValid() {
 		return render.NoTexture
 	}
-	return render.TextureID(tex.OpenglId())
-}
-
-func pipelineID(t string) render.PipelineID {
-	switch t {
-	case "msdf":
-		return render.PipelineMSDFText
-	case "bitmap":
-		return render.PipelineBitmapText
-	case "image":
-		return render.PipelineImage
-	default:
-		return render.PipelineImage
-	}
+	return tex.TextureID()
 }
 
 // composeClipRect keeps the pre-refactor clip semantics for now so the golden

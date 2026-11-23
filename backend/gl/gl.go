@@ -372,44 +372,6 @@ func useProgram(progId uint32) {
 	gogl.UseProgram(progId)
 }
 
-type Texture struct {
-	Filepath  string
-	TextureId uint32
-	width     int32
-	height    int32
-	TexCoords [4]float32
-}
-
-func (t *Texture) Width() int {
-	return int(t.width)
-}
-
-func (t *Texture) Height() int {
-	return int(t.height)
-}
-
-func (t *Texture) IsValid() bool {
-	return t.width != 0 && t.height != 0
-}
-
-func (t *Texture) OpenglId() uint32 {
-	return t.TextureId
-}
-
-func (t *Texture) UV() [4]float32 {
-	return t.TexCoords
-}
-
-// SetSize updates the logical dimensions of a texture or a region inside an atlas.
-func (t *Texture) SetSize(w, h int) {
-	t.width = int32(w)
-	t.height = int32(h)
-}
-
-func (t *Texture) GetFilepath() string {
-	return t.Filepath
-}
-
 func genBindTexture() uint32 {
 	var texId uint32
 	gogl.GenTextures(1, &texId)
@@ -417,170 +379,102 @@ func genBindTexture() uint32 {
 	return texId
 }
 
-func (t *Texture) Bind(target int) {
-	gogl.BindTexture(uint32(target), t.TextureId)
+func applyTextureParams(filter render.TextureFilter, wrap render.TextureWrap) {
+	wrapMode := int32(gogl.CLAMP_TO_EDGE)
+	if wrap == render.WrapRepeat {
+		wrapMode = gogl.REPEAT
+	}
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, wrapMode)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, wrapMode)
+
+	filterMode := int32(gogl.LINEAR)
+	if filter == render.FilterNearest {
+		filterMode = gogl.NEAREST
+	}
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, filterMode)
+	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, filterMode)
 }
 
-func (t *Texture) Activate(target int) {
-	gogl.ActiveTexture(uint32(target) + t.TextureId)
-}
-func (t *Texture) BindActive(texture uint32) {
-	gogl.ActiveTexture(texture)
-	gogl.BindTexture(gogl.TEXTURE_2D, t.TextureId)
-}
-func (t *Texture) Unbind() {
-	gogl.BindTexture(gogl.TEXTURE_2D, 0)
-}
-
-// TODO: Replace gogl.RGBA with gogl.RED (probably requires changing shaderProgram: separate font shaderProgram from general sahder gui.glsl)
-func TextureFromImage(data image.Image) *Texture {
-	w := data.Bounds().Max.X
-	h := data.Bounds().Max.Y
+func rgbaPixels(data image.Image) ([]byte, int, int) {
+	w := data.Bounds().Dx()
+	h := data.Bounds().Dy()
 	pixels := make([]byte, w*h*4)
 	bIndex := 0
-
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			//r, _, _, _ := data.At(x, y).RGBA()
 			r, g, b, a := data.At(x, y).RGBA()
-			rb := byte(r)
-			gb := byte(g)
-			bb := byte(b)
-			ab := byte(a)
-			pixels[bIndex] = rb
-			bIndex++
-			pixels[bIndex] = gb
-			bIndex++
-			pixels[bIndex] = bb
-			bIndex++
-			//if rb == 0 && gb == 0 && bb == 0 {
-			if ab == 0 {
-				pixels[bIndex] = byte(0)
-				//} else if rb <= 150 && gb <= 150 && bb <= 150 { // removes char outlining
-				//	pixels[bIndex] = byte(0)
+			pixels[bIndex] = byte(r)
+			pixels[bIndex+1] = byte(g)
+			pixels[bIndex+2] = byte(b)
+			if a == 0 {
+				pixels[bIndex+3] = 0
 			} else {
-				//fmt.Println(r, g, b)
-				pixels[bIndex] = ab
+				pixels[bIndex+3] = byte(a)
 			}
-			bIndex++
+			bIndex += 4
 		}
 	}
-	texture := genBindTexture()
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, gogl.CLAMP_TO_EDGE)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, gogl.CLAMP_TO_EDGE)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, gogl.LINEAR)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, gogl.LINEAR)
-	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
-
-	textureStruct := Texture{
-		TextureId: texture,
-		width:     int32(w),
-		height:    int32(h),
-	}
-	textureStruct.Unbind()
-	pixels = nil
-	return &textureStruct
+	return pixels, w, h
 }
 
-func TextureFromPNG(filepath string) (*Texture, error) {
+// TextureFromImage uploads an image as a standalone texture.
+func TextureFromImage(data image.Image) render.Texture {
+	pixels, w, h := rgbaPixels(data)
+	id := genBindTexture()
+	applyTextureParams(render.FilterLinear, render.WrapClamp)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	gogl.BindTexture(gogl.TEXTURE_2D, 0)
+	return render.NewTexture(render.TextureID(id), w, h, [4]float32{0, 0, 1, 1})
+}
+
+// TextureFromPNG loads a PNG file and uploads it as a texture.
+func TextureFromPNG(filepath string) (render.Texture, error) {
 	infile, err := os.Open(filepath)
 	if err != nil {
-		return nil, err
+		return render.Texture{}, err
 	}
 	defer infile.Close()
 
 	img, err := png.Decode(infile)
 	if err != nil {
-		return nil, err
+		return render.Texture{}, err
 	}
-
-	w := img.Bounds().Max.X
-	h := img.Bounds().Max.Y
-
-	pixels := make([]byte, w*h*4)
-	bIndex := 0
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			r, g, b, a := img.At(x, y).RGBA()
-			pixels[bIndex] = byte(r / 256)
-			bIndex++
-			pixels[bIndex] = byte(g / 256)
-			bIndex++
-			pixels[bIndex] = byte(b / 256)
-			bIndex++
-			pixels[bIndex] = byte(a / 256)
-			bIndex++
-		}
-	}
-
-	texture := genBindTexture()
-
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, gogl.REPEAT)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, gogl.REPEAT)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, gogl.NEAREST)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, gogl.NEAREST)
-	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
-	//gl.GenerateMipmap(gogl.TEXTURE_2D)
-
-	textureStruct := Texture{
-		Filepath:  filepath,
-		TextureId: texture,
-		width:     int32(w),
-		height:    int32(h),
-	}
-	textureStruct.Unbind()
-	return &textureStruct, nil
+	return TextureFromImage(img), nil
 }
 
-func (t *Texture) Init(filepath string) (*Texture, error) {
-	infile, err := os.Open(filepath)
-	if err != nil {
-		return nil, err
+// CreateTexture implements render.TextureManager.
+func (r *Renderer) CreateTexture(desc render.TextureDesc) (render.Texture, error) {
+	if desc.Width <= 0 || desc.Height <= 0 {
+		return render.Texture{}, fmt.Errorf("invalid texture size %dx%d", desc.Width, desc.Height)
 	}
-	defer infile.Close()
-
-	img, _, err := image.Decode(infile)
-	if err != nil {
-		return nil, err
-	}
-
-	w := img.Bounds().Dx()
-	h := img.Bounds().Dy()
-
-	pixels := make([]byte, w*h*4)
-	i := 0
-	for y := h - 1; y >= 0; y-- {
-		for x := 0; x < w; x++ {
-			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
-			pixels[i] = c.R
-			pixels[i+1] = c.G
-			pixels[i+2] = c.B
-			pixels[i+3] = c.A
-
-			i += 4
-		}
-	}
-
-	texture := genBindTexture()
-
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_S, gogl.REPEAT)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_WRAP_T, gogl.REPEAT)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MIN_FILTER, gogl.NEAREST)
-	gogl.TexParameteri(gogl.TEXTURE_2D, gogl.TEXTURE_MAG_FILTER, gogl.LINEAR)
-
-	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
-	// gogl.GenerateMipmap(gogl.TEXTURE_2D)
-
-	textureStruct := Texture{
-		Filepath:  filepath,
-		TextureId: texture,
-		width:     int32(w),
-		height:    int32(h),
-	}
-	textureStruct.Unbind()
-	return &textureStruct, nil
+	id := genBindTexture()
+	applyTextureParams(desc.Filter, desc.Wrap)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(desc.Width), int32(desc.Height), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, nil)
+	gogl.BindTexture(gogl.TEXTURE_2D, 0)
+	return render.NewTexture(render.TextureID(id), desc.Width, desc.Height, [4]float32{0, 0, 1, 1}), nil
 }
 
+// UpdateTexture implements render.TextureManager.
+func (r *Renderer) UpdateTexture(tex render.Texture, img image.Image) error {
+	if !tex.IsValid() {
+		return fmt.Errorf("cannot update an invalid texture")
+	}
+	pixels, w, h := rgbaPixels(img)
+	id := uint32(tex.TextureID())
+	gogl.BindTexture(gogl.TEXTURE_2D, id)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.RGBA, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	gogl.BindTexture(gogl.TEXTURE_2D, 0)
+	return nil
+}
+
+// DestroyTexture implements render.TextureManager.
+func (r *Renderer) DestroyTexture(tex render.Texture) {
+	if !tex.IsValid() {
+		return
+	}
+	id := uint32(tex.TextureID())
+	gogl.DeleteTextures(1, &id)
+}
 func ImageToBytes(img image.Image) []byte {
 	size := img.Bounds().Size()
 	w, h := size.X, size.Y

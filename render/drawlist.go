@@ -1,12 +1,5 @@
 package render
 
-// TextureID is an opaque texture identifier owned by the rendering backend.
-// The zero value means "no texture": geometry is drawn with a solid color.
-type TextureID uint32
-
-// NoTexture is the texture used by solid-color geometry.
-const NoTexture TextureID = 0
-
 // PipelineID selects the shader/blend state a batch must be drawn with.
 type PipelineID uint8
 

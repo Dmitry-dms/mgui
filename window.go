@@ -13,6 +13,7 @@ import (
 
 	//"github.com/Dmitry-dms/moon/pkg/gogl"
 	"github.com/Dmitry-dms/mgui/draw"
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
 )
@@ -110,7 +111,7 @@ const (
 	scrollChange           = 2
 )
 
-func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, texture utils.Texture, textCoords [4]float32, widgFunc func()) {
+func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, texture render.Texture, widgFunc func()) {
 	c := ctx()
 	var wnd *Window
 	wnd, ok := c.windowCache.Get(id)
@@ -216,7 +217,7 @@ func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, textur
 
 	wnd.mainWidgetSpace.checkVerScroll()
 	var clip = draw.NewClip(draw.EmptyClip, wnd.mainWidgetSpace.ClipRect)
-	wnd.buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo) // Make sure that we didn't miss anything
+	wnd.buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage) // Make sure that we didn't miss anything
 	wnd.mainWidgetSpace.AddVirtualHeight(c.CurrentStyle.BotMargin)
 
 	wnd.mainWidgetSpace.lastVirtualHeight = wnd.mainWidgetSpace.virtualHeight
@@ -225,26 +226,7 @@ func BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH float32, textur
 	wnd.mainWidgetSpace.virtualWidth = 0
 }
 
-var emptyTexture = invalidTexture{}
-
-type invalidTexture struct{}
-
-func (e invalidTexture) Activate(i int) {
-
-}
-
-func (e invalidTexture) Width() int { return 0 }
-
-func (e invalidTexture) Height() int { return 0 }
-
-func (e invalidTexture) Bind(target int) {}
-
-func (e invalidTexture) Unbind()        {}
-func (e invalidTexture) UV() [4]float32 { return [4]float32{} }
-
-func (e invalidTexture) IsValid() bool { return false }
-
-func (e invalidTexture) OpenglId() uint32 { return 0 }
+var emptyTexture = render.Texture{}
 
 // SetWindowPosition sets the position of a window the first time BeginWindow creates it.
 // Call it before the first frame that opens that window.
@@ -374,7 +356,7 @@ func BeginWindow(windowName string, opened *bool) {
 	//DrawRect(wnd.buffer, windowName+"-main", wnd.x, wnd.y, wnd.w, wnd.h, mainWindowClr2)
 	toolbar := wnd.toolbar
 	DrawRoundedRect(wnd.buffer, windowName+"-toolbar", wnd.x, wnd.y, wnd.w, toolbar.h, toolbar.clr, draw.TopRect, 10)
-	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), draw.EmptyCallInfo)
+	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), render.PipelineImage)
 
 	if len(c.SelectedTexts) != 0 {
 	}
@@ -408,7 +390,7 @@ func BeginWindow(windowName string, opened *bool) {
 		bound := region.Max
 		DrawRect(wnd.buffer, fmt.Sprint(i)+"tregfg", coords.X, coords.Y, bound.X, bound.Y, softGreen)
 	}
-	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), draw.EmptyCallInfo)
+	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), render.PipelineImage)
 }
 
 var step float32 = 100
@@ -435,7 +417,7 @@ func (ws *WidgetSpace) widgetSpaceLogic(hovering, actWind, isScrollable bool, bu
 				scrl := ws.verticalScrollbar
 				DrawRoundedRect(buffer, ws.id+"-vertScroll", scrl.x, scrl.y, scrl.w, scrl.h, scrl.clr, draw.AllRounded, 5)
 				DrawRoundedRect(buffer, ws.id+"-vertScroll-btn", scrl.bX, scrl.bY, scrl.bW, scrl.bH, c.CurrentStyle.BtnColor, draw.AllRounded, 5)
-				buffer.SeparateBuffer(emptyTexture, scrlClip, draw.EmptyCallInfo)
+				buffer.SeparateBuffer(emptyTexture, scrlClip, render.PipelineImage)
 			}
 		}
 	}
@@ -559,7 +541,7 @@ func Slider(id string, i *float32, min, max float32) {
 	DrawRect(buffer, id+"slider", sl[0], sl[1], sl[2], sl[3], softGreen)
 	btn := slider.BtnSliderPos()
 	DrawRect(buffer, id+"sliderBtn", btn[0], btn[1], btn[2], btn[3], black)
-	wnd.buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
+	wnd.buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
 }
 func DrawRect(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]float32) *widgets.Rectangle {
 	return DrawRectEX(buff, id, x, y, w, h, clr, draw.StraightCorners, 0)
@@ -568,7 +550,7 @@ func DrawRoundedRect(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4
 	return DrawRectEX(buff, id, x, y, w, h, clr, shape, radius)
 }
 
-func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture utils.Texture, clr [4]float32, clip draw.ClipRectCompose) {
+func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture render.Texture, clr [4]float32, clip draw.ClipRectCompose) {
 	c := ctx()
 	img := c.getWidget(id, func() widgets.Widget {
 		img := widgets.NewImage2(id, x, y, w, h, texture, clr)
@@ -582,7 +564,7 @@ func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture ut
 		img.Updated = false
 	}
 	buffer.SendToBuffer(img.Vertices, img.Indices)
-	buffer.SeparateBuffer(img.Texture, clip, draw.CallInfo{Type: "image"})
+	buffer.SeparateBuffer(img.Texture, clip, render.PipelineImage)
 }
 
 func DrawRectEX(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]float32, shape draw.RoundedRectShape, radius int) *widgets.Rectangle {
@@ -899,7 +881,7 @@ func (c *UiContext) TextEX(ws *WidgetSpace, id string, msg string, newWidth floa
 	return
 }
 
-func (c *UiContext) ImageEX(ws *WidgetSpace, id string, w, h float32, texture utils.Texture, clr [4]float32) (img *widgets.Image, x, y float32, isRow, outOfWs bool) {
+func (c *UiContext) ImageEX(ws *WidgetSpace, id string, w, h float32, texture render.Texture, clr [4]float32) (img *widgets.Image, x, y float32, isRow, outOfWs bool) {
 	img = c.getWidget(id, func() widgets.Widget {
 		img2 := widgets.NewImage2(id, ws.cursorX, ws.cursorY, w, h, texture, clr)
 		img2.Updated = true
@@ -933,7 +915,7 @@ func (c *UiContext) DrawButton(x, y float32, btn *widgets.Button, buffer *draw.C
 		btn.Updated = false
 	}
 	buffer.SendToBuffer(btn.Vertices, btn.Indices)
-	buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
+	buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
 }
 func (c *UiContext) DrawImage(x, y float32, img *widgets.Image, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
 	if img.Updated {
@@ -941,7 +923,7 @@ func (c *UiContext) DrawImage(x, y float32, img *widgets.Image, buffer *draw.Cmd
 		img.Updated = false
 	}
 	buffer.SendToBuffer(img.Vertices, img.Indices)
-	buffer.SeparateBuffer(img.Texture, clip, draw.CallInfo{Type: "image"})
+	buffer.SeparateBuffer(img.Texture, clip, render.PipelineImage)
 }
 
 func GlobalWidgetSpace(id string, x, y, w, h float32, flag WidgetSpaceFlag, widgFunc func()) {
@@ -1015,7 +997,7 @@ func IsHovered(wnd *Window, ws *WidgetSpace, w widgets.Widget) (hovered bool) {
 	return
 }
 
-func Image(id string, w, h float32, texture utils.Texture) bool {
+func Image(id string, w, h float32, texture render.Texture) bool {
 	c := ctx()
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
@@ -1066,17 +1048,25 @@ func Text(id string, msg string, flag widgets.TextFlag) {
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 
 	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
-	buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
+	buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
 }
 
-func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture utils.Texture, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
+func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture render.Texture, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
 	if txt.Updated {
 		txt.Vertices, txt.Indices = buffer.CreateTextGlyphs(c.textGlyphs(txt, x, y))
 		txt.Updated = false
 	}
 	buffer.SendToBuffer(txt.Vertices, txt.Indices)
 	// TODO(@Dmitry-dms): Is there a way to place all text widgets on screen in 1 draw call? However, we may lose the ability to trim the text within the boundaries.
-	buffer.SeparateBuffer(texture, clip, draw.CallInfo{Type: c.font.Type})
+	buffer.SeparateBuffer(texture, clip, c.textPipeline())
+}
+
+// textPipeline maps the loaded font type to the render pipeline.
+func (c *UiContext) textPipeline() render.PipelineID {
+	if c.font.Type == "msdf" {
+		return render.PipelineMSDFText
+	}
+	return render.PipelineBitmapText
 }
 
 // textGlyphs converts laid-out characters into neutral draw.Glyph quads.
@@ -1289,7 +1279,7 @@ func (c *UiContext) setActiveWidget(id string) {
 	c.ActiveWidget = id
 }
 
-func Selection(id string, index *int, data []string, arrowBtn utils.Texture) {
+func Selection(id string, index *int, data []string, arrowBtn render.Texture) {
 	c := ctx()
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
@@ -1323,7 +1313,7 @@ func Selection(id string, index *int, data []string, arrowBtn utils.Texture) {
 			DrawRect(wnd.buffer, id+"sel-rect", originX, originY, s.Width(), s.Height(), whiteColor)
 
 			wnd.currentWidgetSpace.UpdateWidgetPosition(originX, originY, isRow, wnd, s)
-			wnd.buffer.SeparateBuffer(emptyTexture, wnd.DefaultClip(), draw.EmptyCallInfo)
+			wnd.buffer.SeparateBuffer(emptyTexture, wnd.DefaultClip(), render.PipelineImage)
 
 			c.DrawImage(originX+s.Width()-img.Width(), imgY, img, wnd.buffer, wnd.DefaultClip())
 
@@ -1532,7 +1522,7 @@ func (c *UiContext) subWidgetSpaceHelperEx(wnd *Window, buff *draw.CmdBuffer, id
 			//TODO: Add textured rect method
 			//wnd.buffer.CreateTexturedRect()
 		}
-		buff.SeparateBuffer(emptyTexture, ws.Clip(), draw.EmptyCallInfo)
+		buff.SeparateBuffer(emptyTexture, ws.Clip(), render.PipelineImage)
 	}
 
 	widgFunc()
@@ -1862,7 +1852,7 @@ func EndWindow() {
 
 	//var clip = draw.NewClip(draw.EmptyClip, wnd.mainWidgetSpace.ClipRect)
 	var clip = draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h})
-	wnd.buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo) // Make sure that we didn't miss anything
+	wnd.buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage) // Make sure that we didn't miss anything
 
 	wnd.mainWidgetSpace.AddVirtualHeight(c.CurrentStyle.BotMargin)
 

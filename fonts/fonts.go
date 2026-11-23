@@ -3,6 +3,7 @@ package fonts
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/utils"
 	"golang.org/x/image/font/gofont/goregular"
 	"image"
@@ -29,7 +30,7 @@ type Font struct {
 	FontSize  int
 	CharMap   map[int]*CharInfo
 	CharSlice []*CharInfo
-	Texture   utils.Texture
+	Texture   render.Texture
 	Face      font.Face
 	Image     *image.RGBA
 	Type      string

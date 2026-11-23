@@ -1,18 +1,18 @@
 package widgets
 
-import "github.com/Dmitry-dms/mgui/utils"
+import "github.com/Dmitry-dms/mgui/render"
 
 type Image struct {
 	//Texture *gogl.Texture
 	baseWidget
-	Texture   utils.Texture
+	Texture   render.Texture
 	TexCoords [4]float32
 	//Id      string
 	//BoundingBox  [4]float32 //x,y,w,h
 	//CurrentColor [4]float32
 }
 
-func NewImage2(id string, x, y, w, h float32, texture utils.Texture, clr [4]float32) *Image {
+func NewImage2(id string, x, y, w, h float32, texture render.Texture, clr [4]float32) *Image {
 	i := Image{
 		//Texture: tex,
 		baseWidget: baseWidget{

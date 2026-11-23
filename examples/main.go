@@ -6,6 +6,7 @@ import (
 	ui "github.com/Dmitry-dms/mgui"
 	backendgl "github.com/Dmitry-dms/mgui/backend/gl"
 	"github.com/Dmitry-dms/mgui/fonts"
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/sprite_packer"
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/go-gl/gl/v4.2-core/gl"
@@ -29,7 +30,7 @@ func init() {
 var window *glfw.Window
 var Width, Height int = 1280, 720
 var steps int = 1
-var sdfAtlas, spritePackerAtlas *backendgl.Texture
+var sdfAtlas, spritePackerAtlas render.Texture
 var spriteSheet *sprite_packer.SpriteSheet
 
 var (
@@ -158,10 +159,10 @@ func initializeFont(fontPath string, size int) {
 	//initTtfFont(fontPath, size)
 }
 
-var tex backendgl.Texture
-var tex2 backendgl.Texture
-var arrowDown backendgl.Texture
-var custWnd backendgl.Texture
+var tex render.Texture
+var tex2 render.Texture
+var arrowDown render.Texture
+var custWnd render.Texture
 
 func initializeImages() {
 	s, ok := spriteSheet.GetGroup("sprites")
@@ -170,22 +171,16 @@ func initializeImages() {
 	}
 	for _, info := range s.Contents {
 		if info.Id == "mario" {
-			tex.TexCoords = info.TextCoords
-			tex.SetSize(int(info.Width), int(info.Height))
-			tex.TextureId = spritePackerAtlas.TextureId
+			tex = render.NewTexture(spritePackerAtlas.TextureID(), int(info.Width), int(info.Height), info.TextCoords)
 		}
 		if info.Id == "goomba" {
-			tex2.TextureId = spritePackerAtlas.TextureId
-			tex2.TexCoords = info.TextCoords
+			tex2 = render.NewTexture(spritePackerAtlas.TextureID(), int(info.Width), int(info.Height), info.TextCoords)
 		}
 		if info.Id == "arrow-down" {
-			arrowDown.TextureId = spritePackerAtlas.TextureId
-			arrowDown.TexCoords = info.TextCoords
-			arrowDown.SetSize(int(info.Width), int(info.Height))
+			arrowDown = render.NewTexture(spritePackerAtlas.TextureID(), int(info.Width), int(info.Height), info.TextCoords)
 		}
 		if info.Id == "window" {
-			custWnd.TextureId = spritePackerAtlas.TextureId
-			custWnd.TexCoords = info.TextCoords
+			custWnd = render.NewTexture(spritePackerAtlas.TextureID(), int(info.Width), int(info.Height), info.TextCoords)
 		}
 	}
 }
@@ -380,8 +375,8 @@ var msg1 = "h"
 func customWindow() {
 	ui.BeginCustomWindow("cstm wnd", 500, 500, 650, 650,
 		100, 160, 400, 480,
-		&custWnd, custWnd.TexCoords, func() {
-			ui.Image("#im4kjdg464tht", 100, 100, &tex)
+		custWnd, func() {
+			ui.Image("#im4kjdg464tht", 100, 100, tex)
 			ui.Text("text-ttp-4", "Обычная", ui.Selectable)
 		})
 }
@@ -400,7 +395,7 @@ func firstWindow() {
 	//})
 	//ui.GlobalImage("glob", 100, 100, 100, 100, tex.Texture, tex.TexCoords)
 	ui.BeginWindow("Th", &opendW)
-	ui.Image("#iваmgwwej4", 100, 100, &tex)
+	ui.Image("#iваmgwwej4", 100, 100, tex)
 	//ui.TreeNode("trdsee1", "Configuration", func() {
 
 	//ui.TextInput2("tirey21", 100, 150, &msg1)
@@ -444,12 +439,12 @@ func firstWindow() {
 	//	})
 	//})
 	//ui.VSpace("Sadws34")
-	//ui.Selection("sel-1u65", &selection, sle, &arrowDown)
+	//ui.Selection("sel-1u65", &selection, sle, arrowDown)
 	//ui.VSpace("adadf")
 	//if ui.GET_CONTEXT().ActiveWidget == "#eывr" {
 	//	ui.Tooltip("ttp-1", func() {
 	//		ui.Text("text-ttp-1", "Обычная картинка, которая  ничего не делает", ui.DefaultTextFlag)
-	//		ui.Image("-iy675g", 100, 100, &tex2)
+	//		ui.Image("-iy675g", 100, 100, tex2)
 	//	})
 	//}
 	//ui.TabBar("bar1", 400, 700, func() {
@@ -463,8 +458,8 @@ func firstWindow() {
 	//	})
 	//	ui.TabItem("Config 2", func() {
 	//		ui.SubWidgetSpace("widhswedf-1", 100, 200, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
-	//			ui.Image("#im4kjdg464tht", 100, 100, &tex)
-	//			ui.Image("#im76erewr", 100, 100, &tex2)
+	//			ui.Image("#im4kjdg464tht", 100, 100, tex)
+	//			ui.Image("#im76erewr", 100, 100, tex2)
 	//			ui.Text("#t3df", "world!", ui.DefaultTextFlag)
 	//		})
 	//	})
@@ -473,12 +468,12 @@ func firstWindow() {
 	//		ui.Text("te45xtweаа", "Очень важная опция - ?", ui.DefaultTextFlag)
 	//		ui.VSpace("#hhvswe1")
 	//		ui.Text("text23wertа", "2+2=4", ui.DefaultTextFlag)
-	//		ui.Image("#iваmgwwej4", 100, 100, &tex2)
+	//		ui.Image("#iваmgwwej4", 100, 100, tex2)
 	//	})
 	//})
 	//
 	//ui.SubWidgetSpace("dsd", 200, 100, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
-	//	ui.Image("-iyi1331", 100, 100, &tex)
+	//	ui.Image("-iyi1331", 100, 100, tex)
 	//})
 
 	//ui.TextFitted("fidfd", tW, "Hello, sailor!")
@@ -515,7 +510,7 @@ var slCounter float32 = 0
 func secondWindow() {
 	ui.BeginWindow("second wnd", &opendW)
 	ui.SubWidgetSpace("dfd", 100, 100, ui.Default|ui.Resizable, func() {
-		ui.Image("-iytuyumgy5g", 100, 100, &tex)
+		ui.Image("-iytuyumgy5g", 100, 100, tex)
 		ui.Text("-txfgjt", "the quick brown fox \njumps over the lazy dog", ui.Selectable)
 	})
 	//ui.Row("row 1dfdf14", func() {
