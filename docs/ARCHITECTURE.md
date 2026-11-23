@@ -206,3 +206,7 @@ VBO/EBO + gl.DrawElements → framebuffer → SwapBuffers
 
 Именно это меняет глава 3: `CmdBuffer` начнёт производить `render.DrawList`,
 а `draw` перестанет импортировать `widgets`.
+
+---
+
+**Актуальная схема после рефакторинга:** [`ARCHITECTURE_AFTER.md`](ARCHITECTURE_AFTER.md).
