@@ -289,6 +289,66 @@ func TestTextInputMultiline(t *testing.T) {
 	}
 }
 
+func TestRowPlacesButtonsSideBySide(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Row("row", widgets.NoAlign, func() {
+			c.Button("b1")
+			c.Button("b2")
+		})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w1, ok1 := h.Ctx.GetWidget("b1")
+	w2, ok2 := h.Ctx.GetWidget("b2")
+	if !ok1 || !ok2 {
+		t.Fatal("buttons were not created")
+	}
+	b1, b2 := w1.BoundingBox(), w2.BoundingBox()
+	if b2[0] < b1[0]+b1[2] {
+		t.Fatalf("row buttons overlap: b1=%v b2=%v", b1, b2)
+	}
+}
+
+func TestTextInputMouseSelectionReplacedByTyping(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "abcdef"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("inp")
+	b := w.BoundingBox()
+
+	// Drag across the input to select, then type to replace the selection.
+	h.Click(b[0]+5, b[1]+8)
+	h.Frame(draw)
+	h.Move(b[0]+b[2]-5, b[1]+8)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	if strings.TrimSpace(h.Ctx.SelectedText) == "" {
+		t.Fatal("mouse drag did not select text inside the input")
+	}
+
+	h.KeyDown(ui.GuiKey_Z)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_Z)
+	h.Frame(draw)
+	if value != "z" {
+		t.Fatalf("typing over a mouse selection gave %q, want z", value)
+	}
+}
+
 func TestTextDragDoesNotMoveWindow(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
