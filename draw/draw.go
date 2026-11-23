@@ -50,10 +50,28 @@ func (c *CmdBuffer) SeparateBuffer(tex render.Texture, clip ClipRectCompose, pip
 		return
 	}
 
+	texID := textureID(tex)
+	clipRect := composeClipRect(clip)
+	if clipRect.Empty() {
+		// Nothing inside this clip can be visible; drop the batch.
+		c.batchStart = len(c.List.Indices)
+		return
+	}
+
+	// Merge with the previous batch when the draw state is identical.
+	if n := len(c.List.Batches); n > 0 {
+		last := &c.List.Batches[n-1]
+		if last.Texture == texID && last.Pipeline == pipeline && last.Clip == clipRect {
+			last.IndexCount += indexCount
+			c.batchStart = len(c.List.Indices)
+			return
+		}
+	}
+
 	c.List.Batches = append(c.List.Batches, render.Batch{
-		Texture:     textureID(tex),
+		Texture:     texID,
 		Pipeline:    pipeline,
-		Clip:        composeClipRect(clip),
+		Clip:        clipRect,
 		IndexOffset: c.batchStart,
 		IndexCount:  indexCount,
 	})
@@ -67,34 +85,13 @@ func textureID(tex render.Texture) render.TextureID {
 	return tex.TextureID()
 }
 
-// composeClipRect keeps the pre-refactor clip semantics for now so the golden
-// screenshot stays stable. Chapter 6 replaces this with a real intersection.
+// composeClipRect intersects the window clip with the current widget-space clip.
 func composeClipRect(clip ClipRectCompose) render.Rect {
-	mainRect := clip.MainClipRect
-	innerRect := clip.ClipRect
-
-	if checkSliceForNull(innerRect) {
-		return rectFromArray(mainRect)
+	main := rectFromArray(clip.MainClipRect)
+	if checkSliceForNull(clip.ClipRect) {
+		return main
 	}
-
-	x, x2 := int32(mainRect[0]), int32(innerRect[0])
-	y, y2 := int32(mainRect[1]), int32(innerRect[1])
-	w, w2 := int32(mainRect[2]), int32(innerRect[2])
-	h, h2 := int32(mainRect[3]), int32(innerRect[3])
-
-	xl := x+w < x2+w2
-	yl := y+h < y2+h2
-
-	switch {
-	case xl && yl:
-		return rectFromArray(mainRect)
-	case xl:
-		return rectFromArray(mainRect)
-	case yl:
-		return rectFromArray([4]float32{innerRect[0], innerRect[1], innerRect[2], mainRect[3] - (innerRect[1] - mainRect[1])})
-	default:
-		return rectFromArray(innerRect)
-	}
+	return main.Intersect(rectFromArray(clip.ClipRect))
 }
 
 func rectFromArray(a [4]float32) render.Rect {
