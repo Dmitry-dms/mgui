@@ -1,6 +1,10 @@
 package ui
 
 import (
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/Dmitry-dms/mgui/cache"
@@ -38,6 +42,50 @@ func CurrentContext() *UiContext {
 	return ctx()
 }
 
+// PushID opens a scope for widget IDs. Empty ids inside the scope are
+// generated from the call site.
+func PushID(id string) {
+	ctx().PushID(id)
+}
+
+func (c *UiContext) PushID(id string) {
+	if id == "" {
+		id = autoID(2)
+	}
+	c.idStack = append(c.idStack, id)
+}
+
+// PopID closes the most recent PushID scope.
+func PopID() {
+	ctx().PopID()
+}
+
+func (c *UiContext) PopID() {
+	if n := len(c.idStack); n > 0 {
+		c.idStack = c.idStack[:n-1]
+	}
+}
+
+// resolveID applies the current ID scope and generates an ID from the call
+// site when the caller passes an empty string.
+func (c *UiContext) resolveID(id string) string {
+	if id == "" {
+		id = autoID(3)
+	}
+	if len(c.idStack) == 0 {
+		return id
+	}
+	return strings.Join(c.idStack, "/") + "/" + id
+}
+
+func autoID(skip int) string {
+	_, file, line, ok := runtime.Caller(skip)
+	if !ok {
+		return "auto"
+	}
+	return fmt.Sprintf("%s:%d", filepath.Base(file), line)
+}
+
 type UiContext struct {
 	// rq *RenderQueue
 
@@ -49,6 +97,7 @@ type UiContext struct {
 	sortedWindows    []*Window
 	ActiveWidget     string
 	LastActiveWidget string
+	idStack          []string
 
 	ActiveWindow *Window
 
@@ -98,6 +147,7 @@ type UiContext struct {
 	//style
 	CurrentStyle       *styles.Style
 	prevStyle          *styles.Style
+	styleStack         []styles.Style
 	styleChangeCounter int
 	StyleChanged       bool
 
@@ -502,9 +552,15 @@ type StyleVar4f uint
 type StyleVar1f uint
 
 const (
-	ButtonActiveColor StyleVar4f = iota
+	ButtonColor StyleVar4f = iota
 	ButtonHoveredColor
-	Padding
+	ButtonActiveColor
+	TextColor
+	SliderColor
+	SliderButtonColor
+	TabButtonColor
+	TabButtonActiveColor
+	TransparentColor
 )
 
 const (
@@ -517,12 +573,44 @@ const (
 	BottomPadding
 )
 
+// PushStyle replaces the current style with a copy of style.
+func PushStyle(style styles.Style) {
+	ctx().PushStyle(style)
+}
+
+func (c *UiContext) PushStyle(style styles.Style) {
+	c.styleStack = append(c.styleStack, *c.CurrentStyle)
+	s := style
+	c.CurrentStyle = &s
+	c.StyleChanged = true
+}
+
+// PopStyle restores the style that was active before PushStyle/PushStyleVar.
+func PopStyle() {
+	ctx().PopStyle()
+}
+
+func (c *UiContext) PopStyle() {
+	if n := len(c.styleStack); n > 0 {
+		prev := c.styleStack[n-1]
+		c.styleStack = c.styleStack[:n-1]
+		c.CurrentStyle = &prev
+	} else {
+		c.CurrentStyle = &styles.DefaultStyle
+	}
+	c.StyleChanged = true
+}
+
+func (c *UiContext) beginStyleChange() {
+	if c.styleChangeCounter == 0 {
+		c.PushStyle(*c.CurrentStyle)
+	}
+	c.styleChangeCounter++
+}
+
 func PushStyleVar1f(v StyleVar1f, val float32) {
 	c := ctx()
-	if c.styleChangeCounter == 0 {
-		prev := *c.CurrentStyle
-		c.prevStyle = &prev
-	}
+	c.beginStyleChange()
 	switch v {
 	case Margin:
 		c.CurrentStyle.Margin = val
@@ -545,27 +633,41 @@ func PushStyleVar1f(v StyleVar1f, val float32) {
 		}
 	}
 	c.StyleChanged = true
-	c.styleChangeCounter++
+}
+
+func PushStyleVar4f(v StyleVar4f, m [4]float32) {
+	ctx().PushStyleVar4f(v, m)
 }
 
 func (c *UiContext) PushStyleVar4f(v StyleVar4f, m [4]float32) {
-	if c.styleChangeCounter == 0 {
-		prev := *c.CurrentStyle
-		c.prevStyle = &prev
-	}
+	c.beginStyleChange()
 	switch v {
+	case ButtonColor:
+		c.CurrentStyle.BtnColor = m
 	case ButtonHoveredColor:
 		c.CurrentStyle.BtnHoveredColor = m
 	case ButtonActiveColor:
 		c.CurrentStyle.BtnActiveColor = m
+	case TextColor:
+		c.CurrentStyle.TextColor = m
+	case SliderColor:
+		c.CurrentStyle.SliderColor = m
+	case SliderButtonColor:
+		c.CurrentStyle.SliderBtnColor = m
+	case TabButtonColor:
+		c.CurrentStyle.TabBtnColor = m
+	case TabButtonActiveColor:
+		c.CurrentStyle.TabBtnActiveColor = m
+	case TransparentColor:
+		c.CurrentStyle.TransparentColor = m
 	}
 	c.StyleChanged = true
-	c.styleChangeCounter++
 }
+
 func PopStyleVar() {
 	c := ctx()
-	c.CurrentStyle = c.prevStyle
 	c.styleChangeCounter = 0
+	c.PopStyle()
 }
 func (c *UiContext) LineArc() {
 	//wnd := c.windowStack.Peek()

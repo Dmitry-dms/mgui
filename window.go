@@ -504,6 +504,7 @@ func (c *UiContext) TextButtonEX(wnd *Window, ws *WidgetSpace, id string, msg st
 
 func TextButton(id string, msg string) bool {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
@@ -526,6 +527,7 @@ func TextButton(id string, msg string) bool {
 
 func Slider(id string, i *float32, min, max float32) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
@@ -755,6 +757,7 @@ func (c *UiContext) getTextInput() (string, GuiKey) {
 
 func TextInput(id string, w, h float32, message *string) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd, rootWs := c.IsWidgetSpaceAvailable()
 	if rootWs == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
@@ -810,6 +813,7 @@ func TextInput(id string, w, h float32, message *string) {
 // TextWrapped draws text wrapped to width using word splitting.
 func TextWrapped(id string, width float32, msg string, flag widgets.TextFlag) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
@@ -837,6 +841,7 @@ func TextWrapped(id string, width float32, msg string, flag widgets.TextFlag) {
 
 func TextFitted(id string, w float32, msg string) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
@@ -968,6 +973,7 @@ func (c *UiContext) DrawImage(x, y float32, img *widgets.Image, buffer *draw.Cmd
 
 func GlobalWidgetSpace(id string, x, y, w, h float32, flag WidgetSpaceFlag, widgFunc func()) {
 	c := ctx()
+	id = c.resolveID(id)
 	c.subWidgetSpaceHelper(nil, c.globalBuffer, id+"global-ws", x, y, w, h, flag, func() {
 		ws := c.getWidgetSpace(id+"global-ws", w, h, flag)
 		c.CurrentGlobalWidgetSpace = ws
@@ -1039,6 +1045,7 @@ func IsHovered(wnd *Window, ws *WidgetSpace, w widgets.Widget) (hovered bool) {
 
 func Image(id string, w, h float32, texture render.Texture) bool {
 	c := ctx()
+	id = c.resolveID(id)
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
@@ -1065,6 +1072,7 @@ func Image(id string, w, h float32, texture render.Texture) bool {
 
 func Text(id string, msg string, flag widgets.TextFlag) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
@@ -1163,6 +1171,7 @@ func (w *Window) addDelayedWidget(f func()) {
 // VSpace adds vertical space. The default height is 20 pixels.
 func VSpace(id string, height ...float32) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd := c.windowStack.Peek()
 	var s *widgets.VSpace
 	x, y, isRow := wnd.currentWidgetSpace.getCursorPosition()
@@ -1208,6 +1217,7 @@ func (c *UiContext) hoverBehavior(wnd *Window, rect utils.Rect) bool {
 
 func TreeNode(id string, msg string, widgFunc func()) bool {
 	c := ctx()
+	id = c.resolveID(id)
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
@@ -1277,8 +1287,42 @@ func (c *UiContext) ButtonEX(ws *WidgetSpace, id string, w, h float32) (btn *wid
 	return
 }
 
-func Button(id string) bool {
+// WidgetOption customizes a widget.
+type WidgetOption func(*widgetOptions)
+
+type widgetOptions struct {
+	label         string
+	width, height float32
+	color         [4]float32
+	hasColor      bool
+}
+
+// Label adds a text label (currently used by Button).
+func Label(text string) WidgetOption {
+	return func(o *widgetOptions) { o.label = text }
+}
+
+// Size overrides the widget size.
+func Size(w, h float32) WidgetOption {
+	return func(o *widgetOptions) { o.width, o.height = w, h }
+}
+
+// Color overrides the widget color.
+func Color(clr [4]float32) WidgetOption {
+	return func(o *widgetOptions) {
+		o.color = clr
+		o.hasColor = true
+	}
+}
+
+func Button(id string, opts ...WidgetOption) bool {
 	c := ctx()
+	id = c.resolveID(id)
+
+	o := widgetOptions{width: 100, height: 100}
+	for _, opt := range opts {
+		opt(&o)
+	}
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
@@ -1286,23 +1330,52 @@ func Button(id string) bool {
 	}
 
 	var clicked, hovered bool
-	btn, x, y, isRow, out := c.ButtonEX(ws, id, 100, 100)
+	btn, x, y, isRow, out := c.ButtonEX(ws, id, o.width, o.height)
 	if out {
 		return false
 	}
 	hovered = IsHovered(wnd, ws, btn)
 	clicked = hovered && c.io.MouseClicked[0]
-	if hovered {
+
+	switch {
+	case o.hasColor:
+		btn.SetColor(o.color)
+	case hovered:
 		btn.SetColor(c.CurrentStyle.BtnHoveredColor)
-	} else if btn.IsActive {
+	case btn.IsActive:
 		btn.SetColor(c.CurrentStyle.BtnActiveColor)
-	} else {
+	default:
 		btn.SetColor(c.CurrentStyle.BtnColor)
 	}
+
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, btn)
 
 	c.DrawButton(x, y, btn, buffer, clip)
+	if o.label != "" {
+		c.drawButtonLabel(id, o.label, x, y, o.width, o.height, buffer, clip)
+	}
 	return clicked
+}
+
+// drawButtonLabel draws a centered label without advancing the layout cursor.
+func (c *UiContext) drawButtonLabel(id, label string, x, y, w, h float32, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
+	txtID := id + "-label"
+	txt := c.getWidget(txtID, func() widgets.Widget {
+		return widgets.NewText(txtID, label, x, y, c.font, c.CurrentStyle, DefaultTextFlag)
+	}).(*widgets.Text)
+
+	if txt.Message != label {
+		width, height := txt.Editor.ReplaceBuffer(label)
+		txt.Message = label
+		txt.SetWH(width, height)
+		txt.ToggleUpdate()
+	}
+	txt.SetTextColor(c.CurrentStyle.TextColor)
+
+	tx := x + (w-txt.Width())/2
+	ty := y + (h-txt.Height())/2
+	txt.UpdatePosition([4]float32{tx, ty, txt.Width(), txt.Height()})
+	c.DrawText(tx, ty, txt, c.font.Texture, buffer, clip)
 }
 
 func (wnd *Window) addCursor(width, height float32) {
@@ -1330,6 +1403,7 @@ func (c *UiContext) setActiveWidget(id string) {
 
 func Selection(id string, index *int, data []string, arrowBtn render.Texture) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
@@ -1427,6 +1501,7 @@ func ContextMenu(ownerWidgetId string, flag WidgetSpaceFlag, widgFunc func()) {
 }
 func Tooltip(id string, widgFunc func()) {
 	c := ctx()
+	id = c.resolveID(id)
 	x, y := c.io.MousePos.X+10, c.io.MousePos.Y+5
 	//wnd := c.windowStack.Peek()
 
@@ -1443,6 +1518,7 @@ func Tooltip(id string, widgFunc func()) {
 
 func Column(id string, widgFunc func()) {
 	c := ctx()
+	id = c.resolveID(id)
 	wnd := c.windowStack.Peek()
 	var hl *widgets.HybridLayout
 	hl, ok := wnd.currentWidgetSpace.getCurrentRow()
@@ -1608,6 +1684,7 @@ func (c *UiContext) subWidgetSpaceHelper(wnd *Window, buff *draw.CmdBuffer, id s
 
 func SubWidgetSpace(id string, width, height float32, flags WidgetSpaceFlag, widgFunc func()) {
 	c := ctx()
+	id = c.resolveID(id)
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
@@ -1656,6 +1733,7 @@ func (c *UiContext) TabBarEX(ws *WidgetSpace, id string, width, height float32) 
 
 func TabBar(id string, width, height float32, widgFunc func()) {
 	c := ctx()
+	id = c.resolveID(id)
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
@@ -1742,6 +1820,7 @@ func RowGap(gap float32) RowOption {
 
 func Row(id string, align widgets.RowAlign, widgFunc func(), opts ...RowOption) {
 	c := ctx()
+	id = c.resolveID(id)
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {

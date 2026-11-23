@@ -372,10 +372,10 @@ type Batch struct {
 
 **Задачи**
 
-- [ ] `PushID/PopID` + авто-ID по месту вызова — следующий шаг: требует аккуратной замены строковых ID во всех виджетах.
+- [x] `PushID/PopID` + авто-ID по месту вызова: `resolveID` применяется в 17 публичных функциях, пустой ID генерируется из `runtime.Caller`.
 - [x] Геометрия окна: `SetWindowPosition` и `SetWindowSize` (pending до создания окна); `NewWindow` напрямую не подключён.
-- [ ] Опции виджетов (`Label/Size/Color`) — следующий шаг.
-- [ ] Per-widget стили — следующий шаг.
+- [x] Опции виджетов: `Button(id, Label("Save"), Size(120,32), Color(...))`; подпись рисуется по центру без сдвига курсора.
+- [x] Per-widget стили: стек `PushStyle/PopStyle` + `PushStyleVar1f/4f` с цветами; `DefaultStyle` больше не мутируется.
 - [x] Ограниченный кэш виджетов: TTL 600 кадров + жёсткий лимит 10 000, LRU-вытеснение. Кэш окон пока без лимита.
 - [x] Глобальный синглтон заменён на переключаемый current context: `NewContext`, `SetCurrentContext`, `CurrentContext`; тест переключения двух контекстов.
 - [x] `DeltaTime` считается по `time.Now()` между `NewFrame`, с клампом 0.25 с.

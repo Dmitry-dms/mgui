@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Dmitry-dms/mgui/render"
+	"github.com/Dmitry-dms/mgui/styles"
 )
 
 type stubRenderer struct{}
@@ -65,6 +66,80 @@ func TestDPIScalesMouseInput(t *testing.T) {
 	c.io.MousePosCallback(100, 50)
 	if c.io.MousePos.X != 100 || c.io.MousePos.Y != 50 {
 		t.Fatalf("mouse after reset = %v, want (100,50)", c.io.MousePos)
+	}
+}
+
+func TestResolveID(t *testing.T) {
+	prev := CurrentContext()
+	defer SetCurrentContext(prev)
+	c := NewContext(stubRenderer{})
+	SetCurrentContext(c)
+
+	if got := c.resolveID("a"); got != "a" {
+		t.Fatalf("resolveID(a) = %q, want a", got)
+	}
+	PushID("p")
+	if got := c.resolveID("a"); got != "p/a" {
+		t.Fatalf("scoped id = %q, want p/a", got)
+	}
+	PushID("q")
+	if got := c.resolveID("a"); got != "p/q/a" {
+		t.Fatalf("nested id = %q, want p/q/a", got)
+	}
+	PopID()
+	PopID()
+	if got := c.resolveID("a"); got != "a" {
+		t.Fatalf("id after pop = %q, want a", got)
+	}
+	if got := c.resolveID(""); got == "" {
+		t.Fatal("empty id must be generated from the call site")
+	}
+}
+
+func TestStyleStack(t *testing.T) {
+	prev := CurrentContext()
+	defer SetCurrentContext(prev)
+	c := NewContext(stubRenderer{})
+	SetCurrentContext(c)
+
+	original := c.CurrentStyle.TextColor
+	custom := [4]float32{1, 2, 3, 4}
+
+	PushStyleVar4f(TextColor, custom)
+	if c.CurrentStyle.TextColor != custom {
+		t.Fatalf("pushed color = %v, want %v", c.CurrentStyle.TextColor, custom)
+	}
+	if c.CurrentStyle == &styles.DefaultStyle {
+		t.Fatal("style changes must not mutate DefaultStyle")
+	}
+	PopStyleVar()
+	if c.CurrentStyle.TextColor != original {
+		t.Fatalf("restored color = %v, want %v", c.CurrentStyle.TextColor, original)
+	}
+
+	full := *c.CurrentStyle
+	full.BtnColor = [4]float32{9, 9, 9, 1}
+	PushStyle(full)
+	if c.CurrentStyle.BtnColor != full.BtnColor {
+		t.Fatal("PushStyle did not apply the style")
+	}
+	PopStyle()
+	if c.CurrentStyle.BtnColor == full.BtnColor {
+		t.Fatal("PopStyle did not restore the previous style")
+	}
+}
+
+func TestWidgetOptions(t *testing.T) {
+	var o widgetOptions
+	Label("Save")(&o)
+	Size(120, 32)(&o)
+	Color([4]float32{1, 2, 3, 4})(&o)
+
+	if o.label != "Save" || o.width != 120 || o.height != 32 {
+		t.Fatalf("options = %+v", o)
+	}
+	if !o.hasColor || o.color != [4]float32{1, 2, 3, 4} {
+		t.Fatalf("color option = %+v", o)
 	}
 }
 
