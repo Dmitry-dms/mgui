@@ -26,13 +26,14 @@ out vec4 color;
 
 uniform sampler2D Texture;
 uniform int textureType;
+uniform float uScreenPxRange;
 
 float median(float r, float g, float b) {
     return max(min(r, g), min(max(r, g), b));
 }
 
 float screenPxRange() {
-    return 4.5;
+    return uScreenPxRange > 0.0 ? uScreenPxRange : 4.5;
 }
 
 void main()

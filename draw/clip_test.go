@@ -125,6 +125,64 @@ func Test10kRectsProduceOneBatch(t *testing.T) {
 	}
 }
 
+func Test5kGlyphsOneBatch(t *testing.T) {
+	buf := newTestBuffer()
+	clip := NewClip(EmptyClip, [4]float32{0, 0, 1920, 1080})
+
+	glyphs := make([]Glyph, 5000)
+	for i := range glyphs {
+		glyphs[i] = Glyph{
+			X:     float32(i%100) * 10,
+			Y:     float32(i/100) * 12,
+			W:     8,
+			H:     10,
+			U1:    1,
+			V1:    1,
+			Color: [4]float32{255, 255, 255, 1},
+		}
+	}
+
+	verts, indices := buf.CreateTextGlyphs(glyphs)
+	buf.SendToBuffer(verts, indices)
+	buf.SeparateBuffer(render.Texture{}, clip, render.PipelineBitmapText)
+
+	if got := len(buf.List.Batches); got != 1 {
+		t.Fatalf("batches = %d, want 1", got)
+	}
+	if got := len(buf.List.Vertices); got != 20000 {
+		t.Fatalf("vertices = %d, want 20000", got)
+	}
+	if got := len(buf.List.Indices); got != 30000 {
+		t.Fatalf("indices = %d, want 30000", got)
+	}
+}
+
+func BenchmarkGlyphs5k(b *testing.B) {
+	buf := newTestBuffer()
+	clip := NewClip(EmptyClip, [4]float32{0, 0, 1920, 1080})
+	glyphs := make([]Glyph, 5000)
+	for i := range glyphs {
+		glyphs[i] = Glyph{
+			X:     float32(i%100) * 10,
+			Y:     float32(i/100) * 12,
+			W:     8,
+			H:     10,
+			U1:    1,
+			V1:    1,
+			Color: [4]float32{255, 255, 255, 1},
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		buf.Clear()
+		verts, indices := buf.CreateTextGlyphs(glyphs)
+		buf.SendToBuffer(verts, indices)
+		buf.SeparateBuffer(render.Texture{}, clip, render.PipelineBitmapText)
+	}
+}
+
 func BenchmarkRects10k(b *testing.B) {
 	buf := newTestBuffer()
 	clip := NewClip(EmptyClip, [4]float32{0, 0, 1920, 1080})

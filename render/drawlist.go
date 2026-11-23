@@ -26,11 +26,13 @@ type Vertex struct {
 
 // Batch is a contiguous range of indices that share texture, pipeline and clip.
 type Batch struct {
-	Texture     TextureID
-	Pipeline    PipelineID
-	Clip        Rect
-	IndexOffset int
-	IndexCount  int
+	Texture  TextureID
+	Pipeline PipelineID
+	Clip     Rect
+	// ScreenPxRange is the MSDF screen-space range; 0 lets the backend pick a default.
+	ScreenPxRange float32
+	IndexOffset   int
+	IndexCount    int
 }
 
 // FrameInfo describes the frame the draw list belongs to.

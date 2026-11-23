@@ -34,33 +34,69 @@ type Font struct {
 	Face      font.Face
 	Image     *image.RGBA
 	Type      string
+
+	// MSDF metadata (from the atlas JSON).
+	DistanceRange float32
+	AtlasEmSize   float32
 }
 
 func NewFont(filepath string, fontSize int, dpi float32, from, to int) *Font {
-	f := Font{
+	return NewFontWithRunes(filepath, fontSize, dpi, windows1251Runes(from, to))
+}
+
+// NewFontWithRunes builds a bitmap atlas for an explicit set of runes.
+func NewFontWithRunes(filepath string, fontSize int, dpi float32, runes []rune) *Font {
+	f := &Font{
 		Filepath: filepath,
 		FontSize: fontSize,
-		CharMap:  make(map[int]*CharInfo, 50),
+		CharMap:  make(map[int]*CharInfo, len(runes)),
 	}
 	ttfBytes, err := ioutil.ReadFile(f.Filepath)
 	if err != nil {
 		panic(err)
 	}
-
-	data := f.generateBitmap(ttfBytes, dpi, from, to)
-	f.Image = data
-	return &f
+	f.Image = f.generateBitmap(ttfBytes, dpi, runes)
+	return f
 }
 
 func NewEmpty(dpi float32, fontSize, from, to int) *Font {
-	f := Font{
-		CharMap:  make(map[int]*CharInfo, 50),
-		FontSize: fontSize,
-	}
+	return NewEmptyWithRunes(dpi, fontSize, windows1251Runes(from, to))
+}
 
-	data := f.generateBitmap(goregular.TTF, dpi, from, to)
-	f.Image = data
-	return &f
+// NewEmptyWithRunes is NewFontWithRunes using the built-in Go font.
+func NewEmptyWithRunes(dpi float32, fontSize int, runes []rune) *Font {
+	f := &Font{
+		FontSize: fontSize,
+		CharMap:  make(map[int]*CharInfo, len(runes)),
+	}
+	f.Image = f.generateBitmap(goregular.TTF, dpi, runes)
+	return f
+}
+
+func windows1251Runes(from, to int) []rune {
+	cp := charmap.Windows1251
+	runes := make([]rune, 0, to-from)
+	for i := from; i < to; i++ {
+		runes = append(runes, cp.DecodeByte(byte(i)))
+	}
+	return runes
+}
+
+// DefaultRunes returns a compact Unicode set: printable ASCII, Latin-1,
+// Cyrillic and common typographic punctuation.
+func DefaultRunes() []rune {
+	runes := make([]rune, 0, 512)
+	for r := rune(0x20); r <= 0x7e; r++ {
+		runes = append(runes, r)
+	}
+	for r := rune(0xa0); r <= 0xff; r++ {
+		runes = append(runes, r)
+	}
+	for r := rune(0x0400); r <= 0x04ff; r++ {
+		runes = append(runes, r)
+	}
+	runes = append(runes, '«', '»', '„', '“', '”', '‘', '’', '–', '—', '…', '№')
+	return runes
 }
 
 // TODO(@Dmitry-dms): Is ptrToStruct can map to JSON? add a check method via reflecton
@@ -88,7 +124,54 @@ func (f *Font) XHeight() float32 {
 }
 func (f *Font) XCharAdvance() float32 {
 	c := f.GetCharacter('X')
+	if c == nil {
+		return 0
+	}
 	return float32(c.Advance)
+}
+
+// ScreenPxRange returns the MSDF screen-space range for the current font size.
+// It is 0 when the font has no MSDF metadata.
+func (f *Font) ScreenPxRange() float32 {
+	if f.DistanceRange <= 0 || f.AtlasEmSize <= 0 {
+		return 0
+	}
+	return f.DistanceRange * float32(f.FontSize) / f.AtlasEmSize
+}
+
+// Measure returns the width and height of text in pixels at the font's size.
+// An empty string measures as zero. Lines are separated by '\n'.
+func (f *Font) Measure(text string) (width, height float32) {
+	if text == "" {
+		return 0, 0
+	}
+
+	lineHeight := float32(f.FontSize)
+	if lineHeight <= 0 {
+		lineHeight = float32(f.XHeight())
+	}
+
+	lines := 1
+	var lineWidth float32
+	for _, r := range text {
+		if r == '\n' {
+			if lineWidth > width {
+				width = lineWidth
+			}
+			lineWidth = 0
+			lines++
+			continue
+		}
+		c := f.GetCharacter(r)
+		if c == nil {
+			continue
+		}
+		lineWidth += float32(c.Advance)
+	}
+	if lineWidth > width {
+		width = lineWidth
+	}
+	return width, float32(lines) * lineHeight
 }
 
 type CombinedCharInfo struct {
@@ -209,13 +292,7 @@ type Text struct {
 //	return
 //}
 
-func (f *Font) generateBitmap(fontBytes []byte, dpi float32, from, to int) *image.RGBA {
-	cp := charmap.Windows1251
-	var letters []rune
-	for i := from; i < to; i++ {
-		r := cp.DecodeByte(byte(i))
-		letters = append(letters, r)
-	}
+func (f *Font) generateBitmap(fontBytes []byte, dpi float32, letters []rune) *image.RGBA {
 	f.CharSlice = make([]*CharInfo, len(letters))
 	var (
 		DPI          = dpi

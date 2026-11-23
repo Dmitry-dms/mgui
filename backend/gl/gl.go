@@ -142,6 +142,7 @@ func (b *Renderer) Draw(displaySize [2]float32, list render.DrawList) {
 			b.shaderProgram.UploadTexture("Texture", int32(tex))
 			if batch.Pipeline == render.PipelineMSDFText {
 				b.shaderProgram.UploadInt("textureType", 1)
+				b.shaderProgram.UploadFloat("uScreenPxRange", batch.ScreenPxRange)
 			} else {
 				b.shaderProgram.UploadInt("textureType", 2)
 			}

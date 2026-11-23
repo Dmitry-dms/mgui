@@ -44,7 +44,17 @@ func (c *CmdBuffer) BatchCount() int {
 	return len(c.List.Batches)
 }
 
+// BatchOptions carries per-batch parameters that are not part of the draw state.
+type BatchOptions struct {
+	// ScreenPxRange is used by the MSDF text pipeline.
+	ScreenPxRange float32
+}
+
 func (c *CmdBuffer) SeparateBuffer(tex render.Texture, clip ClipRectCompose, pipeline render.PipelineID) {
+	c.SeparateBufferWith(tex, clip, pipeline, BatchOptions{})
+}
+
+func (c *CmdBuffer) SeparateBufferWith(tex render.Texture, clip ClipRectCompose, pipeline render.PipelineID, opts BatchOptions) {
 	indexCount := len(c.List.Indices) - c.batchStart
 	if indexCount == 0 {
 		return
@@ -61,7 +71,8 @@ func (c *CmdBuffer) SeparateBuffer(tex render.Texture, clip ClipRectCompose, pip
 	// Merge with the previous batch when the draw state is identical.
 	if n := len(c.List.Batches); n > 0 {
 		last := &c.List.Batches[n-1]
-		if last.Texture == texID && last.Pipeline == pipeline && last.Clip == clipRect {
+		if last.Texture == texID && last.Pipeline == pipeline &&
+			last.Clip == clipRect && last.ScreenPxRange == opts.ScreenPxRange {
 			last.IndexCount += indexCount
 			c.batchStart = len(c.List.Indices)
 			return
@@ -69,11 +80,12 @@ func (c *CmdBuffer) SeparateBuffer(tex render.Texture, clip ClipRectCompose, pip
 	}
 
 	c.List.Batches = append(c.List.Batches, render.Batch{
-		Texture:     texID,
-		Pipeline:    pipeline,
-		Clip:        clipRect,
-		IndexOffset: c.batchStart,
-		IndexCount:  indexCount,
+		Texture:       texID,
+		Pipeline:      pipeline,
+		Clip:          clipRect,
+		ScreenPxRange: opts.ScreenPxRange,
+		IndexOffset:   c.batchStart,
+		IndexCount:    indexCount,
 	})
 	c.batchStart = len(c.List.Indices)
 }
@@ -140,12 +152,12 @@ func (c *CmdBuffer) CreateRoundedRect(x, y, w, h float32, radius int, shape Roun
 }
 
 //func (c *CmdBuffer) DrawRect(x, y, w, h float32, clr [4]float32) {
-//	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, 0, emptyCoords, clr)
+//	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, 0, [4]float32{}, clr)
 //	c.SendToBuffer(vert, ind, count, c.Indices)
 //}
 
 func (c *CmdBuffer) CreateRect(x, y, w, h float32, clr [4]float32) ([]float32, []int32) {
-	vert, ind, _ := c.rectangle(x, c.displaySize.Y-y, w, h, emptyCoords, clr)
+	vert, ind, _ := c.rectangle(x, c.displaySize.Y-y, w, h, [4]float32{}, clr)
 	return vert, ind
 }
 func checkSliceForNull(s [4]float32) bool {
@@ -459,7 +471,7 @@ func (c *CmdBuffer) bezierQuad(startX, startY, supportX, supportY, endX, endY, s
 	return c.lineStrip(points, clr)
 }
 
-var steps = 30
+const arcSteps = 30
 
 func (c *CmdBuffer) CreateRoundedBorderRectangle(x, y, w, h float32, radius int, clr [4]float32) ([]float32, []int32) {
 	info := c.roundedLineRectangle(x, y, w, h, 10, radius, AllRounded, clr)
@@ -566,8 +578,6 @@ func (c *CmdBuffer) roundedLineRectangle(x, y, w, h, steps float32, radius int, 
 	return
 }
 
-var emptyCoords = [4]float32{0, 0, 0, 0}
-
 // TODO(@Dmitry-dms): Is there is a better way to handle this?
 // primitiveInfo was created as a helper. It helps to prevent boilerplate append().
 type primitiveInfo struct {
@@ -590,66 +600,66 @@ func (c *CmdBuffer) roundedRectangle(x, y, w, h float32, radius int, shape Round
 	botRight := utils.Vec2{X: x + w - float32(radius), Y: y - h + float32(radius)}
 	switch shape {
 	case TopLeftRect:
-		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), steps, TopLeft, clr)
+		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), arcSteps, TopLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), emptyCoords, clr) //main rect
+		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), [4]float32{}, clr) //main rect
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius), float32(radius), emptyCoords, clr) //top rect
+		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius), float32(radius), [4]float32{}, clr) //top rect
 		info.update(v, i, cnt)
 	case TopRightRect:
-		v, i, cnt := c.Arc(topRight.X, topRight.Y, float32(radius), steps, TopRight, clr)
+		v, i, cnt := c.Arc(topRight.X, topRight.Y, float32(radius), arcSteps, TopRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), [4]float32{}, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w-float32(radius), float32(radius), emptyCoords, clr)
+		v, i, cnt = c.rectangle(x, y, w-float32(radius), float32(radius), [4]float32{}, clr)
 		info.update(v, i, cnt)
 	case BotLeftRect:
-		v, i, cnt := c.Arc(botLeft.X, botLeft.Y, float32(radius), steps, BotLeft, clr)
+		v, i, cnt := c.Arc(botLeft.X, botLeft.Y, float32(radius), arcSteps, BotLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), [4]float32{}, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius), float32(radius), emptyCoords, clr)
+		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius), float32(radius), [4]float32{}, clr)
 		info.update(v, i, cnt)
 	case BotRightRect:
-		v, i, cnt := c.Arc(botRight.X, botRight.Y, float32(radius), steps, BotRight, clr)
+		v, i, cnt := c.Arc(botRight.X, botRight.Y, float32(radius), arcSteps, BotRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), [4]float32{}, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, botLeft.Y, w-float32(radius), float32(radius), emptyCoords, clr)
+		v, i, cnt = c.rectangle(x, botLeft.Y, w-float32(radius), float32(radius), [4]float32{}, clr)
 		info.update(v, i, cnt)
 	case TopRect:
-		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), steps, TopLeft, clr)
+		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), arcSteps, TopLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.Arc(topRight.X, topRight.Y, float32(radius), steps, TopRight, clr)
+		v, i, cnt = c.Arc(topRight.X, topRight.Y, float32(radius), arcSteps, TopRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), emptyCoords, clr)
+		v, i, cnt = c.rectangle(x, y-float32(radius), w, h-float32(radius), [4]float32{}, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius)*2, float32(radius), emptyCoords, clr)
+		v, i, cnt = c.rectangle(x+float32(radius), y, w-float32(radius)*2, float32(radius), [4]float32{}, clr)
 		info.update(v, i, cnt)
 	case BotRect:
-		v, i, cnt := c.Arc(botLeft.X, botLeft.Y, float32(radius), steps, BotLeft, clr)
+		v, i, cnt := c.Arc(botLeft.X, botLeft.Y, float32(radius), arcSteps, BotLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.Arc(botRight.X, botRight.Y, float32(radius), steps, BotRight, clr)
+		v, i, cnt = c.Arc(botRight.X, botRight.Y, float32(radius), arcSteps, BotRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), emptyCoords, clr) //main
+		v, i, cnt = c.rectangle(x, y, w, h-float32(radius), [4]float32{}, clr) //main
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), emptyCoords, clr)
+		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), [4]float32{}, clr)
 		info.update(v, i, cnt)
 	case AllRounded:
-		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), steps, TopLeft, clr)
+		v, i, cnt := c.Arc(topLeft.X, topLeft.Y, float32(radius), arcSteps, TopLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.Arc(topRight.X, topRight.Y, float32(radius), steps, TopRight, clr)
+		v, i, cnt = c.Arc(topRight.X, topRight.Y, float32(radius), arcSteps, TopRight, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.Arc(botLeft.X, botLeft.Y, float32(radius), steps, BotLeft, clr)
+		v, i, cnt = c.Arc(botLeft.X, botLeft.Y, float32(radius), arcSteps, BotLeft, clr)
 		info.update(v, i, cnt)
-		v, i, cnt = c.Arc(botRight.X, botRight.Y, float32(radius), steps, BotRight, clr)
+		v, i, cnt = c.Arc(botRight.X, botRight.Y, float32(radius), arcSteps, BotRight, clr)
 		info.update(v, i, cnt)
 
-		v, i, cnt = c.rectangle(topLeft.X, topLeft.Y+float32(radius), w-float32(radius)*2, float32(radius), emptyCoords, clr) //top
+		v, i, cnt = c.rectangle(topLeft.X, topLeft.Y+float32(radius), w-float32(radius)*2, float32(radius), [4]float32{}, clr) //top
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(x, topLeft.Y, w, h-float32(radius)*2, emptyCoords, clr) //center
+		v, i, cnt = c.rectangle(x, topLeft.Y, w, h-float32(radius)*2, [4]float32{}, clr) //center
 		info.update(v, i, cnt)
-		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), emptyCoords, clr) //bottom
+		v, i, cnt = c.rectangle(botLeft.X, botLeft.Y, w-float32(radius)*2, float32(radius), [4]float32{}, clr) //bottom
 		info.update(v, i, cnt)
 	}
 	return

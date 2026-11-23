@@ -388,7 +388,7 @@ func BeginWindow(windowName string, opened *bool) {
 	for i, region := range wnd.textRegions {
 		coords := region.Min
 		bound := region.Max
-		DrawRect(wnd.buffer, fmt.Sprint(i)+"tregfg", coords.X, coords.Y, bound.X, bound.Y, softGreen)
+		DrawRect(wnd.buffer, fmt.Sprint(i)+"tregfg", coords.X, coords.Y, bound.X-coords.X, bound.Y-coords.Y, softGreen)
 	}
 	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), render.PipelineImage)
 }
@@ -1058,7 +1058,11 @@ func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture render.Tex
 	}
 	buffer.SendToBuffer(txt.Vertices, txt.Indices)
 	// TODO(@Dmitry-dms): Is there a way to place all text widgets on screen in 1 draw call? However, we may lose the ability to trim the text within the boundaries.
-	buffer.SeparateBuffer(texture, clip, c.textPipeline())
+	opts := draw.BatchOptions{}
+	if c.font.Type == "msdf" {
+		opts.ScreenPxRange = c.font.ScreenPxRange()
+	}
+	buffer.SeparateBufferWith(texture, clip, c.textPipeline(), opts)
 }
 
 // textPipeline maps the loaded font type to the render pipeline.

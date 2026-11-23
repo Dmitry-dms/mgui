@@ -28,9 +28,11 @@ func (c *CharInfo) calcTexCoords(fontWidth, fontHeight int) {
 }
 
 func (f *Font) GetCharacter(chr rune) *CharInfo {
-	c, ok := f.CharMap[int(chr)]
-	if !ok {
-		return f.CharMap[CharNotFound]
+	if c, ok := f.CharMap[int(chr)]; ok {
+		return c
 	}
-	return c
+	if c, ok := f.CharMap[CharNotFound]; ok {
+		return c
+	}
+	return nil
 }
