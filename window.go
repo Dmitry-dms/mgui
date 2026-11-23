@@ -607,33 +607,32 @@ func DrawRectEX(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]floa
 
 func RuneIndex(s string, c rune, fromIndex int) int {
 	r := []rune(s)
-	ind := 0
-	for i := fromIndex; i <= len(r)-1; i++ {
-		if r[i] != c {
-			ind++
-		} else {
-			break
+	if fromIndex < 0 {
+		fromIndex = 0
+	}
+	for i := fromIndex; i < len(r); i++ {
+		if r[i] == c {
+			return i
 		}
 	}
-	return ind + fromIndex
+	return -1
 }
 func LastRuneIndex(s string, c rune) int {
 	r := []rune(s)
-	ind := 0
 	for i := len(r) - 1; i >= 0; i-- {
-		if r[i] != c {
-			ind++
-		} else {
-			ind++
-			break
+		if r[i] == c {
+			return i
 		}
 	}
-	return len(r) - ind
+	return -1
 }
 
 // wrap Taken from https://commons.apache.org/proper/commons-lang/apidocs/org/apache/commons/lang3/text/WordUtils.html
 // FIXME: found a bug when width of the first word less than wrapLength. The first char replaces with '\n'.
 func wrap(msg string, wrapLength int) string {
+	if wrapLength <= 0 {
+		return msg
+	}
 	str := []rune(msg)
 	inputLineLength := len(str)
 	offset := 0
@@ -806,6 +805,34 @@ func TextInput(id string, w, h float32, message *string) {
 	rootWs.addCursor(ws.W, ws.H)
 	//wnd.currentWidgetSpace.AddVirtualHeight(ws.H)
 	//wnd.addCursor(ws.W, ws.H)
+}
+
+// TextWrapped draws text wrapped to width using word splitting.
+func TextWrapped(id string, width float32, msg string, flag widgets.TextFlag) {
+	c := ctx()
+	wnd, ws := c.IsWidgetSpaceAvailable()
+	if ws == nil {
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
+	}
+
+	txt, x, y, isRow, out := c.TextEX(ws, id, msg, width, flag|widgets.SplitWords)
+	if out {
+		return
+	}
+	if flag&Selectable != 0 {
+		wnd.VisibleTexts = append(wnd.VisibleTexts, txt)
+	}
+
+	hovered := IsHovered(wnd, ws, txt)
+	if hovered {
+		txt.SetTextColor(softGreen)
+	} else {
+		txt.SetTextColor(c.CurrentStyle.TextColor)
+	}
+	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
+
+	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
+	buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
 }
 
 func TextFitted(id string, w float32, msg string) {
@@ -1133,16 +1160,23 @@ func (w *Window) addDelayedWidget(f func()) {
 	}
 }
 
-func VSpace(id string) {
+// VSpace adds vertical space. The default height is 20 pixels.
+func VSpace(id string, height ...float32) {
 	c := ctx()
 	wnd := c.windowStack.Peek()
 	var s *widgets.VSpace
 	x, y, isRow := wnd.currentWidgetSpace.getCursorPosition()
 
+	h := float32(20)
+	if len(height) > 0 {
+		h = height[0]
+	}
+
 	s = c.getWidget(id, func() widgets.Widget {
-		s := widgets.NewVertSpace(id, [4]float32{x, y, 100, 20})
+		s := widgets.NewVertSpace(id, [4]float32{x, y, 100, h})
 		return s
 	}).(*widgets.VSpace)
+	s.UpdatePosition([4]float32{x, y, 100, h})
 
 	wnd.currentWidgetSpace.UpdateWidgetPosition(x, y, isRow, wnd, s)
 }
@@ -1277,12 +1311,14 @@ func (wnd *Window) addCursor(width, height float32) {
 		wnd.currentWidgetSpace.cursorY += height
 	} else {
 		if row.RequireColumn {
-			row.CursorY += height
+			step := height + row.ItemSpacing
+			row.CursorY += step
 			row.UpdateColWidth(width)
-			row.AddColHeight(height)
+			row.AddColHeight(step)
 		} else {
-			row.CursorX += width
-			row.W += width
+			step := width + row.ItemSpacing
+			row.CursorX += step
+			row.W += step
 			row.UpdateHeight(height)
 		}
 	}
@@ -1420,6 +1456,9 @@ func Column(id string, widgFunc func()) {
 
 	hl.RequireColumn = false
 	hl.CursorY = hl.InitY
+	if hl.CurrentColH > 0 && hl.ItemSpacing > 0 {
+		hl.CurrentColH -= hl.ItemSpacing
+	}
 
 	hl.W += hl.CurrentColW
 	hl.CursorX += hl.CurrentColW
@@ -1691,7 +1730,17 @@ func TabBar(id string, width, height float32, widgFunc func()) {
 	wnd.currentWidgetSpace.AddVirtualWH(childWs.W, childWs.H)
 }
 
-func Row(id string, align widgets.RowAlign, widgFunc func()) {
+// RowOption customizes a Row container.
+type RowOption func(*widgets.HybridLayout)
+
+// RowGap sets the spacing between items in a Row/Column.
+func RowGap(gap float32) RowOption {
+	return func(r *widgets.HybridLayout) {
+		r.ItemSpacing = gap
+	}
+}
+
+func Row(id string, align widgets.RowAlign, widgFunc func(), opts ...RowOption) {
 	c := ctx()
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
@@ -1707,12 +1756,18 @@ func Row(id string, align widgets.RowAlign, widgFunc func()) {
 	row = c.getWidget(id, func() widgets.Widget {
 		return widgets.NewHLayout(id, x, y, align, c.CurrentStyle)
 	}).(*widgets.HybridLayout)
+	for _, opt := range opts {
+		opt(row)
+	}
 	row.UpdatePosition([4]float32{x, y, row.Width(), row.Height()})
 	wnd.currentWidgetSpace.rowStack.Push(row)
 
 	widgFunc()
 
 	hl := wnd.currentWidgetSpace.rowStack.Pop()
+	if hl.W > 0 && hl.ItemSpacing > 0 {
+		hl.W -= hl.ItemSpacing
+	}
 	wnd.addCursor(0, hl.H)
 	//wnd.endWidget(x, y, false, row)
 

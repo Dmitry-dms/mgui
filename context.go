@@ -78,6 +78,7 @@ type UiContext struct {
 	WindowCounter     int // Shows how much active windows on the screen
 
 	displaySize [2]float32
+	dpi         float32
 
 	//cache
 	windowCache *cache.RamCache[*Window]
@@ -132,6 +133,7 @@ func NewContext(frontRenderer UiRenderer) *UiContext {
 		widgSpaceCache: cache.NewRamCache[*WidgetSpace](),
 		CurrentStyle:   &styles.DefaultStyle,
 		SelectedTexts:  []*widgets.Text{},
+		dpi:            1,
 	}
 	c.globalBuffer = draw.NewBuffer(c.io.DisplaySize)
 	// Default no-op so that a missing SetChangeCursorFunc doesn't panic the first frame.
@@ -384,7 +386,7 @@ func EndFrame(size [2]float32) {
 	c.frameBuffer.Frame = render.FrameInfo{
 		Width:  int(size[0]),
 		Height: int(size[1]),
-		DPI:    1,
+		DPI:    c.dpi,
 		SRGB:   true,
 	}
 
@@ -457,6 +459,30 @@ func SetDisplaySize(w, h float32) {
 	c.io.SetDisplaySize(w, h)
 	// Need to redraw all widgets
 	ToggleAllWidgets()
+}
+
+// SetDPI sets the logical-to-physical pixel ratio for mouse input.
+func SetDPI(dpi float32) {
+	ctx().SetDPI(dpi)
+}
+
+// SetDPI sets the logical-to-physical pixel ratio for this context.
+func (c *UiContext) SetDPI(dpi float32) {
+	if dpi <= 0 {
+		dpi = 1
+	}
+	c.dpi = dpi
+	c.io.SetDPI(dpi)
+}
+
+// DPI returns the logical-to-physical pixel ratio.
+func DPI() float32 {
+	return ctx().dpi
+}
+
+// Scale converts a design-space value to physical pixels using the current DPI.
+func (c *UiContext) Scale(v float32) float32 {
+	return v * c.dpi
 }
 
 // ToggleAllWidgets is responsible for setting the Update=true flag for all widgets.

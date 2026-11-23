@@ -15,6 +15,8 @@ const (
 type Io struct {
 	MousePos    utils.Vec2
 	DisplaySize *utils.Vec2
+	// DPI is the logical-to-physical pixel ratio used to scale mouse input.
+	DPI float32
 
 	keyPressed          [610]bool
 	modPressed          [8]bool
@@ -301,6 +303,10 @@ func (io *Io) DragStarted(rect utils.Rect) bool {
 }
 
 func (io *Io) MousePosCallback(x, y float32) {
+	if io.DPI > 0 {
+		x /= io.DPI
+		y /= io.DPI
+	}
 	io.MousePos.X = x
 	io.MousePos.Y = y
 
@@ -381,6 +387,15 @@ func NewIo() *Io {
 		DeltaTime:               1 / 60,
 		MouseDoubleClickTime:    0.3,
 		MouseDoubleClickMaxDist: 6,
+		DPI:                     1,
 	}
 	return &i
+}
+
+// SetDPI updates the logical-to-physical pixel ratio for mouse input.
+func (io *Io) SetDPI(dpi float32) {
+	if dpi <= 0 {
+		dpi = 1
+	}
+	io.DPI = dpi
 }

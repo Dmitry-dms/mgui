@@ -16,7 +16,7 @@ type HybridLayout struct {
 
 	// ColumnW, ColumnH float32
 	Padding     int
-	ItemSpacing int
+	ItemSpacing float32
 	style       *styles.Style
 	id          string
 

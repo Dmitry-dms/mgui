@@ -48,6 +48,26 @@ func TestDeltaTimeComesFromWallClock(t *testing.T) {
 	}
 }
 
+func TestDPIScalesMouseInput(t *testing.T) {
+	prev := CurrentContext()
+	defer SetCurrentContext(prev)
+
+	c := NewContext(stubRenderer{})
+	SetCurrentContext(c)
+
+	c.SetDPI(2)
+	c.io.MousePosCallback(100, 50)
+	if c.io.MousePos.X != 50 || c.io.MousePos.Y != 25 {
+		t.Fatalf("mouse = %v, want (50,25)", c.io.MousePos)
+	}
+
+	c.SetDPI(1)
+	c.io.MousePosCallback(100, 50)
+	if c.io.MousePos.X != 100 || c.io.MousePos.Y != 50 {
+		t.Fatalf("mouse after reset = %v, want (100,50)", c.io.MousePos)
+	}
+}
+
 func TestMissingWidgetSpacePanics(t *testing.T) {
 	prev := CurrentContext()
 	defer SetCurrentContext(prev)
