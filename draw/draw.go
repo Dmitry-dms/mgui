@@ -3,33 +3,16 @@ package draw
 import (
 	"math"
 
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/utils"
 )
 
-const VERT_COUNT = 8
+const vertexStride = 8
 
 type CmdBuffer struct {
 	displaySize *utils.Vec2
-
-	DrawCalls []DrawCall
-	ofs       int
-
-	Vertices []float32
-	Indices  []int32
-
-	VertCount int
-	LastInd   int
-	lastElems int
-
-	//InnerWindowSpace [4]float32
-}
-
-type DrawCall struct {
-	Elems       int
-	IndexOffset int
-	Texture     utils.Texture
-	Type        string
-	ClipRect    [4]float32
+	List        render.DrawList
+	batchStart  int
 }
 
 type ClipRectCompose struct {
@@ -48,22 +31,17 @@ func NewClip(inner, main [4]float32) ClipRectCompose {
 }
 
 func NewBuffer(size *utils.Vec2) *CmdBuffer {
-	return &CmdBuffer{
-		Vertices:    make([]float32, 0, 10000),
-		Indices:     make([]int32, 0, 10000),
-		displaySize: size,
-		VertCount:   0,
-	}
+	return &CmdBuffer{displaySize: size}
 }
 
 func (c *CmdBuffer) Clear() {
-	c.Vertices = c.Vertices[:0] // Reuse slices to prevent huge amount of re-allocations
-	c.Indices = c.Indices[:0]
-	c.DrawCalls = c.DrawCalls[:0]
-	c.VertCount = 0
-	c.LastInd = 0
-	c.ofs = 0
-	c.lastElems = 0
+	c.List.Reset()
+	c.batchStart = 0
+}
+
+// BatchCount returns the number of batches recorded for the current frame.
+func (c *CmdBuffer) BatchCount() int {
+	return len(c.List.Batches)
 }
 
 type CallInfo struct {
@@ -73,43 +51,73 @@ type CallInfo struct {
 var EmptyCallInfo = CallInfo{}
 
 func (c *CmdBuffer) SeparateBuffer(tex utils.Texture, clip ClipRectCompose, info CallInfo) {
+	indexCount := len(c.List.Indices) - c.batchStart
+	if indexCount == 0 {
+		return
+	}
+
+	c.List.Batches = append(c.List.Batches, render.Batch{
+		Texture:     textureID(tex),
+		Pipeline:    pipelineID(info.Type),
+		Clip:        composeClipRect(clip),
+		IndexOffset: c.batchStart,
+		IndexCount:  indexCount,
+	})
+	c.batchStart = len(c.List.Indices)
+}
+
+func textureID(tex utils.Texture) render.TextureID {
+	if tex == nil || !tex.IsValid() {
+		return render.NoTexture
+	}
+	return render.TextureID(tex.OpenglId())
+}
+
+func pipelineID(t string) render.PipelineID {
+	switch t {
+	case "msdf":
+		return render.PipelineMSDFText
+	case "bitmap":
+		return render.PipelineBitmapText
+	case "image":
+		return render.PipelineImage
+	default:
+		return render.PipelineImage
+	}
+}
+
+// composeClipRect keeps the pre-refactor clip semantics for now so the golden
+// screenshot stays stable. Chapter 6 replaces this with a real intersection.
+func composeClipRect(clip ClipRectCompose) render.Rect {
 	mainRect := clip.MainClipRect
 	innerRect := clip.ClipRect
+
+	if checkSliceForNull(innerRect) {
+		return rectFromArray(mainRect)
+	}
 
 	x, x2 := int32(mainRect[0]), int32(innerRect[0])
 	y, y2 := int32(mainRect[1]), int32(innerRect[1])
 	w, w2 := int32(mainRect[2]), int32(innerRect[2])
 	h, h2 := int32(mainRect[3]), int32(innerRect[3])
 
-	useInnerClip := !checkSliceForNull(innerRect)
 	xl := x+w < x2+w2
 	yl := y+h < y2+h2
 
-	overlapWidth := useInnerClip && xl
-	overlapHeigth := useInnerClip && yl
-
-	inf := DrawCall{
-		Elems:       c.VertCount - c.lastElems,
-		IndexOffset: c.ofs,
-		Texture:     tex,
-		Type:        info.Type,
+	switch {
+	case xl && yl:
+		return rectFromArray(mainRect)
+	case xl:
+		return rectFromArray(mainRect)
+	case yl:
+		return rectFromArray([4]float32{innerRect[0], innerRect[1], innerRect[2], mainRect[3] - (innerRect[1] - mainRect[1])})
+	default:
+		return rectFromArray(innerRect)
 	}
-	if !useInnerClip {
-		inf.ClipRect = mainRect
-	} else if overlapWidth && overlapHeigth {
-		inf.ClipRect = mainRect
-	} else if overlapWidth {
-		inf.ClipRect = mainRect
-	} else if overlapHeigth {
-		var tmp = innerRect
-		inf.ClipRect = [4]float32{tmp[0], tmp[1], tmp[2], mainRect[3] - (tmp[1] - mainRect[1])}
-	} else {
-		inf.ClipRect = innerRect
-	}
+}
 
-	c.DrawCalls = append(c.DrawCalls, inf)
-	c.ofs += c.VertCount - c.lastElems
-	c.lastElems = c.VertCount
+func rectFromArray(a [4]float32) render.Rect {
+	return render.NewRect(a[0], a[1], a[2], a[3])
 }
 
 // Glyph is a single text quad in draw space.
@@ -123,41 +131,34 @@ type Glyph struct {
 }
 
 // CreateTextGlyphs builds quads for pre-laid-out glyphs.
-func (c *CmdBuffer) CreateTextGlyphs(glyphs []Glyph) ([]float32, []int32, int, int) {
-	vert := make([]float32, 0, len(glyphs)*VERT_COUNT*4)
+func (c *CmdBuffer) CreateTextGlyphs(glyphs []Glyph) ([]float32, []int32) {
+	vert := make([]float32, 0, len(glyphs)*vertexStride*4)
 	ind := make([]int32, 0, len(glyphs)*6)
 
 	for _, g := range glyphs {
 		x0, y0 := g.X, g.Y
 		x1, y1 := g.X+g.W, g.Y+g.H
 
-		base := c.LastInd
+		base := int32(len(vert) / vertexStride)
 		vert = appendVertex(vert, x1, y0, g.U1, g.V0, g.Color)
 		vert = appendVertex(vert, x1, y1, g.U1, g.V1, g.Color)
 		vert = appendVertex(vert, x0, y1, g.U0, g.V1, g.Color)
 		vert = appendVertex(vert, x0, y0, g.U0, g.V0, g.Color)
 
-		ind = append(ind, int32(base), int32(base+1), int32(base+2), int32(base), int32(base+2), int32(base+3))
-		c.LastInd = base + 4
+		ind = append(ind, base, base+1, base+2, base, base+2, base+3)
 	}
 
-	return vert, ind, len(ind), c.LastInd
+	return vert, ind
 }
 
-// CheckIndicesChange reports whether cached geometry must be rebuilt because
-// it would land at a different place in the index buffer.
-func (c *CmdBuffer) CheckIndicesChange(cachedNextVertex, vertexCount int) bool {
-	return cachedNextVertex != c.LastInd+vertexCount
+func (c *CmdBuffer) CreateTexturedRect(x, y, w, h float32, coords, clr [4]float32) ([]float32, []int32) {
+	vert, ind, _ := c.rectangle(x, c.displaySize.Y-y, w, h, coords, clr)
+	return vert, ind
 }
 
-func (c *CmdBuffer) CreateTexturedRect(x, y, w, h float32, texId utils.Texture, coords, clr [4]float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, coords, clr)
-	return vert, ind, count, c.LastInd
-}
-
-func (c *CmdBuffer) CreateRoundedRect(x, y, w, h float32, radius int, shape RoundedRectShape, clr [4]float32) ([]float32, []int32, int, int) {
+func (c *CmdBuffer) CreateRoundedRect(x, y, w, h float32, radius int, shape RoundedRectShape, clr [4]float32) ([]float32, []int32) {
 	info := c.roundedRectangle(x, c.displaySize.Y-y, w, h, radius, shape, clr)
-	return info.Vertices, info.Indices, info.VertCount, c.LastInd
+	return info.Vertices, info.Indices
 }
 
 //func (c *CmdBuffer) DrawRect(x, y, w, h float32, clr [4]float32) {
@@ -165,40 +166,66 @@ func (c *CmdBuffer) CreateRoundedRect(x, y, w, h float32, radius int, shape Roun
 //	c.SendToBuffer(vert, ind, count, c.Indices)
 //}
 
-func (c *CmdBuffer) CreateRect(x, y, w, h float32, clr [4]float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.rectangle(x, c.displaySize.Y-y, w, h, emptyCoords, clr)
-	return vert, ind, count, c.LastInd
+func (c *CmdBuffer) CreateRect(x, y, w, h float32, clr [4]float32) ([]float32, []int32) {
+	vert, ind, _ := c.rectangle(x, c.displaySize.Y-y, w, h, emptyCoords, clr)
+	return vert, ind
 }
 func checkSliceForNull(s [4]float32) bool {
 	return (s[0] == 0) && (s[1] == 0) && (s[2] == 0) && (s[3] == 0)
 }
 
-func (c *CmdBuffer) SendToBuffer(vert []float32, indices []int32, vertCount int, ind int) {
-	c.Vertices = append(c.Vertices, vert...)
-	c.Indices = append(c.Indices, indices...)
-	c.VertCount += vertCount
-	if ind != 0 {
-		c.LastInd = ind
+func (c *CmdBuffer) SendToBuffer(vert []float32, indices []int32) {
+	base := uint32(len(c.List.Vertices))
+	for i := 0; i+vertexStride <= len(vert); i += vertexStride {
+		c.List.Vertices = append(c.List.Vertices, render.Vertex{
+			Pos:   [2]float32{vert[i], vert[i+1]},
+			UV:    [2]float32{vert[i+6], vert[i+7]},
+			Color: packColor(vert[i+2], vert[i+3], vert[i+4], vert[i+5]),
+		})
+	}
+	for _, idx := range indices {
+		c.List.Indices = append(c.List.Indices, uint32(idx)+base)
+	}
+}
+
+// packColor converts the legacy 0..1 float RGBA used by draw primitives into
+// the packed RGBA8 vertex color.
+func packColor(r, g, b, a float32) uint32 {
+	return render.RGBA(byteFromUnit(r), byteFromUnit(g), byteFromUnit(b), byteFromUnit(a))
+}
+
+func byteFromUnit(v float32) uint8 {
+	switch {
+	case v <= 0:
+		return 0
+	case v >= 1:
+		return 255
+	default:
+		return uint8(math.Round(float64(v) * 255))
 	}
 }
 
 func (c *CmdBuffer) CreateBorderBox(x, y, w, h, lineWidth float32, clr [4]float32) {
-	c.SendToBuffer(c.CreateRect(x, y, w, lineWidth, clr))
-	c.SendToBuffer(c.CreateRect(x+w-lineWidth, y, lineWidth, h, clr))
-	c.SendToBuffer(c.CreateRect(x, y, lineWidth, h, clr))
-	c.SendToBuffer(c.CreateRect(x, y+h-lineWidth, w, lineWidth, clr))
+	sendRect := func(rx, ry, rw, rh float32) {
+		v, i := c.CreateRect(rx, ry, rw, rh, clr)
+		c.SendToBuffer(v, i)
+	}
+	sendRect(x, y, w, lineWidth)
+	sendRect(x+w-lineWidth, y, lineWidth, h)
+	sendRect(x, y, lineWidth, h)
+	sendRect(x, y+h-lineWidth, w, lineWidth)
 }
 
 func (c *CmdBuffer) rectangle(x, y, w, h float32, coords [4]float32, clr [4]float32) ([]float32, []int32, int) {
 
-	vert := make([]float32, VERT_COUNT*4)
+	vert := make([]float32, vertexStride*4)
 	ind := make([]int32, 6)
 
 	var ux0, uy0, ux1, uy1 float32
 	ux0, uy0 = coords[2], coords[3]
 	ux1, uy1 = coords[0], coords[1]
 
-	ind0 := c.LastInd
+	ind0 := int32(0)
 	ind1 := ind0 + 1
 	ind2 := ind1 + 1
 	offset := 0
@@ -207,19 +234,18 @@ func (c *CmdBuffer) rectangle(x, y, w, h float32, coords [4]float32, clr [4]floa
 	fillVertices(vert, &offset, x, y-h, ux1, uy1, clr)
 	fillVertices(vert, &offset, x+w, y-h, ux0, uy1, clr)
 
-	ind[0] = int32(ind0)
-	ind[1] = int32(ind1)
-	ind[2] = int32(ind2)
+	ind[0] = ind0
+	ind[1] = ind1
+	ind[2] = ind2
 
 	last := ind2 + 1
 
 	fillVertices(vert, &offset, x+w, y, ux0, uy0, clr)
 
-	ind[3] = int32(ind0)
-	ind[4] = int32(ind2)
-	ind[5] = int32(last)
+	ind[3] = ind0
+	ind[4] = ind2
+	ind[5] = last
 
-	c.LastInd = last + 1
 	//fmt.Println(ind)
 	//c.Render(vert, ind, 6)
 	return vert, ind, 6
@@ -246,7 +272,7 @@ func fillVertices(vert []float32, startOffset *int, x, y, uv0, uv1 float32, clr 
 	vert[offset+6] = uv0
 	vert[offset+7] = uv1
 
-	*startOffset += VERT_COUNT
+	*startOffset += vertexStride
 }
 
 type CircleSector int
@@ -274,7 +300,7 @@ const (
 )
 
 func (c *CmdBuffer) Arc(x, y, radius float32, steps int, sector CircleSector, clr [4]float32) ([]float32, []int32, int) {
-	ind0 := c.LastInd
+	ind0 := int32(0)
 	ind1 := ind0 + 1
 	ind2 := ind1 + 1
 	offset := 0
@@ -284,8 +310,8 @@ func (c *CmdBuffer) Arc(x, y, radius float32, steps int, sector CircleSector, cl
 
 	numV := int(math.Floor(1.57 / float64(angle)))
 
-	ind := make([]int32, 3*(numV+1))             // 3 - triangle
-	vert := make([]float32, VERT_COUNT*(3+numV)) //polygon
+	ind := make([]int32, 3*(numV+1))               // 3 - triangle
+	vert := make([]float32, vertexStride*(3+numV)) //polygon
 
 	var prevX, prevY, lastX, lastY float32
 
@@ -373,11 +399,9 @@ func (c *CmdBuffer) Arc(x, y, radius float32, steps int, sector CircleSector, cl
 	}
 	fillVertices(vert, &offset, lastX, lastY, 0, 0, clr)
 
-	ind[indOffset] = int32(ind0)
-	ind[indOffset+1] = int32(ind1)
-	ind[indOffset+2] = int32(ind2)
-
-	c.LastInd = ind2 + 1
+	ind[indOffset] = ind0
+	ind[indOffset+1] = ind1
+	ind[indOffset+2] = ind2
 
 	return vert, ind, (numV + 1) * 3
 }
@@ -395,48 +419,46 @@ func (c *CmdBuffer) lineArc(x, y, radius, steps float32, sector CircleSector, cl
 	return
 }
 
-func (c *CmdBuffer) CreateLineStrip(p []utils.Vec2, clr [4]float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.lineStrip(p, clr)
-	return vert, ind, count, c.LastInd
+func (c *CmdBuffer) CreateLineStrip(p []utils.Vec2, clr [4]float32) ([]float32, []int32) {
+	vert, ind, _ := c.lineStrip(p, clr)
+	return vert, ind
 }
 
-func (c *CmdBuffer) CreateLine(startX, startY, endX, endY float32, clr [4]float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.line(startX, startY, endX, endY, clr)
-	return vert, ind, count, c.LastInd
+func (c *CmdBuffer) CreateLine(startX, startY, endX, endY float32, clr [4]float32) ([]float32, []int32) {
+	vert, ind, _ := c.line(startX, startY, endX, endY, clr)
+	return vert, ind
 }
-func (c *CmdBuffer) CreateBezierQuad(startX, startY, supportX, supportY, endX, endY, steps float32, clr [4]float32) ([]float32, []int32, int, int) {
-	vert, ind, count := c.bezierQuad(startX, startY, supportX, supportY, endX, endY, steps, clr)
-	return vert, ind, count, c.LastInd
+func (c *CmdBuffer) CreateBezierQuad(startX, startY, supportX, supportY, endX, endY, steps float32, clr [4]float32) ([]float32, []int32) {
+	vert, ind, _ := c.bezierQuad(startX, startY, supportX, supportY, endX, endY, steps, clr)
+	return vert, ind
 }
 
 // TODO: line drawing needs an optimization because now, each line takes 1 draw call. Maybe one buffer that will hold all lines?
 func (c *CmdBuffer) line(startX, startY, endX, endY float32, clr [4]float32) ([]float32, []int32, int) {
-	ind0 := c.LastInd
+	ind0 := int32(0)
 	offset := 0
-	ind := make([]int32, 2)               // 1 - point
-	vert := make([]float32, VERT_COUNT*2) //polygon
+	ind := make([]int32, 2)                 // 1 - point
+	vert := make([]float32, vertexStride*2) //polygon
 
 	fillVertices(vert, &offset, startX, startY, 0, 0, clr)
-	ind[0] = int32(ind0)
+	ind[0] = ind0
 	ind0++
 	fillVertices(vert, &offset, endX, endY, 0, 0, clr)
-	ind[1] = int32(ind0)
+	ind[1] = ind0
 
-	c.LastInd = ind0 + 1
 	return vert, ind, 2
 }
 func (c *CmdBuffer) lineStrip(points []utils.Vec2, clr [4]float32) ([]float32, []int32, int) {
-	ind0 := c.LastInd
+	ind0 := int32(0)
 	offset := 0
 	pointsLen := len(points)
-	ind := make([]int32, pointsLen)               // 1 - point
-	vert := make([]float32, VERT_COUNT*pointsLen) //polygon
+	ind := make([]int32, pointsLen)                 // 1 - point
+	vert := make([]float32, vertexStride*pointsLen) //polygon
 	for i, point := range points {
 		fillVertices(vert, &offset, point.X, point.Y, 0, 0, clr)
-		ind[i] = int32(ind0)
+		ind[i] = ind0
 		ind0++
 	}
-	c.LastInd = ind0
 	return vert, ind, pointsLen
 }
 
@@ -461,9 +483,9 @@ func (c *CmdBuffer) bezierQuad(startX, startY, supportX, supportY, endX, endY, s
 
 var steps = 30
 
-func (c *CmdBuffer) CreateRoundedBorderRectangle(x, y, w, h float32, radius int, clr [4]float32) ([]float32, []int32, int, int) {
+func (c *CmdBuffer) CreateRoundedBorderRectangle(x, y, w, h float32, radius int, clr [4]float32) ([]float32, []int32) {
 	info := c.roundedLineRectangle(x, y, w, h, 10, radius, AllRounded, clr)
-	return info.Vertices, info.Indices, info.VertCount, c.LastInd
+	return info.Vertices, info.Indices
 }
 func (c *CmdBuffer) roundedLineRectangle(x, y, w, h, steps float32, radius int, shape RoundedRectShape, clr [4]float32) (info primitiveInfo) {
 
@@ -571,15 +593,16 @@ var emptyCoords = [4]float32{0, 0, 0, 0}
 // TODO(@Dmitry-dms): Is there is a better way to handle this?
 // primitiveInfo was created as a helper. It helps to prevent boilerplate append().
 type primitiveInfo struct {
-	Vertices  []float32
-	Indices   []int32
-	VertCount int
+	Vertices []float32
+	Indices  []int32
 }
 
 func (i *primitiveInfo) update(v []float32, ind []int32, cnt int) {
+	base := int32(len(i.Vertices) / vertexStride)
 	i.Vertices = append(i.Vertices, v...)
-	i.Indices = append(i.Indices, ind...)
-	i.VertCount += cnt
+	for _, idx := range ind {
+		i.Indices = append(i.Indices, idx+base)
+	}
 }
 
 func (c *CmdBuffer) roundedRectangle(x, y, w, h float32, radius int, shape RoundedRectShape, clr [4]float32) (info primitiveInfo) {

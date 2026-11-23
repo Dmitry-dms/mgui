@@ -577,14 +577,11 @@ func DrawImage(buffer *draw.CmdBuffer, id string, x, y, w, h float32, texture ut
 	}).(*widgets.Image)
 	img.UpdatePosition([4]float32{x, y, w, h})
 
-	if img.Updated || buffer.CheckIndicesChange(img.LastBufferIndex, len(img.Vertices)/draw.VERT_COUNT) {
-		img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex = buffer.CreateTexturedRect(x, y,
-			img.Width(), img.Height(), img.Texture, img.TexCoords, img.Color())
-		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, 0)
+	if img.Updated {
+		img.Vertices, img.Indices = buffer.CreateTexturedRect(x, y, img.Width(), img.Height(), img.TexCoords, img.Color())
 		img.Updated = false
-	} else {
-		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex)
 	}
+	buffer.SendToBuffer(img.Vertices, img.Indices)
 	buffer.SeparateBuffer(img.Texture, clip, draw.CallInfo{Type: "image"})
 }
 
@@ -598,18 +595,16 @@ func DrawRectEX(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]floa
 
 	r.UpdatePosition([4]float32{x, y, w, h})
 
-	if r.Updated || buff.CheckIndicesChange(r.LastBufferIndex, len(r.Vertices)/draw.VERT_COUNT) {
+	if r.Updated {
 		switch shape {
 		case draw.StraightCorners:
-			r.Vertices, r.Indices, r.VertCount, r.LastBufferIndex = buff.CreateRect(x, y, r.Width(), r.Height(), r.BackgroundColor)
+			r.Vertices, r.Indices = buff.CreateRect(x, y, r.Width(), r.Height(), r.BackgroundColor)
 		default:
-			r.Vertices, r.Indices, r.VertCount, r.LastBufferIndex = buff.CreateRoundedRect(x, y, r.Width(), r.Height(), radius, shape, r.BackgroundColor)
+			r.Vertices, r.Indices = buff.CreateRoundedRect(x, y, r.Width(), r.Height(), radius, shape, r.BackgroundColor)
 		}
-		buff.SendToBuffer(r.Vertices, r.Indices, r.VertCount, 0)
 		r.Updated = false
-	} else {
-		buff.SendToBuffer(r.Vertices, r.Indices, r.VertCount, r.LastBufferIndex)
 	}
+	buff.SendToBuffer(r.Vertices, r.Indices)
 	return r
 }
 
@@ -933,25 +928,19 @@ func ClipRect(wnd *Window) draw.ClipRectCompose {
 	return clip
 }
 func (c *UiContext) DrawButton(x, y float32, btn *widgets.Button, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
-	if btn.Updated || buffer.CheckIndicesChange(btn.LastBufferIndex, len(btn.Vertices)/draw.VERT_COUNT) {
-		btn.Vertices, btn.Indices, btn.VertCount, btn.LastBufferIndex = buffer.CreateRect(x, y,
-			btn.Width(), btn.Height(), btn.Color())
-		buffer.SendToBuffer(btn.Vertices, btn.Indices, btn.VertCount, 0)
+	if btn.Updated {
+		btn.Vertices, btn.Indices = buffer.CreateRect(x, y, btn.Width(), btn.Height(), btn.Color())
 		btn.Updated = false
-	} else {
-		buffer.SendToBuffer(btn.Vertices, btn.Indices, btn.VertCount, btn.LastBufferIndex)
 	}
+	buffer.SendToBuffer(btn.Vertices, btn.Indices)
 	buffer.SeparateBuffer(emptyTexture, clip, draw.EmptyCallInfo)
 }
 func (c *UiContext) DrawImage(x, y float32, img *widgets.Image, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
-	if img.Updated || buffer.CheckIndicesChange(img.LastBufferIndex, len(img.Vertices)/draw.VERT_COUNT) {
-		img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex = buffer.CreateTexturedRect(x, y,
-			img.Width(), img.Height(), img.Texture, img.TexCoords, img.Color())
-		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, 0)
+	if img.Updated {
+		img.Vertices, img.Indices = buffer.CreateTexturedRect(x, y, img.Width(), img.Height(), img.TexCoords, img.Color())
 		img.Updated = false
-	} else {
-		buffer.SendToBuffer(img.Vertices, img.Indices, img.VertCount, img.LastBufferIndex)
 	}
+	buffer.SendToBuffer(img.Vertices, img.Indices)
 	buffer.SeparateBuffer(img.Texture, clip, draw.CallInfo{Type: "image"})
 }
 
@@ -1081,13 +1070,11 @@ func Text(id string, msg string, flag widgets.TextFlag) {
 }
 
 func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture utils.Texture, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
-	if txt.Updated || buffer.CheckIndicesChange(txt.LastBufferIndex, len(txt.Vertices)/draw.VERT_COUNT) {
-		txt.Vertices, txt.Indices, txt.VertCount, txt.LastBufferIndex = buffer.CreateTextGlyphs(c.textGlyphs(txt, x, y))
-		buffer.SendToBuffer(txt.Vertices, txt.Indices, txt.VertCount, 0)
+	if txt.Updated {
+		txt.Vertices, txt.Indices = buffer.CreateTextGlyphs(c.textGlyphs(txt, x, y))
 		txt.Updated = false
-	} else {
-		buffer.SendToBuffer(txt.Vertices, txt.Indices, txt.VertCount, txt.LastBufferIndex)
 	}
+	buffer.SendToBuffer(txt.Vertices, txt.Indices)
 	// TODO(@Dmitry-dms): Is there a way to place all text widgets on screen in 1 draw call? However, we may lose the ability to trim the text within the boundaries.
 	buffer.SeparateBuffer(texture, clip, draw.CallInfo{Type: c.font.Type})
 }

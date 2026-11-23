@@ -4,6 +4,7 @@ import (
 	"github.com/Dmitry-dms/mgui/cache"
 	"github.com/Dmitry-dms/mgui/draw"
 	"github.com/Dmitry-dms/mgui/fonts"
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
@@ -339,11 +340,11 @@ func EndFrame(size [2]float32) {
 	//}
 
 	for _, v := range c.sortedWindows {
-		c.renderer.Draw(size, *v.buffer)
+		c.renderer.Draw(size, v.buffer.List)
 		v.buffer.Clear()
 	}
-	if len(c.globalBuffer.DrawCalls) != 0 {
-		c.renderer.Draw(size, *c.globalBuffer)
+	if c.globalBuffer.BatchCount() != 0 {
+		c.renderer.Draw(size, c.globalBuffer.List)
 		c.globalBuffer.Clear()
 	}
 
@@ -507,5 +508,5 @@ func (c *UiContext) SeparateBuffer(wnd *Window, texid float32, clip draw.ClipRec
 
 type UiRenderer interface {
 	NewFrame()
-	Draw(displaySize [2]float32, buffer draw.CmdBuffer)
+	Draw(displaySize [2]float32, list render.DrawList)
 }

@@ -12,8 +12,6 @@ func NewRectangle(id string, x, y, w, h float32, clr [4]float32) *Rectangle {
 			BackgroundColor: clr,
 			Vertices:        nil,
 			Indices:         nil,
-			LastBufferIndex: 0,
-			VertCount:       0,
 			Updated:         true,
 		},
 	}

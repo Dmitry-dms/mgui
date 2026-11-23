@@ -6,7 +6,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"github.com/Dmitry-dms/mgui/draw"
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/go-gl/gl/v4.2-core/gl"
 	"image"
 	"image/color"
@@ -23,6 +23,7 @@ var guiShaderSource string
 type GLRender struct {
 	vaoId, vboId, ebo uint32
 	shaderProgram     *ShaderProgram
+	vertexData        []float32
 }
 
 const (
@@ -66,7 +67,7 @@ func (r *GLRender) NewFrame() {
 
 }
 
-func (b *GLRender) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
+func (b *GLRender) Draw(displaySize [2]float32, list render.DrawList) {
 
 	displayWidth := displaySize[0]
 	displayHeight := displaySize[1]
@@ -78,15 +79,30 @@ func (b *GLRender) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 	SetVertexAttribPointer(0, posSize, gl.FLOAT, vertexSize*4, posOffset)
 	SetVertexAttribPointer(1, colorSize, gl.FLOAT, vertexSize*4, colorOffset)
 	SetVertexAttribPointer(2, texCoordsSize, gl.FLOAT, vertexSize*4, texCoordsOffset)
-	//SetVertexAttribPointer(3, texIdSize, gl.FLOAT, vertexSize*4, texIdOffset)
 
 	gl.Enable(gl.SCISSOR_TEST)
 
+	b.vertexData = b.vertexData[:0]
+	for _, v := range list.Vertices {
+		b.vertexData = append(b.vertexData,
+			v.Pos[0], v.Pos[1],
+			float32(v.Color&0xff)/255,
+			float32((v.Color>>8)&0xff)/255,
+			float32((v.Color>>16)&0xff)/255,
+			float32((v.Color>>24)&0xff)/255,
+			v.UV[0], v.UV[1],
+		)
+	}
+
 	gl.BindBuffer(gl.ARRAY_BUFFER, b.vboId)
-	gl.BufferData(gl.ARRAY_BUFFER, len(buffer.Vertices)*4, gl.Ptr(buffer.Vertices), gl.STREAM_DRAW)
+	if len(b.vertexData) > 0 {
+		gl.BufferData(gl.ARRAY_BUFFER, len(b.vertexData)*4, gl.Ptr(b.vertexData), gl.STREAM_DRAW)
+	}
 
 	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.ebo)
-	gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(buffer.Indices)*4, gl.Ptr(buffer.Indices), gl.STREAM_DRAW)
+	if len(list.Indices) > 0 {
+		gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(list.Indices)*4, gl.Ptr(list.Indices), gl.STREAM_DRAW)
+	}
 
 	orthoProjection := [4][4]float32{
 		{2.0 / displayWidth, 0.0, 0.0, 0.0},
@@ -97,52 +113,41 @@ func (b *GLRender) Draw(displaySize [2]float32, buffer draw.CmdBuffer) {
 
 	b.shaderProgram.UploadMatslice("uProjection", orthoProjection)
 
-	for _, cmd := range buffer.DrawCalls {
-		//fmt.Println(cmd.Texture)
-		//mainRect := cmd.Clip.MainClipRect
-		clipRect := cmd.ClipRect
+	for _, batch := range list.Batches {
+		clip := batch.Clip
+		if clip.W <= 0 || clip.H <= 0 {
+			continue
+		}
 
-		x := int32(clipRect[0])
-		y := int32(clipRect[1])
-		w := int32(clipRect[2])
-		h := int32(clipRect[3])
-
+		x := int32(clip.X)
+		y := int32(clip.Y)
+		w := int32(clip.W)
+		h := int32(clip.H)
 		y = int32(displayHeight) - (y + h)
-		//_ = x
-		//_ = w
-		// fmt.Printf("type = %s, elems = %d, ofs = %d, texId = %d \n", cmd.Type, cmd.Elems, cmd.IndexOffset, cmd.Texture)
-		if cmd.Texture.IsValid() {
 
-			//gl.ActiveTexture(gl.TEXTURE0 + cmd.Texture)
-			cmd.Texture.Activate(gl.TEXTURE0)
-			cmd.Texture.Bind(gl.TEXTURE_2D)
-			//gl.BindTexture(gl.TEXTURE_2D, cmd.Texture)
-
-			b.shaderProgram.UploadTexture("Texture", int32(cmd.Texture.OpenglId()))
-			switch cmd.Type {
-			case "msdf":
+		if batch.Texture != render.NoTexture {
+			tex := uint32(batch.Texture)
+			gl.ActiveTexture(gl.TEXTURE0 + tex)
+			gl.BindTexture(gl.TEXTURE_2D, tex)
+			b.shaderProgram.UploadTexture("Texture", int32(tex))
+			if batch.Pipeline == render.PipelineMSDFText {
 				b.shaderProgram.UploadInt("textureType", 1)
-			default:
+			} else {
 				b.shaderProgram.UploadInt("textureType", 2)
 			}
-
 		} else {
 			b.shaderProgram.UploadInt("textureType", 0)
 		}
-		gl.Scissor(x, y, w, h)
-		if cmd.Type == "LINE_STRIP" {
-			gl.LineWidth(3)
-			gl.DrawElementsBaseVertexWithOffset(gl.LINE_STRIP, int32(cmd.Elems), gl.UNSIGNED_INT,
-				uintptr(cmd.IndexOffset*4), 0)
-		} else if cmd.Type == "LINE" {
-			gl.LineWidth(3)
-			gl.DrawElementsBaseVertexWithOffset(gl.LINES, int32(cmd.Elems), gl.UNSIGNED_INT,
-				uintptr(cmd.IndexOffset*4), 0)
-		} else {
-			gl.DrawElementsBaseVertexWithOffset(gl.TRIANGLES, int32(cmd.Elems), gl.UNSIGNED_INT,
-				uintptr(cmd.IndexOffset*4), 0)
-		}
 
+		gl.Scissor(x, y, w, h)
+		if batch.Pipeline == render.PipelineLine {
+			gl.LineWidth(3)
+			gl.DrawElementsBaseVertexWithOffset(gl.LINES, int32(batch.IndexCount), gl.UNSIGNED_INT,
+				uintptr(batch.IndexOffset*4), 0)
+		} else {
+			gl.DrawElementsBaseVertexWithOffset(gl.TRIANGLES, int32(batch.IndexCount), gl.UNSIGNED_INT,
+				uintptr(batch.IndexOffset*4), 0)
+		}
 	}
 
 	b.shaderProgram.Detach()
