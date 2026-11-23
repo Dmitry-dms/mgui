@@ -103,6 +103,7 @@ type UiContext struct {
 	lastFrameTime     time.Time
 	frameIndex        uint64
 	lastWindowLen     int
+	windowIDCounter   int
 	windowStack       Stack
 	//widgetsCache   *cache.RamCache[widgets.Widget]
 	widgetsCache   *widgets.WidgetsCache

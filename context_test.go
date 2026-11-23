@@ -124,6 +124,22 @@ func TestStyleStack(t *testing.T) {
 	}
 }
 
+func TestWindowIDsAreDeterministic(t *testing.T) {
+	c1 := NewContext(stubRenderer{})
+	c2 := NewContext(stubRenderer{})
+
+	w1a := c1.NewWindow(0, 0, 100, 100)
+	w1b := c1.NewWindow(0, 0, 100, 100)
+	w2a := c2.NewWindow(0, 0, 100, 100)
+
+	if w1a.Id == w1b.Id {
+		t.Fatalf("window IDs must be unique within a context: %q", w1a.Id)
+	}
+	if w1a.Id != w2a.Id {
+		t.Fatalf("window IDs must not depend on time: %q vs %q", w1a.Id, w2a.Id)
+	}
+}
+
 func TestNewFrameClearsSelectionOnPress(t *testing.T) {
 	c := NewContext(stubRenderer{})
 	c.SelectedText = "old"

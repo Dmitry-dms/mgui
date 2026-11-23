@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 
 	"math/rand"
 
@@ -57,13 +56,13 @@ type Window struct {
 	wantResizeH, wantResizeV bool
 }
 
-func genWindowId() string {
-	rand.Seed(time.Now().Unix())
-	return fmt.Sprint(rand.Intn(100000))
+func (c *UiContext) nextWindowID() string {
+	c.windowIDCounter++
+	return fmt.Sprintf("wnd-%d", c.windowIDCounter)
 }
 
 func (c *UiContext) NewCustomWindow(x, y, w, h float32) *Window {
-	id := genWindowId()
+	id := c.nextWindowID()
 	wnd := Window{
 		Id:              id,
 		toolbar:         Toolbar{},
@@ -87,7 +86,7 @@ func (c *UiContext) NewCustomWindow(x, y, w, h float32) *Window {
 
 func (c *UiContext) NewWindow(x, y, w, h float32) *Window {
 	tb := NewToolbar(x, y, w, 30)
-	id := genWindowId()
+	id := c.nextWindowID()
 
 	wnd := Window{
 		Id:              id,
