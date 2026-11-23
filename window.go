@@ -71,7 +71,7 @@ func NewCustomWindow(x, y, w, h float32) *Window {
 		minW:            200,
 		minH:            50,
 		mainWidgetSpace: newWidgetSpace(fmt.Sprintf("main-widg-space-%s", id), x, y, w, h, Default),
-		buffer:          draw.NewBuffer(uiCtx.io.DisplaySize),
+		buffer:          draw.NewBuffer(ctx().io.DisplaySize),
 		widgSpaces:      make([]*WidgetSpace, 0),
 		delayedWidgets:  []func(){},
 		VisibleTexts:    []*widgets.Text{},
@@ -96,7 +96,7 @@ func NewWindow(x, y, w, h float32) *Window {
 		minW:            200,
 		minH:            50,
 		mainWidgetSpace: newWidgetSpace(fmt.Sprintf("main-widg-space-%s", id), x, y+tb.h, w, h-tb.h, Default),
-		buffer:          draw.NewBuffer(uiCtx.io.DisplaySize),
+		buffer:          draw.NewBuffer(ctx().io.DisplaySize),
 		widgSpaces:      make([]*WidgetSpace, 0),
 		delayedWidgets:  []func(){},
 		VisibleTexts:    []*widgets.Text{},
@@ -240,6 +240,17 @@ func SetWindowPosition(windowName string, x, y float32) {
 	c.pendingWindowPos[windowName] = [2]float32{x, y}
 }
 
+// SetWindowSize sets the size of a window the first time BeginWindow creates it.
+func SetWindowSize(windowName string, w, h float32) {
+	c := ctx()
+	if wnd, ok := c.windowCache.Get(windowName); ok {
+		wnd.w = w
+		wnd.h = h
+		return
+	}
+	c.pendingWindowSize[windowName] = [2]float32{w, h}
+}
+
 func BeginWindow(windowName string, opened *bool) {
 	if *opened == false {
 		return
@@ -249,17 +260,23 @@ func BeginWindow(windowName string, opened *bool) {
 	wnd, ok := c.windowCache.Get(windowName)
 	if !ok {
 
+		w, h := float32(defw), float32(defh)
+		if size, ok := c.pendingWindowSize[windowName]; ok {
+			w, h = size[0], size[1]
+			delete(c.pendingWindowSize, windowName)
+		}
+
 		x, y := defx+float32(rand.Intn(500)), defy+float32(rand.Intn(300))
 		if pos, ok := c.pendingWindowPos[windowName]; ok {
 			x, y = pos[0], pos[1]
 			delete(c.pendingWindowPos, windowName)
 		} else if dw, dh := c.io.DisplaySize.X, c.io.DisplaySize.Y; dw > 0 && dh > 0 {
 			// Keep new windows inside the visible area.
-			if x+defw > dw {
-				x = dw - defw
+			if x+w > dw {
+				x = dw - w
 			}
-			if y+defh > dh {
-				y = dh - defh
+			if y+h > dh {
+				y = dh - h
 			}
 			if x < 0 {
 				x = 0
@@ -268,7 +285,7 @@ func BeginWindow(windowName string, opened *bool) {
 				y = 0
 			}
 		}
-		wnd = NewWindow(x, y, defw, defh)
+		wnd = NewWindow(x, y, w, h)
 		c.Windows = append(c.Windows, wnd)
 		wnd.Id = windowName
 		c.windowCache.Add(windowName, wnd)
@@ -338,8 +355,8 @@ func BeginWindow(windowName string, opened *bool) {
 	wnd.mainWidgetSpace.W = newW
 	wnd.mainWidgetSpace.H = newH - wnd.toolbar.h
 
-	wnd.mainWidgetSpace.cursorX = wnd.mainWidgetSpace.X + uiCtx.CurrentStyle.LeftMargin
-	wnd.mainWidgetSpace.cursorY = wnd.mainWidgetSpace.Y + uiCtx.CurrentStyle.TopMargin
+	wnd.mainWidgetSpace.cursorX = wnd.mainWidgetSpace.X + ctx().CurrentStyle.LeftMargin
+	wnd.mainWidgetSpace.cursorY = wnd.mainWidgetSpace.Y + ctx().CurrentStyle.TopMargin
 
 	wnd.mainWidgetSpace.ClipRect = [4]float32{wnd.mainWidgetSpace.X, wnd.mainWidgetSpace.Y,
 		wnd.mainWidgetSpace.W - wnd.mainWidgetSpace.verticalScrollbar.w, wnd.mainWidgetSpace.H}
@@ -396,7 +413,7 @@ func BeginWindow(windowName string, opened *bool) {
 var step float32 = 100
 
 func (ws *WidgetSpace) widgetSpaceLogic(hovering, actWind, isScrollable bool, buffer *draw.CmdBuffer, scrollClip func() draw.ClipRectCompose) (delayedWidgets func()) {
-	c := uiCtx
+	c := ctx()
 
 	if hovering {
 		c.ActiveWidgetSpaceId = ws.id
@@ -489,8 +506,7 @@ func TextButton(id string, msg string) bool {
 	c := ctx()
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return false
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 	padding := c.CurrentStyle.Padding
 	btn, txt, x, y, isRow, out, clicked, _ := c.TextButtonEX(wnd, ws, id, msg)
@@ -512,8 +528,7 @@ func Slider(id string, i *float32, min, max float32) {
 	c := ctx()
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 	slider := c.getWidget(id, func() widgets.Widget {
 		return widgets.NewSlider(id, 0, 0, 200, 50, min, max, c.CurrentStyle)
@@ -743,8 +758,7 @@ func TextInput(id string, w, h float32, message *string) {
 	c := ctx()
 	wnd, rootWs := c.IsWidgetSpaceAvailable()
 	if rootWs == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 	var txt *widgets.Text
 	x, y, _ := wnd.currentWidgetSpace.getCursorPosition()
@@ -798,8 +812,7 @@ func TextFitted(id string, w float32, msg string) {
 	c := ctx()
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 	txt, x, y, isRow, out := c.TextEX(ws, id, msg, w, Selectable|widgets.SplitWords)
 	if out {
@@ -1002,8 +1015,7 @@ func Image(id string, w, h float32, texture render.Texture) bool {
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return false
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
 	img, x, y, isRow, out := c.ImageEX(ws, id, w, h, texture, whiteColor)
@@ -1028,8 +1040,7 @@ func Text(id string, msg string, flag widgets.TextFlag) {
 	c := ctx()
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
 	txt, x, y, isRow, out := c.TextEX(ws, id, msg, 0, flag)
@@ -1166,8 +1177,7 @@ func TreeNode(id string, msg string, widgFunc func()) bool {
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return false
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 	padding := c.CurrentStyle.Padding
 	//PushStyleVar1f(FontScale, 1)
@@ -1238,8 +1248,7 @@ func Button(id string) bool {
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return false
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
 	var clicked, hovered bool
@@ -1287,8 +1296,7 @@ func Selection(id string, index *int, data []string, arrowBtn render.Texture) {
 	c := ctx()
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 	padding := c.CurrentStyle.Padding
 	var s *widgets.Selection
@@ -1564,8 +1572,7 @@ func SubWidgetSpace(id string, width, height float32, flags WidgetSpaceFlag, wid
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
 	x, y, _, _ := CalculateWidgetInfo(width, height, ws)
@@ -1613,8 +1620,7 @@ func TabBar(id string, width, height float32, widgFunc func()) {
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
 	tab, x, y, _, out := c.TabBarEX(ws, id+"-tabbar", width, height)
@@ -1690,8 +1696,7 @@ func Row(id string, align widgets.RowAlign, widgFunc func()) {
 
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
-		fmt.Println("Can't find any widget spaces")
-		return
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
 	var row *widgets.HybridLayout

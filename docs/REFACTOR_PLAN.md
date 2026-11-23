@@ -372,14 +372,14 @@ type Batch struct {
 
 **Задачи**
 
-- [ ] `PushID/PopID` + авто-ID по месту вызова; убрать ручные строковые ID из примеров.
-- [ ] Геометрия окна: `NewWindow` учитывается `BeginWindow`, либо `BeginWindow(name, opts...)`.
-- [ ] Опции виджетов: `ui.Button("save", ui.Label("Save"), ui.Size(120, 32), ui.Color(red))`.
-- [ ] Per-widget стили вместо глобального `DefaultStyle`.
-- [ ] Ограниченный кэш виджетов/окон (LRU/поколения) вместо вечного роста.
-- [ ] Убрать глобальный синглтон: `NewContext` реально используется циклом кадра.
-- [ ] `DeltaTime` из реального времени.
-- [ ] Политика ошибок: `error`/паника с контекстом вместо `fmt.Println`.
+- [ ] `PushID/PopID` + авто-ID по месту вызова — следующий шаг: требует аккуратной замены строковых ID во всех виджетах.
+- [x] Геометрия окна: `SetWindowPosition` и `SetWindowSize` (pending до создания окна); `NewWindow` напрямую не подключён.
+- [ ] Опции виджетов (`Label/Size/Color`) — следующий шаг.
+- [ ] Per-widget стили — следующий шаг.
+- [x] Ограниченный кэш виджетов: TTL 600 кадров + жёсткий лимит 10 000, LRU-вытеснение. Кэш окон пока без лимита.
+- [x] Глобальный синглтон заменён на переключаемый current context: `NewContext`, `SetCurrentContext`, `CurrentContext`; тест переключения двух контекстов.
+- [x] `DeltaTime` считается по `time.Now()` между `NewFrame`, с клампом 0.25 с.
+- [x] Политика ошибок: отсутствие widget space — паника с сообщением `mgui: ...` вместо `fmt.Println`.
 
 **Артефакты:** `ui/context.go`, `ui/id.go`, `ui/options.go`, `widgets/cache.go`.
 

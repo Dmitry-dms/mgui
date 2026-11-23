@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/Dmitry-dms/mgui/cache"
 	"github.com/Dmitry-dms/mgui/draw"
 	"github.com/Dmitry-dms/mgui/fonts"
@@ -10,13 +12,30 @@ import (
 	"github.com/Dmitry-dms/mgui/widgets"
 )
 
-var uiCtx *UiContext
+// currentContext is the context used by the package-level helper functions.
+// It is not a hard singleton: SetCurrentContext lets an application switch
+// between contexts (for tests, editors or multiple windows).
+var currentContext *UiContext
 
 func init() {
-	uiCtx = NewContext(nil)
+	currentContext = NewContext(nil)
 }
+
 func ctx() *UiContext {
-	return uiCtx
+	if currentContext == nil {
+		panic("mgui: no current context; call ui.SetCurrentContext")
+	}
+	return currentContext
+}
+
+// SetCurrentContext selects the context used by package-level helpers.
+func SetCurrentContext(c *UiContext) {
+	currentContext = c
+}
+
+// CurrentContext returns the context used by package-level helpers.
+func CurrentContext() *UiContext {
+	return ctx()
 }
 
 type UiContext struct {
@@ -63,8 +82,11 @@ type UiContext struct {
 	//cache
 	windowCache *cache.RamCache[*Window]
 	// pendingWindowPos stores positions requested via SetWindowPosition before a window is created.
-	pendingWindowPos map[string][2]float32
-	windowStack      Stack
+	pendingWindowPos  map[string][2]float32
+	pendingWindowSize map[string][2]float32
+	lastFrameTime     time.Time
+	frameIndex        uint64
+	windowStack       Stack
 	//widgetsCache   *cache.RamCache[widgets.Widget]
 	widgetsCache   *widgets.WidgetsCache
 	widgSpaceCache *cache.RamCache[*WidgetSpace]
@@ -97,12 +119,13 @@ const (
 func NewContext(frontRenderer UiRenderer) *UiContext {
 	c := UiContext{
 		// rq:            NewRenderQueue(),
-		renderer:         frontRenderer,
-		io:               NewIo(),
-		Windows:          make([]*Window, 0),
-		sortedWindows:    make([]*Window, 0),
-		windowCache:      cache.NewRamCache[*Window](),
-		pendingWindowPos: make(map[string][2]float32),
+		renderer:          frontRenderer,
+		io:                NewIo(),
+		Windows:           make([]*Window, 0),
+		sortedWindows:     make([]*Window, 0),
+		windowCache:       cache.NewRamCache[*Window](),
+		pendingWindowPos:  make(map[string][2]float32),
+		pendingWindowSize: make(map[string][2]float32),
 		//widgetsCache:   cache.NewRamCache[widgets.Widget](),
 		widgetsCache:   widgets.New(),
 		windowStack:    NewStack(),
@@ -197,6 +220,18 @@ func GetIo() *Io {
 func NewFrame(displaySize [2]float32) {
 	c := ctx()
 	c.UpdateMouseInputs()
+
+	now := time.Now()
+	if !c.lastFrameTime.IsZero() {
+		dt := float32(now.Sub(c.lastFrameTime).Seconds())
+		if dt > 0.25 {
+			dt = 0.25 // avoid huge steps after a pause or breakpoint
+		}
+		c.io.DeltaTime = dt
+	}
+	c.lastFrameTime = now
+	c.frameIndex++
+	c.widgetsCache.SetFrame(c.frameIndex)
 
 	c.renderer.NewFrame()
 
@@ -376,6 +411,10 @@ func EndFrame(size [2]float32) {
 
 	c.io.ScrollX = 0
 	c.io.ScrollY = 0
+
+	// Drop widgets that have not been touched for a while (closed windows,
+	// removed rows) and keep the cache bounded.
+	c.widgetsCache.Prune(600, 10000)
 
 	c.LastActiveWidget = c.ActiveWidget
 	c.ActiveWidget = ""
