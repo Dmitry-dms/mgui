@@ -6,10 +6,10 @@
 
 ```powershell
 # ядро без cgo
-go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/...
+go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/...
 
 # ядро + тесты
-go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/...
+go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/...
 
 # GL-пример (нужен MinGW-w64 и gcc в PATH)
 go build ./backend/gl/... ./examples
@@ -31,6 +31,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `fonts/` — атласы и метрики.
 - `backend/gl/` — OpenGL; единственное место с `go-gl`.
 - `backend/null/` — запись `DrawList` в JSON, тесты без GPU.
+- `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
 - `examples/` — демо; ассеты в `examples/assets`.
 
 ## Правила

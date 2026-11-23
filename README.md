@@ -99,7 +99,9 @@ go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/...
 - `render` — клипы, батчи, reuse без аллокаций;
 - `draw` — пересечение клипов, склейка батчей, 10k прямоугольников / 5k глифов;
 - `fonts` — метрики, Unicode-набор, `screenPxRange`;
-- `backend/null` — запись/JSON и golden-кадр (`testdata/frame.json`).
+- `backend/null` — запись/JSON и golden-кадр (`testdata/frame.json`);
+- `uitest` — сценарный ввод без GPU: клик, drag, выделение текста;
+- `backend/gl` — transfer function и clear color.
 - Визуальный эталон — `docs/golden/demo.png`; как обновлять, написано в
   [`docs/golden/README.md`](docs/golden/README.md). Переход на sRGB осознанно
   изменил эталон: отличаются только пиксели с альфа-смешением (края глифов и
