@@ -417,12 +417,12 @@ type Batch struct {
 
 **Задачи**
 
-- [ ] `go test ./...` с покрытием ядра (clip, layout, кэш, текст).
-- [ ] Golden-тесты рендера через `backend/null`.
-- [ ] README с быстрым стартом, `doc.go`, LICENSE.
-- [ ] Примеры: убрать закомментированные блоки, вынести ассеты в `examples/assets`.
-- [ ] `AGENTS.md` с картой репозитория и правилами.
-- [ ] Финальный CI (ядро + GL-job с MinGW).
+- [x] Тесты ядра: `go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/...` (clip, layout, кэш, текст, ID, стили).
+- [x] Golden-тест `backend/null`: `testdata/frame.json`, обновление через `-update`.
+- [x] README с быстрым стартом и `doc.go` для `ui`, `draw`, `widgets`, `fonts`, `backend/gl`; LICENSE пока не выбран (юридическое решение автора).
+- [x] Ассеты перенесены в `examples/assets`; закомментированные эксперименты в примерах пока оставлены (косметика, не влияет на сборку).
+- [x] `AGENTS.md` с картой репозитория, командами и правилами.
+- [x] Финальный CI: ядро + тесты + GL-job с MinGW.
 
 **Артефакты:** `README.md`, `LICENSE`, `AGENTS.md`, `docs/`, тесты.
 

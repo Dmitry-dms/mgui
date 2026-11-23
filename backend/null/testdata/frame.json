@@ -1,0 +1,77 @@
+{
+  "Frame": {
+    "Width": 64,
+    "Height": 32,
+    "DPI": 1,
+    "SRGB": true
+  },
+  "Vertices": [
+    {
+      "Pos": [
+        0,
+        0
+      ],
+      "UV": [
+        0,
+        0
+      ],
+      "Color": 4294967295
+    },
+    {
+      "Pos": [
+        10,
+        0
+      ],
+      "UV": [
+        1,
+        0
+      ],
+      "Color": 4294967295
+    },
+    {
+      "Pos": [
+        10,
+        10
+      ],
+      "UV": [
+        1,
+        1
+      ],
+      "Color": 4294967295
+    },
+    {
+      "Pos": [
+        0,
+        10
+      ],
+      "UV": [
+        0,
+        1
+      ],
+      "Color": 4294967295
+    }
+  ],
+  "Indices": [
+    0,
+    1,
+    2,
+    0,
+    2,
+    3
+  ],
+  "Batches": [
+    {
+      "Texture": 1,
+      "Pipeline": 0,
+      "Clip": {
+        "X": 0,
+        "Y": 0,
+        "W": 64,
+        "H": 32
+      },
+      "ScreenPxRange": 0,
+      "IndexOffset": 0,
+      "IndexCount": 6
+    }
+  ]
+}

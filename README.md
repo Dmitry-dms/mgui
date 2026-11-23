@@ -1,1 +1,83 @@
-# MGUI is a Immediate GUI written by Go.
+# MGUI
+
+Immediate-mode GUI для Go поверх OpenGL. Не обёртка над Dear ImGui — своя
+реализация: окна, виджеты, скролл, текст (bitmap и MSDF), редактор, контекстные
+меню.
+
+> **Статус:** идёт полный рефакторинг (ветка `refactor/render`).
+> План и прогресс — в [`docs/REFACTOR_PLAN.md`](docs/REFACTOR_PLAN.md).
+
+## Быстрый старт
+
+Требования:
+
+- Go 1.27+;
+- **MinGW-w64** (cgo) — например, MSYS2 с `mingw-w64-x86_64-gcc`, `gcc` в `PATH`;
+- GPU/драйвер с OpenGL 4.2.
+
+```powershell
+# из корня репозитория
+go run ./examples
+```
+
+Сборка без запуска:
+
+```powershell
+go build -o examples.exe ./examples
+```
+
+ Скриншот демо (детерминированный кадр, без ручного клика):
+
+```powershell
+go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -height 1080
+```
+
+Ассеты лежат в `examples/assets` (`atlas.json`, `test.json`, `test.png`,
+`debug.png`). Часть из них не входит в git (`.gitignore`), без них демо не
+запустится.
+
+## Из чего состоит
+
+| Пакет | Назначение |
+|---|---|
+| `render` | Контракт кадра: `DrawList`, `Vertex`, `Batch`, `Rect`, `ClipStack`, `Texture` |
+| `draw` | Построение геометрии: примитивы, текст, батчи |
+| `ui` (корень) | Контекст, окна, layout, фасад виджетов |
+| `widgets` | Состояние виджетов и кэш |
+| `fonts` | Шрифты, bitmap/MSDF атласы, метрики |
+| `backend/gl` | OpenGL-бэкенд (`Renderer`, `TextureFromImage`, `TextureManager`) |
+| `backend/null` | Headless-бэкенд: записывает `DrawList` в JSON для тестов |
+| `examples` | Демо на GLFW |
+| `sprite_packer` | Утилита упаковки спрайтов |
+
+## Как устроен кадр
+
+```
+NewFrame → BeginWindow → виджеты (Text/Button/Image/...) → EndWindow → EndFrame
+   → UiRenderer.Draw(render.DrawList) → backend/gl → GPU
+```
+
+- UI знает только `render.DrawList`; GL-типы в него не проникают.
+- Батчи склеиваются по `(texture, pipeline, clip)`, один upload на кадр.
+- Клип — честное пересечение прямоугольников, пустые клипы отбрасываются.
+- Текстуры — opaque-хендлы `render.Texture`.
+
+Подробная схема «до рефакторинга» — в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Тесты
+
+```powershell
+go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/...
+```
+
+- `render` — клипы, батчи, reuse без аллокаций;
+- `draw` — пересечение клипов, склейка батчей, 10k прямоугольников / 5k глифов;
+- `fonts` — метрики, Unicode-набор, `screenPxRange`;
+- `backend/null` — запись/JSON и golden-кадр (`testdata/frame.json`).
+- Визуальный эталон — `docs/golden/demo.png`; как обновлять, написано в
+  [`docs/golden/README.md`](docs/golden/README.md).
+
+## Лицензия
+
+Пока не выбрана. До добавления `LICENSE` использовать код в сторонних проектах
+не рекомендуется.

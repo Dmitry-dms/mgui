@@ -24,5 +24,5 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
   или с допуском по пикселям.
 - Сцена — текущее состояние `examples/main.go`, а не «красивый демо-стенд». Если меняете демо,
   обновляйте эталон осознанно.
-- Ассеты (`atlas.json`, `test.png`, `debug.png`, `test.json`) лежат в корне и в git не входят.
-  Без них пример не запустится.
+- Ассеты (`atlas.json`, `test.png`, `debug.png`, `test.json`) лежат в `examples/assets` и частично
+  не входят в git. Без них пример не запустится.
