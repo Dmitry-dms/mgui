@@ -21,7 +21,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"time"
 )
 
 func init() {
@@ -166,7 +165,6 @@ func initializeFont(gpu *backendgl.Renderer, fontPath string, size int) {
 var tex render.Texture
 var tex2 render.Texture
 var arrowDown render.Texture
-var custWnd render.Texture
 
 func initializeImages() {
 	s, ok := spriteSheet.GetGroup("sprites")
@@ -182,9 +180,6 @@ func initializeImages() {
 		}
 		if info.Id == "arrow-down" {
 			arrowDown = render.NewTexture(spritePackerAtlas.TextureID(), int(info.Width), int(info.Height), info.TextCoords)
-		}
-		if info.Id == "window" {
-			custWnd = render.NewTexture(spritePackerAtlas.TextureID(), int(info.Width), int(info.Height), info.TextCoords)
 		}
 	}
 }
@@ -319,12 +314,6 @@ func main() {
 	var time float32 = 0
 	framesRendered := 0
 
-	go func() {
-		for {
-			<-tmer.C
-
-		}
-	}()
 	for !window.ShouldClose() {
 		glfw.PollEvents()
 		gl.ClearColor(1, 1, 1, 1)
@@ -333,12 +322,7 @@ func main() {
 		app.NewFrame([2]float32{float32(Width), float32(Height)})
 
 		firstWindow()
-		//app.GlobalWidgetSpace("sasas", 0, 200, 1000, 300, ui.FillBackground, func() {
-		//	//app.Image("-iyimgy5g", 100, 100, tex.Texture, tex.TexCoords)
-		//	app.Text("sasas12", "The quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
-		//})
 		secondWindow()
-		//customWindow()
 
 		if app.GetIo().IsKeyPressed(ui.GuiKey_Space) {
 			//fmt.Println(ui.GET_CONTEXT().ActiveWidgetSpaceId)
@@ -371,26 +355,11 @@ func main() {
 	}
 }
 
-var ish bool = false
 var tW float32 = 400
 var message = "hello как так \nworld хорошо ли это?"
 var msg1 = "h"
 
-func customWindow() {
-	app.BeginCustomWindow("cstm wnd", 500, 500, 650, 650,
-		100, 160, 400, 480,
-		custWnd, func() {
-			app.Image("#im4kjdg464tht", 100, 100, tex)
-			app.Text("text-ttp-4", "Обычная", ui.Selectable)
-		})
-}
-
 var opendW = true
-
-var counter = 0
-var dur int64 = 0
-var tmer = time.NewTicker(1 * time.Second)
-var sh = false
 
 func firstWindow() {
 	app.BeginWindow("Th", &opendW)
