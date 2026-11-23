@@ -9,6 +9,7 @@ import (
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/sprite_packer"
 	"github.com/Dmitry-dms/mgui/utils"
+	"github.com/Dmitry-dms/mgui/widgets"
 	"github.com/go-gl/gl/v4.2-core/gl"
 	"github.com/go-gl/glfw/v3.3/glfw"
 	"image"
@@ -392,117 +393,86 @@ var tmer = time.NewTicker(1 * time.Second)
 var sh = false
 
 func firstWindow() {
-	//app.GlobalWidgetSpace("glob", 200, 200, 300, 300, ui.IgnoreClipping|ui.Resizable, func() {
-	//	app.Image("-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
-	//	app.Text("-txt", "dfdgfg - это текст-\"рыба\"", ui.Selectable)
-	//})
-	//ui.GlobalImage("glob", 100, 100, 100, 100, tex.Texture, tex.TexCoords)
 	app.BeginWindow("Th", &opendW)
 	app.Image("#iваmgwwej4", 100, 100, tex)
-	//app.TreeNode("trdsee1", "Configuration", func() {
-
-	//ui.TextInput2("tirey21", 100, 150, &msg1)
-	//	app.Image("-iyрпен66g", 100, 100, tex2.Texture, tex2.TexCoords)
-	//	app.TreeNode("treesds1yuy2", "Настройки", func() {
-	//		app.Text("#sпрsdsвr", "the quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
-	//		app.Image("-i335ен66g", 100, 100, tex2.Texture, tex2.TexCoords)
-	//	})
-	//})
-	//app.Selection("selhh-1", &selection, sle, arrowDown.Texture, arrowDown.TexCoords)
-	//start := time.Now()
-	//app.SubWidgetSpace("dfапаd", 200, 300, ui.Scrollable, func() {
-	//for i := 0; i < 5; i++ {
-	//	app.Image(fmt.Sprint(i)+"-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
-	//}
-	//	//app.Image(fmt.Sprint(12)+"-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
-	//	app.Text(fmt.Sprint(2131)+"-txt", "dfdgfg - это текст-\"рыба\"", ui.Selectable)
-	//})
-	//for i := 0; i < 100; i++ {
-	//	//	//fmt.Println(tex.TexCoords)
-	//	if app.Image("-iyimgy5g", 100, 100, tex.Texture, tex.TexCoords) {
-	//		sh = !sh
-	//	}
-	//	//ui.Text2("teп-ttdsdp-211", "Lorem Ipsum - это текст-\"рыба\"", ui.Selectable)
-	//	//app.Text("h787-txt", "Lorem Ipsum - это текст-\"рыба\"", ui.Selectable)
-	//}
+	app.TreeNode("trdsee1", "Configuration", func() {
+		app.TextInput("tirey21", 300, 100, &msg1)
+		app.Image("-iyрпен66g", 100, 100, tex2)
+		app.TreeNode("treesds1yuy2", "Настройки", func() {
+			app.Text("#sпрsdsвr", "the quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
+			app.Image("-i335ен66g", 100, 100, tex2)
+		})
+	})
+	app.Selection("selhh-1", &selection, sle, arrowDown)
+	app.SubWidgetSpace("dfапаd", 200, 300, ui.Scrollable, func() {
+		for i := 0; i < 5; i++ {
+			app.Image(fmt.Sprint(i)+"-imgy5g", 100, 100, tex)
+		}
+		app.Text("2131-txt", "dfdgfg - это текст-\"рыба\"", ui.Selectable)
+	})
 
 	app.Text("teп-tt214332423", "f", ui.Selectable)
-	//app.TextButton("dsd", "Hello")
-	//app.Slider("slds", &tW, 100, 1200)
-	//app.Text("teп-ttdsdp-1", fmt.Sprintf("%.0f", tW), ui.Selectable)
-	//
-	//app.TreeNode("node1", "The first", func() {
-	//	app.Row("roe23", widgets.NoAlign, func() {
-	//		app.Text("#eывr", "the quick", ui.Selectable)
-	//		app.Column("colfdfdвава", func() {
-	//			app.Button("ASsfdffb")
-	//			app.Button("ASsfdffbbb")
-	//			app.Slider("slider-1", &slCounter, 0, 255)
-	//		})
-	//	})
-	//})
-	//app.VSpace("Sadws34")
-	//app.Selection("sel-1u65", &selection, sle, arrowDown)
-	//app.VSpace("adadf")
-	//if ui.GET_CONTEXT().ActiveWidget == "#eывr" {
-	//	app.Tooltip("ttp-1", func() {
-	//		app.Text("text-ttp-1", "Обычная картинка, которая  ничего не делает", ui.DefaultTextFlag)
-	//		app.Image("-iy675g", 100, 100, tex2)
-	//	})
-	//}
-	//app.TabBar("bar1", 400, 700, func() {
-	//	app.TabItem("Config", func() {
-	//		app.Button("fdffdf")
-	//		//uiCtx.PushStyleVar4f(ui.ButtonHoveredColor, [4]float32{100, 140, 76, 1})
-	//		app.Button("fgfdffdf")
-	//		//uiCtx.PopStyleVar()
-	//		app.Text("textre-ttp-2", "Hello World", ui.DefaultTextFlag)
-	//		app.Text("textrt-ttp-3", "Привет, мир!?", ui.DefaultTextFlag)
-	//	})
-	//	app.TabItem("Config 2", func() {
-	//		app.SubWidgetSpace("widhswedf-1", 100, 200, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
-	//			app.Image("#im4kjdg464tht", 100, 100, tex)
-	//			app.Image("#im76erewr", 100, 100, tex2)
-	//			app.Text("#t3df", "world!", ui.DefaultTextFlag)
-	//		})
-	//	})
-	//	app.TabItem("Config 3", func() {
-	//		app.Button("fdf43we43545fdf")
-	//		app.Text("te45xtweаа", "Очень важная опция - ?", ui.DefaultTextFlag)
-	//		app.VSpace("#hhvswe1")
-	//		app.Text("text23wertа", "2+2=4", ui.DefaultTextFlag)
-	//		app.Image("#iваmgwwej4", 100, 100, tex2)
-	//	})
-	//})
-	//
-	//app.SubWidgetSpace("dsd", 200, 100, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
-	//	app.Image("-iyi1331", 100, 100, tex)
-	//})
+	app.TextButton("dsd", "Hello")
+	app.Slider("slds", &tW, 100, 1200)
+	app.Text("teп-ttdsdp-1", fmt.Sprintf("%.0f", tW), ui.Selectable)
 
-	//app.TextFitted("fidfd", tW, "Hello, sailor!")
-	//app.TextInput("dsdsd", 400, 400, &message)
-
-	//elapsed := time.Since(start)
-	//dur += elapsed.Microseconds()
-	//counter++
-	//if app.GetIo().PressedKey == ui.GuiKey_Space {
-	//	fmt.Printf("Widgets took %d \n", int(dur)/counter)
-	//}
-
-	{
-		//uiCtx.Bezier()
-		//uiCtx.Line(200)
-		//uiCtx.Line(400)
-		//app.PushStyleVar1f(ui.FontScale, 0.75)
-		//app.PushStyleVar1f(ui.AllPadding, 10)
-
-		//uiCtx.ContextMenu("ASsfdffb", func() {
-		//	uiCtx.Text("#t3fdj", "Опция 1", 14)
-		//	uiCtx.Text("#t3аваfdj", "Опция 2", 14)
-		//	uiCtx.Text("#t3ававаfdj", "Опция 3", 14)
-		//})
-
+	app.TreeNode("node1", "The first", func() {
+		app.Row("roe23", widgets.NoAlign, func() {
+			app.Text("#eывr", "the quick", ui.Selectable)
+			app.Column("colfdfdвава", func() {
+				app.Button("ASsfdffb")
+				app.Button("ASsfdffbbb")
+				app.Slider("slider-1", &slCounter, 0, 255)
+			})
+		})
+	})
+	app.VSpace("Sadws34")
+	app.Selection("sel-1u65", &selection, sle, arrowDown)
+	app.VSpace("adadf")
+	if app.ActiveWidget == "#eывr" {
+		app.Tooltip("ttp-1", func() {
+			app.Text("text-ttp-1", "Обычная картинка, которая ничего не делает", ui.DefaultTextFlag)
+			app.Image("-iy675g", 100, 100, tex2)
+		})
 	}
+	app.TabBar("bar1", 400, 700, func() {
+		app.TabItem("Config", func() {
+			app.Button("fdffdf")
+			app.PushStyleVar4f(ui.ButtonHoveredColor, [4]float32{100, 140, 76, 1})
+			app.Button("fgfdffdf")
+			app.PopStyleVar()
+			app.Text("textre-ttp-2", "Hello World", ui.DefaultTextFlag)
+			app.Text("textrt-ttp-3", "Привет, мир!?", ui.DefaultTextFlag)
+		})
+		app.TabItem("Config 2", func() {
+			app.SubWidgetSpace("widhswedf-1", 100, 200, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
+				app.Image("#im4kjdg464tht", 100, 100, tex)
+				app.Image("#im76erewr", 100, 100, tex2)
+				app.Text("#t3df", "world!", ui.DefaultTextFlag)
+			})
+		})
+		app.TabItem("Config 3", func() {
+			app.Button("fdf43we43545fdf")
+			app.Text("te45xtweаа", "Очень важная опция - ?", ui.DefaultTextFlag)
+			app.VSpace("#hhvswe1")
+			app.Text("text23wertа", "2+2=4", ui.DefaultTextFlag)
+			app.Image("#iваmgwwej4-tab", 100, 100, tex2)
+		})
+	})
+
+	app.SubWidgetSpace("dsd", 200, 100, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
+		app.Image("-iyi1331", 100, 100, tex)
+	})
+
+	app.TextFitted("fidfd", tW, "Hello, sailor!")
+	app.TextInput("dsdsd", 400, 100, &message)
+
+	app.ContextMenu("ASsfdffb", ui.IgnoreClipping, func() {
+		app.Text("#t3fdj", "Опция 1", ui.DefaultTextFlag)
+		app.Text("#t3аваfdj", "Опция 2", ui.DefaultTextFlag)
+		app.Text("#t3ававаfdj", "Опция 3", ui.DefaultTextFlag)
+	})
+
 	app.EndWindow()
 }
 
@@ -516,31 +486,31 @@ func secondWindow() {
 		app.Image("-iytuyumgy5g", 100, 100, tex)
 		app.Text("-txfgjt", "the quick brown fox \njumps over the lazy dog", ui.Selectable)
 	})
-	//app.Row("row 1dfdf14", func() {
-	//	app.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
-	//	app.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
-	//})
+	app.Row("row 1dfdf14", widgets.NoAlign, func() {
+		app.Image("#im4-a", 100, 100, tex)
+		app.Image("#im4-b", 100, 100, tex)
+	})
 
-	//cl := fmt.Sprintf("%.0f", slCounter)
-	//uiCtx.Text("text-1dff", "The quick brown fox jumps over the lazy dog", 16)
-	//app.Text("text-1dff", "Съешь еще этих мягких", 16)
-	//app.Text("text-1dfhjyf", cl, 16)
-	//app.Slider("slider-1", &slCounter, 0, 255)
-	//
-	//app.Row("row 13214", func() {
-	//	app.Image("#im4kjdg464", 100, 100, tex.Texture, tex.TexCoords)
-	//	app.Column("col fdfd", func() {
-	//		app.Image("#im76", 100, 100, tex2.Texture, tex2.TexCoords)
-	//		app.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
-	//	})
-	//
-	//	app.Column("col fdfdвава", func() {
-	//		app.Button("ASsfdffb")
-	//		app.Button("ASsfdffbbb")
-	//	})
-	//
-	//	app.Image("#im4kj", 100, 100, tex.Texture, tex.TexCoords)
-	//})
+	cl := fmt.Sprintf("%.0f", slCounter)
+	app.Text("text-1dff", "The quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
+	app.Text("text-1dfg", "Съешь еще этих мягких", ui.DefaultTextFlag)
+	app.Text("text-1dfhjyf", cl, ui.DefaultTextFlag)
+	app.Slider("slider-2", &slCounter, 0, 255)
+
+	app.Row("row 13214", widgets.NoAlign, func() {
+		app.Image("#im4kjdg464", 100, 100, tex)
+		app.Column("col fdfd", func() {
+			app.Image("#im76", 100, 100, tex2)
+			app.Image("#im4-c", 100, 100, tex)
+		})
+
+		app.Column("col fdfdвава", func() {
+			app.Button("ASsfdffb2")
+			app.Button("ASsfdffbbb2")
+		})
+
+		app.Image("#im4kj", 100, 100, tex)
+	})
 
 	app.EndWindow()
 }
