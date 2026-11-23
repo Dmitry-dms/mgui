@@ -100,6 +100,160 @@ func TestNewPressClearsPreviousSelection(t *testing.T) {
 	}
 }
 
+func TestTextDragDoesNotMoveWindow(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) { drawText(c, &open, "txt", "the quick brown fox") }
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("txt")
+	b := w.BoundingBox()
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x0, y0 := win.Position()
+
+	h.Click(b[0]+20, b[1]+8)
+	h.Frame(draw)
+	h.Move(b[0]+120, b[1]+8)
+	h.Frame(draw)
+
+	if x, y := win.Position(); x != x0 || y != y0 {
+		t.Fatalf("text drag moved the window: (%v,%v) -> (%v,%v)", x0, y0, x, y)
+	}
+}
+
+func TestTitleBarDragMovesWindow(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) { drawText(c, &open, "txt", "hello") }
+
+	h.Frame(draw)
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x0, y0 := win.Position()
+
+	h.Click(x0+40, y0+5)
+	h.Frame(draw)
+	h.Move(x0+90, y0+35)
+	h.Frame(draw)
+
+	x, y := win.Position()
+	if x <= x0 || y <= y0 {
+		t.Fatalf("title drag did not move the window: (%v,%v) -> (%v,%v)", x0, y0, x, y)
+	}
+}
+
+func TestScrollWheelMovesContent(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.SubWidgetSpace("scroll", 200, 100, ui.Scrollable|ui.ShowScrollbar, func() {
+			c.Text("long", strings.Repeat("line\n", 30), ui.DefaultTextFlag)
+		})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	h.Frame(draw)
+	w, ok := h.Ctx.GetWidget("long")
+	if !ok {
+		t.Fatal("scrolled text was not created")
+	}
+	b := w.BoundingBox()
+	before := b[1]
+
+	// Hover the scroll area so it becomes the scroll focus, then wheel down.
+	h.Move(b[0]+10, b[1]+10)
+	h.Frame(draw)
+	h.Ctx.GetIo().ScrollY = -1
+	h.Frame(draw)
+	h.Ctx.GetIo().ScrollY = 0
+	h.Frame(draw)
+
+	after := w.BoundingBox()[1]
+	if after >= before {
+		t.Fatalf("wheel did not scroll: y %v -> %v", before, after)
+	}
+}
+
+func TestTextInputEdgeKeys(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "ab"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("inp")
+	b := w.BoundingBox()
+	tw := w.(*widgets.Text)
+
+	h.Click(b[0]+10, b[1]+8)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	tw.Editor.SetCursor(tw.Editor.Buff.Len())
+
+	// Backspace removes the last character.
+	h.KeyDown(ui.GuiKey_Backspace)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_Backspace)
+	h.Frame(draw)
+	if value != "a" {
+		t.Fatalf("after backspace value = %q, want a", value)
+	}
+
+	// Left moves the caret before 'a'; typing inserts there.
+	h.KeyDown(ui.GuiKey_LeftArrow)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_LeftArrow)
+	h.Frame(draw)
+	h.KeyDown(ui.GuiKey_X)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_X)
+	h.Frame(draw)
+	if value != "xa" {
+		t.Fatalf("after left+type value = %q, want xa", value)
+	}
+}
+
+func TestClickOutsideUnfocusesTextInput(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "abc"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("inp")
+	b := w.BoundingBox()
+
+	h.Click(b[0]+10, b[1]+8)
+	h.Frame(draw)
+	if h.Ctx.FocusedTextInput == nil {
+		t.Fatal("text input was not focused")
+	}
+	h.Release()
+	h.Frame(draw)
+
+	// Click far outside the input.
+	h.Click(700, 550)
+	h.Frame(draw)
+	if h.Ctx.FocusedTextInput != nil {
+		t.Fatal("click outside did not unfocus the input")
+	}
+}
+
 func TestTabBarRendersActiveTabContent(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
