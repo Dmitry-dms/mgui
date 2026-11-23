@@ -296,8 +296,8 @@ func TestRowPlacesButtonsSideBySide(t *testing.T) {
 	draw := func(c *ui.UiContext) {
 		c.BeginWindow("test", &open)
 		c.Row("row", widgets.NoAlign, func() {
-			c.Button("b1")
-			c.Button("b2")
+			c.Button("b1", ui.Size(120, 40))
+			c.Button("b2", ui.Size(120, 40))
 		})
 		c.EndWindow()
 	}
