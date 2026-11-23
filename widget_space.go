@@ -25,6 +25,7 @@ const (
 type WidgetSpace struct {
 	X, Y, W, H float32
 	id         string
+	ctx        *UiContext
 
 	//inner widgets
 	cursorX, cursorY float32
@@ -64,8 +65,9 @@ func (ws *WidgetSpace) vertScrollBar() {
 	ws.handleMouseDrag()
 }
 
-func newWidgetSpace(id string, x, y, w, h float32, flags WidgetSpaceFlag) *WidgetSpace {
+func newWidgetSpace(c *UiContext, id string, x, y, w, h float32, flags WidgetSpaceFlag) *WidgetSpace {
 	vs := WidgetSpace{
+		ctx:           c,
 		id:            id,
 		X:             x,
 		Y:             y,
@@ -97,8 +99,8 @@ func (ws *WidgetSpace) setScrollY(scrollY float32) {
 func (ws *WidgetSpace) handleMouseDrag() {
 	vB := ws.verticalScrollbar
 	if ws.flags&ShowScrollbar != 0 && ws.isVertScrollShown {
-		ctx().dragBehavior(utils.NewRect(vB.bX, vB.bY, vB.bW, vB.bH), &ws.captured)
-		delta := ctx().io.MouseDelta.Y
+		ws.ctx.dragBehavior(utils.NewRect(vB.bX, vB.bY, vB.bW, vB.bH), &ws.captured)
+		delta := ws.ctx.io.MouseDelta.Y
 		if ws.captured {
 			// Предотвращение неправильного расчета позиции скроллинга при резком перемещении мыши (delta > 70)
 			if ws.H+ws.scrlY+delta > ws.lastVirtualHeight {

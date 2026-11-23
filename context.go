@@ -16,38 +16,8 @@ import (
 	"github.com/Dmitry-dms/mgui/widgets"
 )
 
-// currentContext is the context used by the package-level helper functions.
-// It is not a hard singleton: SetCurrentContext lets an application switch
-// between contexts (for tests, editors or multiple windows).
-var currentContext *UiContext
-
-func init() {
-	currentContext = NewContext(nil)
-}
-
-func ctx() *UiContext {
-	if currentContext == nil {
-		panic("mgui: no current context; call ui.SetCurrentContext")
-	}
-	return currentContext
-}
-
-// SetCurrentContext selects the context used by package-level helpers.
-func SetCurrentContext(c *UiContext) {
-	currentContext = c
-}
-
-// CurrentContext returns the context used by package-level helpers.
-func CurrentContext() *UiContext {
-	return ctx()
-}
-
 // PushID opens a scope for widget IDs. Empty ids inside the scope are
 // generated from the call site.
-func PushID(id string) {
-	ctx().PushID(id)
-}
-
 func (c *UiContext) PushID(id string) {
 	if id == "" {
 		id = autoID(2)
@@ -56,10 +26,6 @@ func (c *UiContext) PushID(id string) {
 }
 
 // PopID closes the most recent PushID scope.
-func PopID() {
-	ctx().PopID()
-}
-
 func (c *UiContext) PopID() {
 	if n := len(c.idStack); n > 0 {
 		c.idStack = c.idStack[:n-1]
@@ -136,6 +102,7 @@ type UiContext struct {
 	pendingWindowSize map[string][2]float32
 	lastFrameTime     time.Time
 	frameIndex        uint64
+	lastWindowLen     int
 	windowStack       Stack
 	//widgetsCache   *cache.RamCache[widgets.Widget]
 	widgetsCache   *widgets.WidgetsCache
@@ -198,23 +165,22 @@ func NewContext(frontRenderer UiRenderer) *UiContext {
 //		c.font = f
 //		return f, data
 //	}
-func AddFont(font *fonts.Font) {
-	c := ctx()
+//
+// AddFont sets the font used for text widgets.
+func (c *UiContext) AddFont(font *fonts.Font) {
 	c.font = font
 }
 
-func AddRenderer(frontRenderer UiRenderer) {
-	c := ctx()
+func (c *UiContext) AddRenderer(frontRenderer UiRenderer) {
 	c.renderer = frontRenderer
 }
 
 // SetRenderer connects a rendering backend. It is an alias for AddRenderer.
-func SetRenderer(frontRenderer UiRenderer) {
-	AddRenderer(frontRenderer)
+func (c *UiContext) SetRenderer(frontRenderer UiRenderer) {
+	c.AddRenderer(frontRenderer)
 }
 
-func SetChangeCursorFunc(f func(c CursorType)) {
-	c := ctx()
+func (c *UiContext) SetChangeCursorFunc(f func(c CursorType)) {
 	c.io.SetCursor = f
 }
 
@@ -264,13 +230,11 @@ func (c *UiContext) GetWidget(id string) (widgets.Widget, bool) {
 	return c.widgetsCache.Get(id)
 }
 
-func GetIo() *Io {
-	c := ctx()
+func (c *UiContext) GetIo() *Io {
 	return c.io
 }
 
-func NewFrame(displaySize [2]float32) {
-	c := ctx()
+func (c *UiContext) NewFrame(displaySize [2]float32) {
 	c.UpdateMouseInputs()
 
 	now := time.Now()
@@ -414,17 +378,14 @@ func copyWindows(w []*Window) []*Window {
 	return r
 }
 
-var lastWinL = 0
-
-func EndFrame(size [2]float32) {
-	c := ctx()
+func (c *UiContext) EndFrame(size [2]float32) {
 	//if c.WindowCounter == 0 {
 	//	return
 	//}
 	// Если количество окон не изменилось, в копировании нет нужды
-	if lastWinL != len(c.Windows) {
+	if c.lastWindowLen != len(c.Windows) {
 		c.sortedWindows = copyWindows(c.Windows)
-		lastWinL = len(c.Windows)
+		c.lastWindowLen = len(c.Windows)
 	}
 
 	c.findHoveredWindow()
@@ -504,16 +465,10 @@ func EndFrame(size [2]float32) {
 	c.WindowCounter = 0
 }
 
-func SetDisplaySize(w, h float32) {
-	c := ctx()
+func (c *UiContext) SetDisplaySize(w, h float32) {
 	c.io.SetDisplaySize(w, h)
 	// Need to redraw all widgets
-	ToggleAllWidgets()
-}
-
-// SetDPI sets the logical-to-physical pixel ratio for mouse input.
-func SetDPI(dpi float32) {
-	ctx().SetDPI(dpi)
+	c.ToggleAllWidgets()
 }
 
 // SetDPI sets the logical-to-physical pixel ratio for this context.
@@ -525,11 +480,6 @@ func (c *UiContext) SetDPI(dpi float32) {
 	c.io.SetDPI(dpi)
 }
 
-// DPI returns the logical-to-physical pixel ratio.
-func DPI() float32 {
-	return ctx().dpi
-}
-
 // Scale converts a design-space value to physical pixels using the current DPI.
 func (c *UiContext) Scale(v float32) float32 {
 	return v * c.dpi
@@ -537,15 +487,10 @@ func (c *UiContext) Scale(v float32) float32 {
 
 // ToggleAllWidgets is responsible for setting the Update=true flag for all widgets.
 // TODO(@Dmitry-dms): Should it be only visible widgets?
-func ToggleAllWidgets() {
-	c := ctx()
+func (c *UiContext) ToggleAllWidgets() {
 	for _, i := range c.widgetsCache.Map() {
 		i.ToggleUpdate()
 	}
-}
-
-func GET_CONTEXT() *UiContext {
-	return ctx()
 }
 
 type StyleVar4f uint
@@ -574,10 +519,6 @@ const (
 )
 
 // PushStyle replaces the current style with a copy of style.
-func PushStyle(style styles.Style) {
-	ctx().PushStyle(style)
-}
-
 func (c *UiContext) PushStyle(style styles.Style) {
 	c.styleStack = append(c.styleStack, *c.CurrentStyle)
 	s := style
@@ -586,10 +527,6 @@ func (c *UiContext) PushStyle(style styles.Style) {
 }
 
 // PopStyle restores the style that was active before PushStyle/PushStyleVar.
-func PopStyle() {
-	ctx().PopStyle()
-}
-
 func (c *UiContext) PopStyle() {
 	if n := len(c.styleStack); n > 0 {
 		prev := c.styleStack[n-1]
@@ -608,8 +545,7 @@ func (c *UiContext) beginStyleChange() {
 	c.styleChangeCounter++
 }
 
-func PushStyleVar1f(v StyleVar1f, val float32) {
-	c := ctx()
+func (c *UiContext) PushStyleVar1f(v StyleVar1f, val float32) {
 	c.beginStyleChange()
 	switch v {
 	case Margin:
@@ -633,10 +569,6 @@ func PushStyleVar1f(v StyleVar1f, val float32) {
 		}
 	}
 	c.StyleChanged = true
-}
-
-func PushStyleVar4f(v StyleVar4f, m [4]float32) {
-	ctx().PushStyleVar4f(v, m)
 }
 
 func (c *UiContext) PushStyleVar4f(v StyleVar4f, m [4]float32) {
@@ -664,8 +596,7 @@ func (c *UiContext) PushStyleVar4f(v StyleVar4f, m [4]float32) {
 	c.StyleChanged = true
 }
 
-func PopStyleVar() {
-	c := ctx()
+func (c *UiContext) PopStyleVar() {
 	c.styleChangeCounter = 0
 	c.PopStyle()
 }

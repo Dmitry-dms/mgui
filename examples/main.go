@@ -27,6 +27,9 @@ func init() {
 	runtime.LockOSThread()
 }
 
+// app is the single UI context owned by this example.
+var app = ui.NewContext(nil)
+
 var window *glfw.Window
 var Width, Height int = 1280, 720
 var steps int = 1
@@ -125,7 +128,7 @@ func initMsdfFont(fontPath string, size int) {
 	sdfAtlas = backendgl.TextureFromImage(openImage("examples/assets/test.png"))
 	msdfFont.Texture = sdfAtlas
 	msdfFont.Type = "msdf"
-	ui.AddFont(msdfFont)
+	app.AddFont(msdfFont)
 }
 func initSpritePackerFont(fontPath string, size int) {
 	font := fonts.NewFont(fontPath, size, 157, 32, 256)
@@ -140,13 +143,13 @@ func initSpritePackerFont(fontPath string, size int) {
 	}
 	font.Texture = spritePackerAtlas
 	font.Type = "bitmap"
-	ui.AddFont(font)
+	app.AddFont(font)
 }
 func initTtfFont(fontPath string, size int) {
 	font := fonts.NewFont(fontPath, size, 157, 32, 256)
 	font.Texture = backendgl.TextureFromImage(font.Image)
 	font.Type = "bitmap"
-	ui.AddFont(font)
+	app.AddFont(font)
 }
 
 func initializeFont(fontPath string, size int) {
@@ -194,8 +197,8 @@ func main() {
 	if *screenshotPath != "" {
 		// Window positions are generated randomly; seed and pin them for reproducible screenshots.
 		rand.Seed(1)
-		ui.SetWindowPosition("Th", 40, 40)
-		ui.SetWindowPosition("second wnd", float32(Width)-940, 140)
+		app.SetWindowPosition("Th", 40, 40)
+		app.SetWindowPosition("second wnd", float32(Width)-940, 140)
 	}
 
 	err := glfw.Init()
@@ -218,7 +221,7 @@ func main() {
 		fmt.Println(width, height)
 		Width = width
 		Height = height
-		ui.SetDisplaySize(float32(width), float32(height))
+		app.SetDisplaySize(float32(width), float32(height))
 	}
 
 	window.SetSizeCallback(size)
@@ -245,8 +248,8 @@ func main() {
 		panic(err)
 	}
 	defer front.Close()
-	ui.AddRenderer(front)
-	ui.SetChangeCursorFunc(setCursor)
+	app.AddRenderer(front)
+	app.SetChangeCursorFunc(setCursor)
 
 	gl.Enable(gl.BLEND)
 	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -326,23 +329,23 @@ func main() {
 		gl.ClearColor(1, 1, 1, 1)
 		gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
 
-		ui.NewFrame([2]float32{float32(Width), float32(Height)})
+		app.NewFrame([2]float32{float32(Width), float32(Height)})
 
 		firstWindow()
-		//ui.GlobalWidgetSpace("sasas", 0, 200, 1000, 300, ui.FillBackground, func() {
-		//	//ui.Image("-iyimgy5g", 100, 100, tex.Texture, tex.TexCoords)
-		//	ui.Text("sasas12", "The quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
+		//app.GlobalWidgetSpace("sasas", 0, 200, 1000, 300, ui.FillBackground, func() {
+		//	//app.Image("-iyimgy5g", 100, 100, tex.Texture, tex.TexCoords)
+		//	app.Text("sasas12", "The quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
 		//})
 		secondWindow()
 		//customWindow()
 
-		if ui.GetIo().IsKeyPressed(ui.GuiKey_Space) {
+		if app.GetIo().IsKeyPressed(ui.GuiKey_Space) {
 			//fmt.Println(ui.GET_CONTEXT().ActiveWidgetSpaceId)
 			//fmt.Println(ui.GET_CONTEXT().SelectedText)
 			opendW = true
 		}
 
-		ui.EndFrame([2]float32{float32(Width), float32(Height)})
+		app.EndFrame([2]float32{float32(Width), float32(Height)})
 
 		if *screenshotPath != "" {
 			framesRendered++
@@ -373,11 +376,11 @@ var message = "hello как так \nworld хорошо ли это?"
 var msg1 = "h"
 
 func customWindow() {
-	ui.BeginCustomWindow("cstm wnd", 500, 500, 650, 650,
+	app.BeginCustomWindow("cstm wnd", 500, 500, 650, 650,
 		100, 160, 400, 480,
 		custWnd, func() {
-			ui.Image("#im4kjdg464tht", 100, 100, tex)
-			ui.Text("text-ttp-4", "Обычная", ui.Selectable)
+			app.Image("#im4kjdg464tht", 100, 100, tex)
+			app.Text("text-ttp-4", "Обычная", ui.Selectable)
 		})
 }
 
@@ -389,100 +392,100 @@ var tmer = time.NewTicker(1 * time.Second)
 var sh = false
 
 func firstWindow() {
-	//ui.GlobalWidgetSpace("glob", 200, 200, 300, 300, ui.IgnoreClipping|ui.Resizable, func() {
-	//	ui.Image("-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
-	//	ui.Text("-txt", "dfdgfg - это текст-\"рыба\"", ui.Selectable)
+	//app.GlobalWidgetSpace("glob", 200, 200, 300, 300, ui.IgnoreClipping|ui.Resizable, func() {
+	//	app.Image("-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
+	//	app.Text("-txt", "dfdgfg - это текст-\"рыба\"", ui.Selectable)
 	//})
 	//ui.GlobalImage("glob", 100, 100, 100, 100, tex.Texture, tex.TexCoords)
-	ui.BeginWindow("Th", &opendW)
-	ui.Image("#iваmgwwej4", 100, 100, tex)
-	//ui.TreeNode("trdsee1", "Configuration", func() {
+	app.BeginWindow("Th", &opendW)
+	app.Image("#iваmgwwej4", 100, 100, tex)
+	//app.TreeNode("trdsee1", "Configuration", func() {
 
 	//ui.TextInput2("tirey21", 100, 150, &msg1)
-	//	ui.Image("-iyрпен66g", 100, 100, tex2.Texture, tex2.TexCoords)
-	//	ui.TreeNode("treesds1yuy2", "Настройки", func() {
-	//		ui.Text("#sпрsdsвr", "the quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
-	//		ui.Image("-i335ен66g", 100, 100, tex2.Texture, tex2.TexCoords)
+	//	app.Image("-iyрпен66g", 100, 100, tex2.Texture, tex2.TexCoords)
+	//	app.TreeNode("treesds1yuy2", "Настройки", func() {
+	//		app.Text("#sпрsdsвr", "the quick brown fox jumps over the lazy dog", ui.DefaultTextFlag)
+	//		app.Image("-i335ен66g", 100, 100, tex2.Texture, tex2.TexCoords)
 	//	})
 	//})
-	//ui.Selection("selhh-1", &selection, sle, arrowDown.Texture, arrowDown.TexCoords)
+	//app.Selection("selhh-1", &selection, sle, arrowDown.Texture, arrowDown.TexCoords)
 	//start := time.Now()
-	//ui.SubWidgetSpace("dfапаd", 200, 300, ui.Scrollable, func() {
+	//app.SubWidgetSpace("dfапаd", 200, 300, ui.Scrollable, func() {
 	//for i := 0; i < 5; i++ {
-	//	ui.Image(fmt.Sprint(i)+"-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
+	//	app.Image(fmt.Sprint(i)+"-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
 	//}
-	//	//ui.Image(fmt.Sprint(12)+"-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
-	//	ui.Text(fmt.Sprint(2131)+"-txt", "dfdgfg - это текст-\"рыба\"", ui.Selectable)
+	//	//app.Image(fmt.Sprint(12)+"-imgy5g", 100, 100, tex.Texture, tex.TexCoords)
+	//	app.Text(fmt.Sprint(2131)+"-txt", "dfdgfg - это текст-\"рыба\"", ui.Selectable)
 	//})
 	//for i := 0; i < 100; i++ {
 	//	//	//fmt.Println(tex.TexCoords)
-	//	if ui.Image("-iyimgy5g", 100, 100, tex.Texture, tex.TexCoords) {
+	//	if app.Image("-iyimgy5g", 100, 100, tex.Texture, tex.TexCoords) {
 	//		sh = !sh
 	//	}
 	//	//ui.Text2("teп-ttdsdp-211", "Lorem Ipsum - это текст-\"рыба\"", ui.Selectable)
-	//	//ui.Text("h787-txt", "Lorem Ipsum - это текст-\"рыба\"", ui.Selectable)
+	//	//app.Text("h787-txt", "Lorem Ipsum - это текст-\"рыба\"", ui.Selectable)
 	//}
 
-	ui.Text("teп-tt214332423", "f", ui.Selectable)
-	//ui.TextButton("dsd", "Hello")
-	//ui.Slider("slds", &tW, 100, 1200)
-	//ui.Text("teп-ttdsdp-1", fmt.Sprintf("%.0f", tW), ui.Selectable)
+	app.Text("teп-tt214332423", "f", ui.Selectable)
+	//app.TextButton("dsd", "Hello")
+	//app.Slider("slds", &tW, 100, 1200)
+	//app.Text("teп-ttdsdp-1", fmt.Sprintf("%.0f", tW), ui.Selectable)
 	//
-	//ui.TreeNode("node1", "The first", func() {
-	//	ui.Row("roe23", widgets.NoAlign, func() {
-	//		ui.Text("#eывr", "the quick", ui.Selectable)
-	//		ui.Column("colfdfdвава", func() {
-	//			ui.Button("ASsfdffb")
-	//			ui.Button("ASsfdffbbb")
-	//			ui.Slider("slider-1", &slCounter, 0, 255)
+	//app.TreeNode("node1", "The first", func() {
+	//	app.Row("roe23", widgets.NoAlign, func() {
+	//		app.Text("#eывr", "the quick", ui.Selectable)
+	//		app.Column("colfdfdвава", func() {
+	//			app.Button("ASsfdffb")
+	//			app.Button("ASsfdffbbb")
+	//			app.Slider("slider-1", &slCounter, 0, 255)
 	//		})
 	//	})
 	//})
-	//ui.VSpace("Sadws34")
-	//ui.Selection("sel-1u65", &selection, sle, arrowDown)
-	//ui.VSpace("adadf")
+	//app.VSpace("Sadws34")
+	//app.Selection("sel-1u65", &selection, sle, arrowDown)
+	//app.VSpace("adadf")
 	//if ui.GET_CONTEXT().ActiveWidget == "#eывr" {
-	//	ui.Tooltip("ttp-1", func() {
-	//		ui.Text("text-ttp-1", "Обычная картинка, которая  ничего не делает", ui.DefaultTextFlag)
-	//		ui.Image("-iy675g", 100, 100, tex2)
+	//	app.Tooltip("ttp-1", func() {
+	//		app.Text("text-ttp-1", "Обычная картинка, которая  ничего не делает", ui.DefaultTextFlag)
+	//		app.Image("-iy675g", 100, 100, tex2)
 	//	})
 	//}
-	//ui.TabBar("bar1", 400, 700, func() {
-	//	ui.TabItem("Config", func() {
-	//		ui.Button("fdffdf")
+	//app.TabBar("bar1", 400, 700, func() {
+	//	app.TabItem("Config", func() {
+	//		app.Button("fdffdf")
 	//		//uiCtx.PushStyleVar4f(ui.ButtonHoveredColor, [4]float32{100, 140, 76, 1})
-	//		ui.Button("fgfdffdf")
+	//		app.Button("fgfdffdf")
 	//		//uiCtx.PopStyleVar()
-	//		ui.Text("textre-ttp-2", "Hello World", ui.DefaultTextFlag)
-	//		ui.Text("textrt-ttp-3", "Привет, мир!?", ui.DefaultTextFlag)
+	//		app.Text("textre-ttp-2", "Hello World", ui.DefaultTextFlag)
+	//		app.Text("textrt-ttp-3", "Привет, мир!?", ui.DefaultTextFlag)
 	//	})
-	//	ui.TabItem("Config 2", func() {
-	//		ui.SubWidgetSpace("widhswedf-1", 100, 200, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
-	//			ui.Image("#im4kjdg464tht", 100, 100, tex)
-	//			ui.Image("#im76erewr", 100, 100, tex2)
-	//			ui.Text("#t3df", "world!", ui.DefaultTextFlag)
+	//	app.TabItem("Config 2", func() {
+	//		app.SubWidgetSpace("widhswedf-1", 100, 200, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
+	//			app.Image("#im4kjdg464tht", 100, 100, tex)
+	//			app.Image("#im76erewr", 100, 100, tex2)
+	//			app.Text("#t3df", "world!", ui.DefaultTextFlag)
 	//		})
 	//	})
-	//	ui.TabItem("Config 3", func() {
-	//		ui.Button("fdf43we43545fdf")
-	//		ui.Text("te45xtweаа", "Очень важная опция - ?", ui.DefaultTextFlag)
-	//		ui.VSpace("#hhvswe1")
-	//		ui.Text("text23wertа", "2+2=4", ui.DefaultTextFlag)
-	//		ui.Image("#iваmgwwej4", 100, 100, tex2)
+	//	app.TabItem("Config 3", func() {
+	//		app.Button("fdf43we43545fdf")
+	//		app.Text("te45xtweаа", "Очень важная опция - ?", ui.DefaultTextFlag)
+	//		app.VSpace("#hhvswe1")
+	//		app.Text("text23wertа", "2+2=4", ui.DefaultTextFlag)
+	//		app.Image("#iваmgwwej4", 100, 100, tex2)
 	//	})
 	//})
 	//
-	//ui.SubWidgetSpace("dsd", 200, 100, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
-	//	ui.Image("-iyi1331", 100, 100, tex)
+	//app.SubWidgetSpace("dsd", 200, 100, ui.NotResizable|ui.Scrollable|ui.ShowScrollbar, func() {
+	//	app.Image("-iyi1331", 100, 100, tex)
 	//})
 
-	//ui.TextFitted("fidfd", tW, "Hello, sailor!")
-	//ui.TextInput("dsdsd", 400, 400, &message)
+	//app.TextFitted("fidfd", tW, "Hello, sailor!")
+	//app.TextInput("dsdsd", 400, 400, &message)
 
 	//elapsed := time.Since(start)
 	//dur += elapsed.Microseconds()
 	//counter++
-	//if ui.GetIo().PressedKey == ui.GuiKey_Space {
+	//if app.GetIo().PressedKey == ui.GuiKey_Space {
 	//	fmt.Printf("Widgets took %d \n", int(dur)/counter)
 	//}
 
@@ -490,8 +493,8 @@ func firstWindow() {
 		//uiCtx.Bezier()
 		//uiCtx.Line(200)
 		//uiCtx.Line(400)
-		//ui.PushStyleVar1f(ui.FontScale, 0.75)
-		//ui.PushStyleVar1f(ui.AllPadding, 10)
+		//app.PushStyleVar1f(ui.FontScale, 0.75)
+		//app.PushStyleVar1f(ui.AllPadding, 10)
 
 		//uiCtx.ContextMenu("ASsfdffb", func() {
 		//	uiCtx.Text("#t3fdj", "Опция 1", 14)
@@ -500,7 +503,7 @@ func firstWindow() {
 		//})
 
 	}
-	ui.EndWindow()
+	app.EndWindow()
 }
 
 var selection int = 0
@@ -508,55 +511,55 @@ var sle = []string{"Hello", "Как выбирать?", "Белый", "Что-т
 var slCounter float32 = 0
 
 func secondWindow() {
-	ui.BeginWindow("second wnd", &opendW)
-	ui.SubWidgetSpace("dfd", 100, 100, ui.Default|ui.Resizable, func() {
-		ui.Image("-iytuyumgy5g", 100, 100, tex)
-		ui.Text("-txfgjt", "the quick brown fox \njumps over the lazy dog", ui.Selectable)
+	app.BeginWindow("second wnd", &opendW)
+	app.SubWidgetSpace("dfd", 100, 100, ui.Default|ui.Resizable, func() {
+		app.Image("-iytuyumgy5g", 100, 100, tex)
+		app.Text("-txfgjt", "the quick brown fox \njumps over the lazy dog", ui.Selectable)
 	})
-	//ui.Row("row 1dfdf14", func() {
-	//	ui.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
-	//	ui.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
+	//app.Row("row 1dfdf14", func() {
+	//	app.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
+	//	app.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
 	//})
 
 	//cl := fmt.Sprintf("%.0f", slCounter)
 	//uiCtx.Text("text-1dff", "The quick brown fox jumps over the lazy dog", 16)
-	//ui.Text("text-1dff", "Съешь еще этих мягких", 16)
-	//ui.Text("text-1dfhjyf", cl, 16)
-	//ui.Slider("slider-1", &slCounter, 0, 255)
+	//app.Text("text-1dff", "Съешь еще этих мягких", 16)
+	//app.Text("text-1dfhjyf", cl, 16)
+	//app.Slider("slider-1", &slCounter, 0, 255)
 	//
-	//ui.Row("row 13214", func() {
-	//	ui.Image("#im4kjdg464", 100, 100, tex.Texture, tex.TexCoords)
-	//	ui.Column("col fdfd", func() {
-	//		ui.Image("#im76", 100, 100, tex2.Texture, tex2.TexCoords)
-	//		ui.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
+	//app.Row("row 13214", func() {
+	//	app.Image("#im4kjdg464", 100, 100, tex.Texture, tex.TexCoords)
+	//	app.Column("col fdfd", func() {
+	//		app.Image("#im76", 100, 100, tex2.Texture, tex2.TexCoords)
+	//		app.Image("#im4", 100, 100, tex.Texture, tex.TexCoords)
 	//	})
 	//
-	//	ui.Column("col fdfdвава", func() {
-	//		ui.Button("ASsfdffb")
-	//		ui.Button("ASsfdffbbb")
+	//	app.Column("col fdfdвава", func() {
+	//		app.Button("ASsfdffb")
+	//		app.Button("ASsfdffbbb")
 	//	})
 	//
-	//	ui.Image("#im4kj", 100, 100, tex.Texture, tex.TexCoords)
+	//	app.Image("#im4kj", 100, 100, tex.Texture, tex.TexCoords)
 	//})
 
-	ui.EndWindow()
+	app.EndWindow()
 }
 
 func cursorPosCallback(w *glfw.Window, xpos float64, ypos float64) {
-	ui.GetIo().MousePosCallback(float32(xpos), float32(ypos))
+	app.GetIo().MousePosCallback(float32(xpos), float32(ypos))
 }
 
 func mouseBtnCallback(w *glfw.Window, button glfw.MouseButton, action glfw.Action, mods glfw.ModifierKey) {
-	ui.GetIo().MouseBtnCallback(GlfwMouseKey(button), GlfwAction(action))
+	app.GetIo().MouseBtnCallback(GlfwMouseKey(button), GlfwAction(action))
 }
 
 func onKey(window *glfw.Window, key glfw.Key, scancode int, action glfw.Action, mods glfw.ModifierKey) {
 
 	switch action {
 	case glfw.Press:
-		ui.GetIo().KeyCallback(GlfwKeyToGuiKey(key), GlfwModKey(mods), true)
+		app.GetIo().KeyCallback(GlfwKeyToGuiKey(key), GlfwModKey(mods), true)
 	case glfw.Release:
-		ui.GetIo().KeyCallback(GlfwKeyToGuiKey(key), GlfwModKey(mods), false)
+		app.GetIo().KeyCallback(GlfwKeyToGuiKey(key), GlfwModKey(mods), false)
 	}
 	if key == glfw.KeyEscape && action == glfw.Press {
 		window.SetShouldClose(true)
@@ -564,8 +567,8 @@ func onKey(window *glfw.Window, key glfw.Key, scancode int, action glfw.Action, 
 }
 
 func scrollCallback(w *glfw.Window, xoff float64, yoff float64) {
-	ui.GetIo().ScrollX = xoff
-	ui.GetIo().ScrollY = yoff
+	app.GetIo().ScrollX = xoff
+	app.GetIo().ScrollY = yoff
 }
 func openImage(filepath string) image.Image {
 	infile, err := os.Open(filepath)

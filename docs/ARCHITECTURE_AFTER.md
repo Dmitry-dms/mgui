@@ -12,10 +12,10 @@
 │             ассеты в examples/assets                                        │
 │  использует только публичный API: backendgl.NewRenderer, TextureFromImage   │
 └──────────┬───────────────────────────────────────────────────────┬───────────┘
-           │ ui.* (текущий контекст)                              │ ui.SetRenderer
+           │ c.* методы UiContext                                 │ c.SetRenderer
            ▼                                                      ▼
 ┌────────────────────────────── ui  (корень модуля) ───────────────────────────┐
-│  currentContext — переключаемый, не жёсткий синглтон                        │
+│  UiContext — явный объект; глобального current context нет                   │
 │   ├── Io                ввод, DPI-масштабирование мыши, DeltaTime           │
 │   ├── Window/WidgetSpace курсор, Row/Column, VSpace, ClipRect               │
 │   ├── widgetsCache      TTL 600 кадров + LRU-лимит 10 000                   │
@@ -60,19 +60,19 @@
    ├─1 glfw.PollEvents ─────────────► callbacks → ui.Io
    │                                   (MousePos делится на DPI)
    ├─2 gl.Clear
-   ├─3 ui.NewFrame(w,h)                      [ui.Context]
+   ├─3 c.NewFrame(w,h)                       [UiContext]
    │      ├─ UpdateMouseInputs
    │      ├─ DeltaTime = now - lastFrame (clamp 0.25s)
    │      ├─ widgetsCache.SetFrame(n)
    │      └─ renderer.NewFrame()
    │
-   ├─4 ui.BeginWindow("demo", &open)
+   ├─4 c.BeginWindow("demo", &open)
    │      ├─ windowCache / pending position+size
    │      ├─ WidgetSpace: cursor, ClipRect, Row/Column стеки
    │      ├─ фон и тулбар → wnd.buffer (draw.CmdBuffer)
    │      └─ SeparateBuffer
    │
-   ├─5 виджеты: ui.Text / Button / Image / ...
+   ├─5 виджеты: c.Text / c.Button / c.Image / ...
    │      ├─ ID: resolveID (PushID/PopID, авто по call site)
    │      ├─ widgetsCache: состояние по ID (TTL/LRU)
    │      ├─ draw: примитивы/глифы → render.Vertex + []uint32
@@ -81,12 +81,12 @@
    │                          склейка с предыдущим батчем по
    │                          (texture, pipeline, clip, screenPxRange)
    │
-   ├─6 ui.EndWindow()
+   ├─6 c.EndWindow()
    │      ├─ delayedWidgets (tooltip/context menu)
    │      ├─ selection
    │      └─ SeparateBuffer (flush)
    │
-   ├─7 ui.EndFrame(w,h)                      [ui.Context]
+   ├─7 c.EndFrame(w,h)                       [UiContext]
    │      ├─ frameBuffer.Reset + FrameInfo{w,h,DPI,SRGB}
    │      ├─ Append(window.List) + Append(globalBuffer.List)
    │      ├─ renderer.Draw(size, frameBuffer)   ← один вызов на кадр

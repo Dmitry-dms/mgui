@@ -36,6 +36,28 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 `debug.png`). Часть из них не входит в git (`.gitignore`), без них демо не
 запустится.
 
+## Использование
+
+API методовый: контекст создаётся явно, глобального current context нет.
+
+```go
+c := ui.NewContext(renderer) // renderer реализует ui.UiRenderer
+
+for !window.ShouldClose() {
+    c.NewFrame([2]float32{w, h})
+    c.BeginWindow("Demo", &open)
+    c.Text("hello", "Hello", ui.DefaultTextFlag)
+    if c.Button("save", ui.Label("Save"), ui.Size(120, 32)) {
+        save()
+    }
+    c.EndWindow()
+    c.EndFrame([2]float32{w, h})
+}
+```
+
+Несколько контекстов (редактор + рантайм, тесты) живут независимо: у каждого
+свой ввод, кэш виджетов, ID- и style-стеки.
+
 ## Из чего состоит
 
 | Пакет | Назначение |
