@@ -710,6 +710,14 @@ func (c *UiContext) InputTextEX(ws *WidgetSpace, wnd *Window, id string, inputMs
 
 	x, y, isRow, outOfWs = c.WidgetEX(ws, txt.Width(), txt.Height())
 
+	// Reflect programmatic changes of the bound string.
+	if txt.Message != *inpmsg {
+		w, h := txt.Editor.ReplaceBuffer(*inpmsg)
+		txt.Message = *inpmsg
+		txt.SetWH(w, h)
+		txt.ToggleUpdate()
+	}
+
 	if key != GuiKey_None && flag&widgets.Editable != 0 && c.FocusedTextInput == txt {
 		if key == GuiKey_Backspace {
 			txt.Editor.Backspace()
@@ -730,14 +738,12 @@ func (c *UiContext) InputTextEX(ws *WidgetSpace, wnd *Window, id string, inputMs
 		} else if key != GuiKey_None {
 			txt.Editor.InsertText(inputMsg)
 		}
-		//width, h, l, chars := c.font.CalculateTextBounds(*inpmsg, c.CurrentStyle.FontScale)
-		//txt.Lines = l
-		//txt.Chars = chars
-		//txt.SetWH(width, h)
-		//txt.Message = *inpmsg
 
+		// Keep the widget, the caller's string and the cached geometry in sync.
+		*inpmsg = txt.Editor.String()
+		txt.Message = *inpmsg
+		txt.SetWH(txt.Editor.TextWidth, txt.Editor.TextHeight)
 		txt.ToggleUpdate()
-		//ToggleAllWidgets()
 	}
 	return
 }
@@ -772,12 +778,12 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 		txt = txtTmp
 
 		clip, buffer := currWs.UpdateWidgetPosition(x, y, isRow, wnd, txt)
-		//if c.FocusedTextInput == txt {
-		//	xc, yc, wc, hc := txt.CalculateCursorPos()
-		//	c.DrawRect(buffer, id+"cursor", x+xc, y+yc, wc, hc, red)
-		//}
-		//buffer.SeparateBuffer(0, clip)
 		c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
+		if c.FocusedTextInput == txt {
+			cx, cy, cw, ch := txt.Editor.CursorPos()
+			c.DrawRect(buffer, id+"-caret", x+cx, y+cy, cw, ch, c.CurrentStyle.TextColor)
+			buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
+		}
 	})
 	// It is necessary to always monitor the state of the focused text.
 	if c.FocusedTextInput == txt && c.io.MouseClicked[0] {
@@ -788,17 +794,13 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 	}
 
 	if c.hoverBehavior(wnd, utils.NewRectS(ws.ClipRect)) && c.io.MouseClicked[0] {
-		//txt.ToggleUpdate()
-		//txt.CursorInd = len(txt.Chars)
 		c.FocusedTextInput = txt
-		//pos := c.io.MouseClickedPos[0]
-		//startFounded := false
-		//for _, line := range txt.Lines {
-		//	if pos.Y > line.StartY+y && pos.Y <= line.StartY+y+line.ContentHeight && !startFounded {
-		//		startFounded = true
-		//		txt.CursorInd = len(line.Text)
-		//	}
-		//}
+		if txt != nil {
+			pos := c.io.MouseClickedPos[0]
+			b := txt.BoundingBox()
+			txt.Editor.SetCursorAt(pos.X-b[0], pos.Y-b[1])
+			txt.ToggleUpdate()
+		}
 	}
 	rootWs.AddVirtualHeight(ws.H)
 	rootWs.addCursor(ws.W, ws.H)

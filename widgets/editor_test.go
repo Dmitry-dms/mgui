@@ -10,6 +10,13 @@ func rectEqual(a, b utils.Rect) bool {
 	return a.Min == b.Min && a.Max == b.Max
 }
 
+func TestEditorStringRoundTrip(t *testing.T) {
+	e := &Editor{Buff: &Buffer{Data: []rune("привет, мир")}}
+	if got := e.String(); got != "привет, мир" {
+		t.Fatalf("String() = %q", got)
+	}
+}
+
 func TestGetTextSelectionSingleLine(t *testing.T) {
 	e := &Editor{
 		CharsInfo: []Character{

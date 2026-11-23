@@ -4,7 +4,6 @@ import (
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/utils"
 	"strings"
-	"unsafe"
 )
 
 // https://www.youtube.com/watch?v=w_yXlnjeAy4
@@ -51,7 +50,7 @@ func (b *Buffer) grow() {
 }
 
 func (e *Editor) String() string {
-	return *(*string)(unsafe.Pointer(&e.Buff.Data))
+	return string(e.Buff.Data)
 }
 func (b *Buffer) insertIntoBuffer(txt string, cursor int) {
 
@@ -198,6 +197,9 @@ func (e *Editor) Backspace() {
 func (e *Editor) ReplaceBuffer(msg string) (width, height float32) {
 	e.Buff.replace(msg)
 	e.retokenize()
+	if e.cursor > e.Buff.Len() {
+		e.cursor = e.Buff.Len()
+	}
 	width = e.TextWidth
 	height = e.TextHeight
 	return
@@ -233,9 +235,48 @@ func (e *Editor) InsertText(txt string) {
 	}
 
 	e.insertIntoBuffer(txt)
-	e.cursor++
+	e.cursor += len([]rune(txt))
 
 	e.retokenize()
+}
+
+// SetCursor moves the caret to i, clamped to the buffer bounds.
+func (e *Editor) SetCursor(i int) {
+	if i < 0 {
+		i = 0
+	}
+	if i > e.Buff.Len() {
+		i = e.Buff.Len()
+	}
+	e.cursor = i
+}
+
+// Cursor returns the caret index.
+func (e *Editor) Cursor() int {
+	return e.cursor
+}
+
+// SetCursorAt places the caret at the character under the point (x, y),
+// relative to the text origin.
+func (e *Editor) SetCursorAt(x, y float32) {
+	e.SetCursor(e.IndexAt(x, y))
+}
+
+// CursorPos returns the caret rectangle relative to the text origin.
+func (e *Editor) CursorPos() (x, y, w, h float32) {
+	if len(e.CharsInfo) == 0 || len(e.Lines) == 0 {
+		return 0, 0, 1.5, 0
+	}
+	line := e.Lines[e.cursorRow()]
+	h = line.Height
+	w = 1.5
+
+	if e.cursor >= len(e.CharsInfo) {
+		last := e.CharsInfo[len(e.CharsInfo)-1]
+		return last.PenX + last.Width, last.absoluteYpos, w, h
+	}
+	char := e.CharsInfo[e.cursor]
+	return char.PenX, char.absoluteYpos, w, h
 }
 
 func (e *Editor) retokenize() {

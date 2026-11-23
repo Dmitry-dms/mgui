@@ -85,6 +85,16 @@ func (h *Harness) Click(x, y float32) {
 	h.Press()
 }
 
+// KeyDown sends a key press. The next Frame processes it.
+func (h *Harness) KeyDown(key ui.GuiKey) {
+	h.Ctx.GetIo().KeyCallback(key, ui.UnknownMod, true)
+}
+
+// KeyUp releases a key.
+func (h *Harness) KeyUp(key ui.GuiKey) {
+	h.Ctx.GetIo().KeyCallback(key, ui.UnknownMod, false)
+}
+
 func findFont() (string, bool) {
 	if path := os.Getenv("MGUI_TEST_FONT"); path != "" {
 		if _, err := os.Stat(path); err == nil {

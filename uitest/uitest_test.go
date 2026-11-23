@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	ui "github.com/Dmitry-dms/mgui"
+	"github.com/Dmitry-dms/mgui/widgets"
 )
 
 func newHarness(t *testing.T) *Harness {
@@ -96,6 +97,69 @@ func TestNewPressClearsPreviousSelection(t *testing.T) {
 	}
 	if strings.Contains(got, "\n") || strings.Contains(got, "world") {
 		t.Fatalf("first-line selection leaked to the second line: %q", got)
+	}
+}
+
+func TestTextInputTypingUpdatesBinding(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "ab"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, ok := h.Ctx.GetWidget("inp")
+	if !ok {
+		t.Fatal("text input widget was not created")
+	}
+	b := w.BoundingBox()
+
+	// Focus the input and put the caret at the end.
+	h.Click(b[0]+10, b[1]+8)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	if h.Ctx.FocusedTextInput == nil {
+		t.Fatal("click did not focus the text input")
+	}
+	tw := w.(*widgets.Text)
+	tw.Editor.SetCursor(tw.Editor.Buff.Len())
+
+	h.KeyDown(ui.GuiKey_C)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_C)
+	h.Frame(draw)
+
+	if value != "abc" {
+		t.Fatalf("bound value = %q, want abc", value)
+	}
+}
+
+func TestTextInputClickPlacesCaret(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := "abcdef"
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 300, 100, &value)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, _ := h.Ctx.GetWidget("inp")
+	b := w.BoundingBox()
+	tw := w.(*widgets.Text)
+
+	h.Click(b[0]+b[2]*0.9, b[1]+8)
+	h.Frame(draw)
+
+	if got := tw.Editor.Cursor(); got != len(value)-1 && got != len(value) {
+		t.Fatalf("cursor = %d, want near the end for a right-side click", got)
 	}
 }
 
