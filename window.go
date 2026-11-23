@@ -18,12 +18,11 @@ import (
 )
 
 type Window struct {
-	toolbar Toolbar
-	x, y    float32 // top-left corner
-	w, h    float32
-	active  bool
-	Id      string
-
+	toolbar    Toolbar
+	x, y       float32 // top-left corner
+	w, h       float32
+	active     bool
+	Id         string
 	outerRect  utils.Rect
 	minW, minH float32
 
@@ -54,6 +53,16 @@ type Window struct {
 
 	//intent
 	wantResizeH, wantResizeV bool
+}
+
+// Position returns the window's top-left corner.
+func (w *Window) Position() (x, y float32) {
+	return w.x, w.y
+}
+
+// Size returns the window's current size.
+func (w *Window) Size() (width, height float32) {
+	return w.w, w.h
 }
 
 func (c *UiContext) nextWindowID() string {
