@@ -249,10 +249,10 @@ platform.PollEvents
 
 - [x] Панели: `Toolbar`, `Hierarchy`, `Viewport`, `Inspector`, `Assets` (базовые окна MGUI).
 - [x] Иерархия: список объектов и выбор.
-- [x] Инспектор: позиция/масштаб/цвет/z-index через `Slider`.
+- [x] Инспектор: позиция/масштаб/цвет/z-index через `DragFloat`/`DragFloat2`/`ColorEdit4`.
 - [x] Ассеты: сетка превью на `Image`; клик создаёт объект.
 - [x] Play/Pause/Step: переключатели, `World.Update` с velocity и bounce, счётчик кадров.
-- [ ] Добавить в MGUI `ImageButton`, `DragFloat`, `DragFloat2`, `ColorEdit4`; сейчас используются `Slider`/`Text`.
+- [x] Добавлены `DragFloat`, `DragFloat2`, `ColorEdit4`; `ImageButton` пока не нужен — ассеты используют `Image`.
 - [x] Вьюпорт: клик выбирает объект по AABB; aspect-fit/letterbox и панорама/зум камеры ещё нет.
 - [ ] Ассеты: drag-and-drop в сцену.
 
@@ -261,11 +261,11 @@ platform.PollEvents
 **Фактический результат первого среза этапа 2**
 
 - `go run ./cmd/editor` открывает пять панелей; Mario виден во вьюпорте;
-- выбор в иерархии и кликом по вьюпорту, редактирование transform/color/z через инспектор;
+- выбор в иерархии и кликом по вьюпорту, редактирование transform/color/z через `DragFloat`;
 - клик по превью ассета создаёт новый объект;
 - Play двигает объекты и отражает их от границ `World.Bounds`;
 - `docs/editor.png` обновлён;
-- виджеты `ImageButton`/`DragFloat`/`ColorEdit4` и drag-and-drop ассетов — следующий шаг.
+- остались drag-and-drop ассетов, камера вьюпорта и отдельный runtime-мир.
 
 ### Этап 3. Сцена, сохранение, гизмо (3–4 дня)
 

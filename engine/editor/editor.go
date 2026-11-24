@@ -189,21 +189,16 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 
 	c.Text("inspector-name", obj.Name, ui.DefaultTextFlag)
 	c.Text("inspector-pos", "Position", ui.DefaultTextFlag)
-	c.Slider("pos-x", &obj.Transform.Position[0], 0, 800)
-	c.Slider("pos-y", &obj.Transform.Position[1], 0, 450)
+	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, 0, 800)
 	c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)
-	c.Slider("scale-x", &obj.Transform.Scale[0], 1, 300)
-	c.Slider("scale-y", &obj.Transform.Scale[1], 1, 300)
+	c.DragFloat2("scale", &obj.Transform.Scale[0], &obj.Transform.Scale[1], 1, 1, 300)
 
 	if obj.Sprite != nil {
 		c.Text("inspector-color", "Color", ui.DefaultTextFlag)
-		c.Slider("color-r", &obj.Sprite.Color[0], 0, 1)
-		c.Slider("color-g", &obj.Sprite.Color[1], 0, 1)
-		c.Slider("color-b", &obj.Sprite.Color[2], 0, 1)
-		c.Slider("color-a", &obj.Sprite.Color[3], 0, 1)
+		c.ColorEdit4("color", &obj.Sprite.Color[0], &obj.Sprite.Color[1], &obj.Sprite.Color[2], &obj.Sprite.Color[3])
 		z := float32(obj.Sprite.Z)
 		c.Text("inspector-z", "Z index", ui.DefaultTextFlag)
-		c.Slider("z-index", &z, 0, 10)
+		c.DragFloat("z-index", &z, 0.1, 0, 10)
 		obj.Sprite.Z = int(z)
 	}
 	c.EndWindow()

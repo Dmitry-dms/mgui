@@ -534,6 +534,73 @@ func (c *UiContext) TextButton(id string, msg string) bool {
 	return clicked
 }
 
+// DragFloat draws a compact numeric field. Dragging horizontally changes the
+// value; the window does not move because the field is a drag-block widget.
+func (c *UiContext) DragFloat(id string, v *float32, speed, min, max float32) {
+	id = c.resolveID(id)
+	wnd, ws := c.IsWidgetSpaceAvailable()
+	if ws == nil {
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
+	}
+
+	const width, height float32 = 200, 30
+	btn, x, y, isRow, out := c.ButtonEX(ws, id, width, height)
+	if out {
+		return
+	}
+
+	hovered := IsHovered(wnd, ws, btn)
+	dragging := hovered && c.io.MouseDown[0]
+	if dragging {
+		*v += c.io.MouseDelta.X * speed
+		if *v < min {
+			*v = min
+		}
+		if *v > max {
+			*v = max
+		}
+	}
+
+	switch {
+	case dragging:
+		btn.SetColor(c.CurrentStyle.BtnActiveColor)
+	case hovered:
+		btn.SetColor(c.CurrentStyle.BtnHoveredColor)
+	default:
+		btn.SetColor(c.CurrentStyle.BtnColor)
+	}
+
+	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, btn)
+	c.dragBlockRectsNext = append(c.dragBlockRectsNext, utils.NewRect(x, y, width, height))
+	c.DrawButton(x, y, btn, buffer, clip)
+	c.drawButtonLabel(id, fmt.Sprintf("%.2f", *v), x, y, width, height, buffer, clip)
+}
+
+// DragFloat2 draws two DragFloat fields stacked vertically.
+func (c *UiContext) DragFloat2(id string, x, y *float32, speed, min, max float32) {
+	c.DragFloat(id+"-x", x, speed, min, max)
+	c.DragFloat(id+"-y", y, speed, min, max)
+}
+
+// ColorEdit4 draws four normalized RGBA DragFloat fields.
+func (c *UiContext) ColorEdit4(id string, r, g, b, a *float32) {
+	for i, label := range []string{"R", "G", "B", "A"} {
+		c.Text(fmt.Sprintf("%s-%s-title", id, label), label, DefaultTextFlag)
+		var value *float32
+		switch i {
+		case 0:
+			value = r
+		case 1:
+			value = g
+		case 2:
+			value = b
+		case 3:
+			value = a
+		}
+		c.DragFloat(fmt.Sprintf("%s-%s", id, label), value, 0.005, 0, 1)
+	}
+}
+
 func (c *UiContext) Slider(id string, i *float32, min, max float32) {
 	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()

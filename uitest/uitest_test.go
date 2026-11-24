@@ -289,6 +289,39 @@ func TestTextInputMultiline(t *testing.T) {
 	}
 }
 
+func TestDragFloatChangesValueWithoutMovingWindow(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := float32(10)
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.DragFloat("df", &value, 0.5, 0, 100)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, ok := h.Ctx.GetWidget("df")
+	if !ok {
+		t.Fatal("drag float was not created")
+	}
+	b := w.BoundingBox()
+	h.Click(b[0]+b[2]/2, b[1]+b[3]/2)
+	h.Frame(draw)
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x0, y0 := win.Position()
+
+	h.Move(b[0]+b[2]/2+40, b[1]+b[3]/2)
+	h.Frame(draw)
+
+	if value <= 10 {
+		t.Fatalf("drag float value did not grow: %v", value)
+	}
+	if x, y := win.Position(); x != x0 || y != y0 {
+		t.Fatalf("drag float moved the window: (%v,%v) -> (%v,%v)", x0, y0, x, y)
+	}
+}
+
 func TestSliderDragDoesNotMoveWindow(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
