@@ -7,21 +7,16 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/Dmitry-dms/moon/internal/components"
-	"github.com/Dmitry-dms/moon/internal/listeners"
+	"github.com/Dmitry-dms/mgui/engine/internal/components"
 
 	// "golang.org/x/image/colornames"
 
 	// "golang.org/x/image/colornames"
 
-	// "github.com/Dmitry-dms/moon/internal/listeners"
+	// "github.com/Dmitry-dms/mgui/engine/internal/listeners"
 
-	"github.com/go-gl/mathgl/mgl32"
-
-	"github.com/Dmitry-dms/moon/internal/renderers"
-	"github.com/Dmitry-dms/moon/pkg/fonts"
-	"github.com/Dmitry-dms/moon/pkg/gogl"
-
+	"github.com/Dmitry-dms/mgui/engine/internal/renderers"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 )
 
 type GameWorld struct {
@@ -67,11 +62,6 @@ func (w *GameWorld) loadResources() {
 	gogl.AssetPool.GetTexture("assets/images/blend2.png")
 }
 
-
-
-
-var batch *fonts.TextBatch
-
 func (w *GameWorld) Init() {
 	w.loadResources()
 	fmt.Printf("Init game world - %s \n", w.Name)
@@ -100,7 +90,6 @@ func (w *GameWorld) Init() {
 	// g.AddSpriteRenderer(spr)
 	// w.AddGameObjToWorld(g)
 
-
 	// spr := ui.DefSpriteRenderer()
 
 	// sprite1 := gogl.DefSprite()
@@ -128,10 +117,7 @@ func (w *GameWorld) Init() {
 	// spr2.SetSprite(sprite2)
 	// g2.AddSpriteRenderer(spr2)
 
-
 	// w.AddGameObjToWorld(g2)
-
-	
 
 }
 
@@ -193,8 +179,7 @@ func (w *GameWorld) Load() {
 }
 
 func (w *GameWorld) Update(dt float32, camera *gogl.Camera) {
-	camera.UpdateProjection(mgl32.Vec2{float32(listeners.GetWindowWidth()),float32(listeners.GetWindowHeight())})
-
+	camera.AdjustProjection()
 
 	// fmt.Println(float32(listeners.GetOrthoX()), float32(listeners.GetOrthoY()))
 	// g.SetPosition(mgl32.Vec2{float32(listeners.GetOrthoX()), float32(listeners.GetOrthoY())})

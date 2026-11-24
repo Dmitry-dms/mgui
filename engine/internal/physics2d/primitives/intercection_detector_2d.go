@@ -3,8 +3,8 @@ package primitives
 import (
 	"math"
 
-	"github.com/Dmitry-dms/moon/pkg/gogl"
-	gom "github.com/Dmitry-dms/moon/pkg/math"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
+	gom "github.com/Dmitry-dms/mgui/engine/pkg/math"
 	mgl "github.com/go-gl/mathgl/mgl32"
 )
 

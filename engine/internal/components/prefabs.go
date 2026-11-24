@@ -1,7 +1,7 @@
 package components
 
 import (
-	"github.com/Dmitry-dms/moon/pkg/gogl"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 	"github.com/go-gl/mathgl/mgl32"
 )
 

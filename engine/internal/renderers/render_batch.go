@@ -4,9 +4,9 @@ import (
 	// "fmt"
 	"sync"
 
-	"github.com/Dmitry-dms/moon/internal/components"
+	"github.com/Dmitry-dms/mgui/engine/internal/components"
 
-	"github.com/Dmitry-dms/moon/pkg/gogl"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 	"github.com/go-gl/gl/v4.2-core/gl"
 
 )

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	// "sync"
 
-	"github.com/Dmitry-dms/moon/pkg/gogl"
-	gom "github.com/Dmitry-dms/moon/pkg/math"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
+	gom "github.com/Dmitry-dms/mgui/engine/pkg/math"
 	"github.com/go-gl/gl/v4.2-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
 )

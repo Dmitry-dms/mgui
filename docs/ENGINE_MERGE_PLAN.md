@@ -1,8 +1,8 @@
 # План объединения MGUI и Moon
 
-> **Статус:** черновик, работы не начаты
+> **Статус:** этап 0 выполнен; следующий — этап 1 (игровое ядро без UI)
 > **Дата:** 2026-11-24
-> **Целевая ветка:** `feat/engine-merge` от `refactor/render`
+> **Ветка:** `refactor/render` (импорт выполнен прямо в неё)
 > **Источник движка:** `D:\бэкап с флэшки\Dmitry-dms\moon` (ветка `ui`, коммит `a584c84`)
 
 ## 1. Короткий вывод
@@ -200,13 +200,25 @@ platform.PollEvents
 
 ### Этап 0. Ветка и импорт (0.5–1 день)
 
-- [ ] Создать `feat/engine-merge` от `refactor/render`.
-- [ ] Импортировать Moon в `engine/` (лучше `git subtree`/filtered merge, чтобы сохранить историю; иначе — копия с пометкой в коммите).
-- [ ] Удалить `engine/pkg/ui`, `engine/pkg/fonts`, `engine/pkg/sprite_packer`, `engine/internal/demo`, `engine/internal/platforms/{sdl.go,imgui_layer.go}`, `engine/internal/renderers/OpenGL3.go`, `engine/test/`, бинарники, `.idea`, `imgui.ini`.
-- [ ] Унифицировать версии `go-gl/gl`, `go-gl/glfw`; обновить `go.mod`/`go.sum`.
-- [ ] Зафиксировать список оставшихся импортов imgui (должен уменьшаться до нуля).
+- [x] Импортировать Moon в `engine/` через `git subtree` в текущую ветку `refactor/render`.
+- [x] Удалить `engine/pkg/ui`, `engine/pkg/fonts`, `engine/pkg/sprite_packer`, `engine/internal/demo`, `engine/internal/platforms`, `engine/internal/core`, `engine/internal/editor`, `engine/internal/listeners`, `engine/internal/renderers/OpenGL3.go`, `engine/test/`, `engine/cmd`, `.idea`, бинарники, `imgui.ini`.
+- [x] Убрать вложенный `engine/go.mod`/`go.sum`, переписать импорты на `github.com/Dmitry-dms/mgui/engine/...`.
+- [x] Унифицировать зависимости: `go-gl/gl`, `go-gl/glfw` версии MGUI; `mathgl` оставлен для MVP.
+- [x] Удалить imgui из кода и ассетов: импортов `imgui-go` больше нет.
+- [x] Удалить старые шейдеры `imgui.glsl`, `gui.glsl`, `fonts.glsl`; оставить `default.glsl` и `debugLine2D.glsl`.
+- [x] `go build ./engine/...` и `go test ./engine/...` проходят.
+- [x] `engine/README.md` описывает статус импорта.
 
-**Готово, когда:** `go build ./engine/...` падает только на ожидаемых imgui-ссылках, список зафиксирован.
+**Готово, когда:** `go build ./engine/...` проходит без imgui, дубли UI удалены, импорты используют новый module path.
+
+**Фактический результат этапа 0**
+
+- импорт: коммит `c9a700f` (`Add 'engine/' from commit 'a584c84'`);
+- `go build ./engine/...` — успешно;
+- `go test ./engine/...` — успешно (тест физики);
+- `go vet ./engine/...` пока даёт легаси-предупреждения: json-теги на неэкспортируемых полях, недостижимый код в `game_object.go`. Это исправляется на этапе 1 вместе с DTO сцены;
+- остались только комментарии, упоминающие imgui; кода и зависимостей нет.
+
 
 ### Этап 1. Игровое ядро без UI (2–3 дня)
 

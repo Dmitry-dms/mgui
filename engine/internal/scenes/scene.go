@@ -1,8 +1,8 @@
 package scenes
 
 import (
-	"github.com/Dmitry-dms/moon/internal/components"
-	"github.com/Dmitry-dms/moon/pkg/gogl"
+	"github.com/Dmitry-dms/mgui/engine/internal/components"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 )
 
 // type Scene struct {
@@ -18,8 +18,6 @@ type Scene interface {
 	GetCamera() *gogl.Camera
 	Render()
 	Load()
-
-	Imgui()
 }
 
 

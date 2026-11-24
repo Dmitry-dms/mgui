@@ -4,21 +4,11 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/Dmitry-dms/moon/internal/components"
-	"github.com/Dmitry-dms/moon/pkg/gogl"
+	"github.com/Dmitry-dms/mgui/engine/internal/components"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 )
 
-// // Renderer covers rendering imgui draw data.
-// type Renderer interface {
-// 	// PreRender causes the display buffer to be prepared for new output.
-// 	PreRender(clearColor [3]float32)
-// 	// Render draws the provided imgui draw data.
-// 	Render()
-
-// 	Dispose()
-// }
-
-// интерфейс, который отвечает за отрисовку всех игровых объектов на сцене
+// SceneRenderer is responsible for drawing all game objects of a scene.
 type SceneRenderer interface {
 	Update(dt float32)
 	Render(camera *gogl.Camera)
@@ -29,14 +19,14 @@ type Renderer struct {
 	maxBatchSize     int
 	gameObjetcsCount uint
 	batches          []*RenderBatch
-	wg *sync.WaitGroup
+	wg               *sync.WaitGroup
 }
 
 func NewRenderer(maxBatchSize int) *Renderer {
 	r := Renderer{
 		maxBatchSize: maxBatchSize,
 		batches:      make([]*RenderBatch, 0, 1000),
-		wg: &sync.WaitGroup{},
+		wg:           &sync.WaitGroup{},
 	}
 	return &r
 }

@@ -3,7 +3,7 @@ package primitives
 import (
 	"testing"
 
-	"github.com/Dmitry-dms/moon/pkg/gogl"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 	mgl "github.com/go-gl/mathgl/mgl32"
 )
 

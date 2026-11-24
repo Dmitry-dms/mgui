@@ -1,9 +1,10 @@
 package renderers
 
 import (
-	"github.com/Dmitry-dms/moon/pkg/gogl"
+	"errors"
+
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 	"github.com/go-gl/gl/v4.2-core/gl"
-	"github.com/pkg/errors"
 )
 
 type Framebuffer struct {

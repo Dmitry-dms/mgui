@@ -6,10 +6,9 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/Dmitry-dms/moon/pkg/gogl"
+	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
 	"github.com/go-gl/mathgl/mgl32"
 	mgl "github.com/go-gl/mathgl/mgl32"
-	"github.com/inkyblackness/imgui-go/v4"
 )
 
 type GameObject struct {
@@ -22,11 +21,11 @@ type GameObject struct {
 	uid           int `json:"uid"`
 }
 type gameObjExported struct {
-	Name      string `json:"name"`
-	Transform tranformExported `json:"transform"`
+	Name      string                 `json:"name"`
+	Transform tranformExported       `json:"transform"`
 	Spr       spriteRendererExported `json:"sprite_renderer"`
-	ZIndex    int `json:"z_index"`
-	Uid       int `json:"uid"`
+	ZIndex    int                    `json:"z_index"`
+	Uid       int                    `json:"uid"`
 }
 
 func NewGameObject(name string, transform *Transform, zIndex int) *GameObject {
@@ -59,9 +58,9 @@ func (g *GameObject) GetUid() int {
 }
 
 func (g *GameObject) Update(dt float32) {
-	
+
 	if !g.Transform.IsEqual(g.LastTransform) {
-		
+
 		g.Transform.CopyTo(g.LastTransform)
 		g.isDirty = true
 	}
@@ -100,38 +99,6 @@ func (g *GameObject) IsDirty() bool {
 
 func (g *GameObject) SetClean() {
 	g.isDirty = false
-}
-
-func (g *GameObject) Imgui() {
-	colors := [4]float32{g.Spr.color[0], g.Spr.color[1], g.Spr.color[2], g.Spr.color[3]}
-	if imgui.ColorPicker4("Color picker", &colors) {
-		g.Spr.SetColor(mgl.Vec4{colors[0], colors[1], colors[2], colors[3]})
-		g.isDirty = true
-	}
-
-}
-
-func reflObj(g *GameObject) {
-	v := reflect.ValueOf(*g)
-
-	for i := 0; i < v.NumField(); i++ {
-		field := v.Field(i)
-
-		switch field.Kind() {
-		case reflect.Int:
-			var val int32 = int32(g.zIndex)
-			if imgui.DragInt("zIndex", &val) {
-				g.zIndex = int(val)
-				g.isDirty = true
-			}
-		case reflect.ValueOf(mgl.Vec2{}).Kind():
-			var fl [2]float32
-			if imgui.DragFloat2("floats", &fl) {
-
-			}
-		}
-	}
-
 }
 
 func (g *GameObject) MarshalJSON() ([]byte, error) {
