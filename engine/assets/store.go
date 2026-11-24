@@ -5,6 +5,7 @@ package assets
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"sync"
 
 	"github.com/Dmitry-dms/mgui/render"
@@ -51,4 +52,16 @@ func (s *Store) Get(key string) (render.Texture, bool) {
 	tex, ok := s.images[key]
 	s.mu.RUnlock()
 	return tex, ok
+}
+
+// Keys returns the loaded asset keys in sorted order.
+func (s *Store) Keys() []string {
+	s.mu.RLock()
+	keys := make([]string, 0, len(s.images))
+	for key := range s.images {
+		keys = append(keys, key)
+	}
+	s.mu.RUnlock()
+	sort.Strings(keys)
+	return keys
 }

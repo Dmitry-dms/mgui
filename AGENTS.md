@@ -36,7 +36,8 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
 - `examples/` — демо; ассеты в `examples/assets`.
 - `engine/` — импортированное ядро Moon; переходная структура, новые пакеты `scene/assets/render2d`.
-- `cmd/editor/` — первый редактор на MGUI: окно, игровой FBO, `c.Image`.
+- `engine/editor/` — панели редактора на MGUI (hierarchy, viewport, inspector, assets).
+- `cmd/editor/` — точка входа редактора: окно, игровой FBO, `c.Image`.
 - `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
 - `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
 

@@ -289,6 +289,42 @@ func TestTextInputMultiline(t *testing.T) {
 	}
 }
 
+func TestRowPlacesTextButtonsSideBySide(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	h.Ctx.SetWindowSize("test", 800, 84)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Row("row", widgets.NoAlign, func() {
+			c.TextButton("b1", "One")
+			c.TextButton("b2", "Two")
+			c.Text("mode", "Play: false frames: 0", ui.DefaultTextFlag)
+		})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w1, ok1 := h.Ctx.GetWidget("b1-btn")
+	w2, ok2 := h.Ctx.GetWidget("b2-btn")
+	if !ok1 || !ok2 {
+		t.Fatalf("text buttons were not created: %v %v", ok1, ok2)
+	}
+	b1, b2 := w1.BoundingBox(), w2.BoundingBox()
+	if b2[0] < b1[0]+b1[2] {
+		t.Fatalf("row text buttons overlap: b1=%v b2=%v", b1, b2)
+	}
+	t1, ok1 := h.Ctx.GetWidget("b1-text")
+	t2, ok2 := h.Ctx.GetWidget("b2-text")
+	if !ok1 || !ok2 {
+		t.Fatalf("button labels were not created")
+	}
+	tb1, tb2 := t1.BoundingBox(), t2.BoundingBox()
+	if tb2[0] < tb1[0]+tb1[2] {
+		t.Fatalf("row text button labels overlap: t1=%v t2=%v", tb1, tb2)
+	}
+}
+
 func TestTabBarRowButtonsDoNotOverlap(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)

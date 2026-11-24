@@ -14,6 +14,7 @@ import (
 	platformglfw "github.com/Dmitry-dms/mgui/backend/glfw"
 	"github.com/Dmitry-dms/mgui/engine/app"
 	"github.com/Dmitry-dms/mgui/engine/assets"
+	"github.com/Dmitry-dms/mgui/engine/editor"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/fonts"
@@ -25,8 +26,8 @@ import (
 var (
 	screenshot = flag.String("screenshot", "", "render a few frames, save a PNG and exit")
 	frames     = flag.Int("frames", 5, "frames to render before the screenshot")
-	width      = flag.Int("width", 1280, "window width")
-	height     = flag.Int("height", 720, "window height")
+	width      = flag.Int("width", 1600, "window width")
+	height     = flag.Int("height", 900, "window height")
 )
 
 func init() {
@@ -66,8 +67,6 @@ func main() {
 	}
 	font.Texture = front.TextureFromImage(font.Image, render.ColorSpaceLinear)
 	uiCtx.AddFont(font)
-	uiCtx.SetWindowPosition("Scene", 80, 80)
-	uiCtx.SetWindowSize("Scene", 900, 560)
 
 	store := assets.New("engine/assets", func(path string) (render.Texture, error) {
 		f, err := os.Open(path)
@@ -81,8 +80,15 @@ func main() {
 		}
 		return front.TextureFromImage(img, render.ColorSpaceSRGB), nil
 	})
-	if err := store.Load("mario", "images/mario.png"); err != nil {
-		panic(err)
+	for _, asset := range []struct{ key, path string }{
+		{"mario", "images/mario.png"},
+		{"goomba", "images/goomba.png"},
+		{"blend1", "images/blend1.png"},
+		{"blend2", "images/blend2.png"},
+	} {
+		if err := store.Load(asset.key, asset.path); err != nil {
+			panic(err)
+		}
 	}
 
 	world := scene.NewWorld()
@@ -103,6 +109,10 @@ func main() {
 	defer target.Dispose()
 	camera := render2d.NewCamera()
 
+	ed := editor.New(world, store, target, camera, gfx)
+	ed.Selected = obj
+	ed.SetupWindows(uiCtx)
+
 	win.OnResize(func(w, h int) {
 		gl.Viewport(0, 0, int32(w), int32(h))
 		uiCtx.SetDisplaySize(float32(w), float32(h))
@@ -114,24 +124,16 @@ func main() {
 		}
 	})
 
-	open := true
 	rendered := 0
 	application := &app.App{Window: win, UI: uiCtx}
 	application.OnFrame = func(dt float32) {
 		gl.ClearColor(0.05, 0.06, 0.08, 1)
 		gl.Clear(gl.COLOR_BUFFER_BIT)
 
-		world.Update(dt)
-		gfx.Begin(target)
-		gfx.Draw(world, camera, store)
-		gfx.End()
+		ed.Update(dt)
+		ed.RenderGame()
 	}
-	application.OnUI = func(c *ui.UiContext) {
-		c.BeginWindow("Scene", &open)
-		c.Text("title", "Moon + MGUI", ui.DefaultTextFlag)
-		c.Image("scene-view", 800, 450, target.Texture())
-		c.EndWindow()
-	}
+	application.OnUI = ed.DrawUI
 	application.AfterFrame = func() {
 		if *screenshot == "" {
 			return

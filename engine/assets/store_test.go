@@ -28,6 +28,9 @@ func TestStoreLoadsAndReturnsTextures(t *testing.T) {
 	if _, ok := store.Get("missing"); ok {
 		t.Fatal("missing key must not resolve")
 	}
+	if keys := store.Keys(); len(keys) != 1 || keys[0] != "hero" {
+		t.Fatalf("keys = %v", keys)
+	}
 }
 
 func TestStoreWithoutLoader(t *testing.T) {
