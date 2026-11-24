@@ -19,8 +19,9 @@
   }
   header{
     background:linear-gradient(135deg,#101a2b,#1d3557 55%,#2f6fed);
-    color:#fff; padding:42px 28px 30px;
+    color:#fff; padding:42px 0 30px;
   }
+  .header-inner{max-width:1380px; margin:0 auto; padding:0 28px}
   header h1{margin:0 0 8px; font-size:34px; line-height:1.2}
   header p{margin:0; max-width:980px; color:#dbe7f5}
   .badges{display:flex; gap:8px; flex-wrap:wrap; margin-top:18px}
@@ -100,29 +101,31 @@
   @media (max-width: 980px){
     .layout{grid-template-columns:1fr; padding:16px}
     nav{position:static; max-height:none}
-    header{padding:28px 18px}
+    header{padding:28px 0}
+    .header-inner{padding:0 16px}
     section{padding:20px}
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>OpenGL в MGUI: от DrawList до пикселя</h1>
-  <p>Справочник по графике на основе реального кода проекта: <code>backend/gl/gl.go</code>,
-     <code>backend/gl/gui.glsl</code>, <code>backend/gl/resolve.glsl</code>, <code>draw/draw.go</code>,
-     <code>render/</code> и <code>examples/main.go</code>. Только те вызовы OpenGL, которые
-     действительно используются в MGUI.</p>
-  <div class="badges">
-    <span class="badge">OpenGL 4.2 core</span>
-    <span class="badge">go-gl / cgo</span>
-    <span class="badge">VAO · VBO · EBO</span>
-    <span class="badge">FBO RGBA16F</span>
-    <span class="badge">sRGB resolve</span>
-    <span class="badge">один upload на кадр</span>
-  </div>
-  <div class="searchwrap">
-    <input id="search" type="search" placeholder="Поиск по функциям OpenGL (например: TexImage2D, Scissor, Blend…)">
-    <div id="searchinfo">Фильтрует карточки в разделе «Справочник функций».</div>
+  <div class="header-inner">
+    <h1>OpenGL в MGUI: от DrawList до пикселя</h1>
+    <p>Справочник по графике на основе реального кода проекта: <code>backend/gl/gl.go</code>,
+       <code>backend/gl/gui.glsl</code>, <code>backend/gl/resolve.glsl</code>, <code>draw/draw.go</code>,
+       <code>render/</code> и <code>examples/main.go</code>.</p>
+    <div class="badges">
+      <span class="badge">OpenGL 4.2 core</span>
+      <span class="badge">go-gl / cgo</span>
+      <span class="badge">VAO · VBO · EBO</span>
+      <span class="badge">FBO RGBA16F</span>
+      <span class="badge">sRGB resolve</span>
+      <span class="badge">один upload на кадр</span>
+    </div>
+    <div class="searchwrap">
+      <input id="search" type="search" placeholder="Поиск по функциям OpenGL (например: TexImage2D, Scissor, Blend…)">
+      <div id="searchinfo">Фильтрует карточки в разделе «Справочник функций».</div>
+    </div>
   </div>
 </header>
 
