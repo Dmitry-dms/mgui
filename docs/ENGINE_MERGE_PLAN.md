@@ -1,0 +1,296 @@
+# План объединения MGUI и Moon
+
+> **Статус:** черновик, работы не начаты
+> **Дата:** 2026-11-24
+> **Целевая ветка:** `feat/engine-merge` от `refactor/render`
+> **Источник движка:** `D:\бэкап с флэшки\Dmitry-dms\moon` (ветка `ui`, коммит `a584c84`)
+
+## 1. Короткий вывод
+
+Объединять можно и логично: **Moon — это родительский проект, из которого MGUI был выделен в отдельный репозиторий**.
+Последний коммит Moon так и называется: `Ui was removed to separate git project: .../mgui`.
+
+Что это значит на практике:
+
+- `pkg/ui` в Moon — **старая копия** UI, а не второй независимый UI. Её не надо переносить: текущий MGUI новее и чище.
+- `pkg/fonts` и `pkg/sprite_packer` в Moon также дублируют текущие пакеты MGUI.
+- Редактор Moon использует **imgui только для панелей**: demo-window, инспектор, выбор спрайта и вьюпорт. Игровое ядро (сцена, компоненты, рендер спрайтов, физика) от imgui не зависит.
+- Движок — **прототип**, а не готовый продукт: основной цикл `Core.Run` в снапшоте в значительной степени закомментирован, обновление/рендер сцены отключены, редактор показывает в основном imgui-demo. Но код собирается: `go build ./cmd ./internal/... ./pkg/gogl/...` проходит (кроме `test/wasm`, который вне области).
+
+Вывод: **да, объединяем в один монорепозиторий**, но не копированием всего подряд, а переносом игрового ядра и переписыванием редактора на MGUI с удалением imgui/SDL.
+
+## 2. Что есть в Moon
+
+| Пакет / файлы | Назначение | Состояние | Решение |
+|---|---|---|---|
+| `cmd/main.go` | точка входа | запускает `core.Window.Run()` | заменить на `cmd/editor` и `cmd/game` |
+| `internal/core` | синглтон окна, цикл, смена сцен | цикл частично закомментирован, `changeScene(0)` отключён | переписать в `engine/app` без синглтона |
+| `internal/scenes` | `GameWorld`, `EditorScene`, `Scene` | редактор на imgui, `LevelScene` закомментирован | перенести сцену, редактор переписать на MGUI |
+| `internal/components` | `GameObject`, `Transform`, `SpriteRenderer`, `MouseControls` | рабочее, но есть баги (`SetColor` рекурсия, JSON через reflect) | перенести и почистить |
+| `internal/renderers` | батчи спрайтов, камера, FBO, debug lines, imgui-рендереры | игровой рендер есть, imgui-рендеры лишние | разделить на `engine/render2d` и удалить imgui-часть |
+| `internal/platforms` | GLFW/SDL + imgui backend | всё завязано на imgui IO | заменить на текущий `platform` + `backend/glfw` |
+| `internal/listeners` | глобальные мышь/окно/клавиши | синглтоны, привязаны к GLFW | заменить на `ui.Io` + `engine/editor/input` |
+| `internal/editor` | вьюпорт игры через `imgui.Image` | 43 строки | переписать на `ui.Image` |
+| `internal/demo` | imgui demo | демо | удалить |
+| `internal/physics2d` | AABB, circle, raycast, rigidbody | чистый Go, почти не интегрирован | перенести как `engine/physics2d` |
+| `pkg/gogl` | текстуры, шейдеры, спрайты, камера, asset pool | рабочий прототип, есть легаси | портировать в `engine/render2d` / `engine/assets` |
+| `pkg/ui` | старая копия MGUI | устарела | **удалить** |
+| `pkg/fonts` | старая копия шрифтов | устарела | **удалить**, использовать `fonts/` |
+| `pkg/sprite_packer` | старая копия упаковщика | устарела | **удалить**, использовать `sprite_packer/` |
+| `pkg/math` | rotate/compare | мелочь | перенести в `engine/math` или `utils` |
+| `assets/` | шейдеры, картинки, шрифты | нужно движку | перенести в корневой `assets/` |
+| `saves/` | JSON сцены | хрупкий формат | заменить новым сценарием сцены |
+| `test/` | wasm/ui/shapes/json_reflect | эксперименты | не переносить, кроме нужных идей |
+| `*.exe`, `.idea`, `imgui.ini` | артефакты | мусор | не переносить |
+
+## 3. Что удаляем и чем заменяем
+
+### 3.1. imgui — полностью
+
+Удалить:
+
+- `internal/demo/*` — демо imgui;
+- `internal/platforms/imgui_layer.go` — бэкенд imgui поверх OpenGL;
+- `internal/platforms/sdl.go` — SDL-платформа (нужна была для imgui-примера; GLFW достаточно);
+- `internal/renderers/OpenGL3.go` — imgui-рендерер для SDL;
+- imgui-код из `internal/platforms/glfw.go`, `internal/core/core.go`, `internal/scenes/editor.go`, `internal/editor/game_window.go`, `internal/components/game_object.go`.
+
+Замены:
+
+| Было (imgui) | Станет (MGUI) |
+|---|---|
+| `imgui.Begin/End` | `c.BeginWindow` / `c.EndWindow` |
+| `imgui.Text` | `c.Text` |
+| `imgui.Button` | `c.Button` |
+| `imgui.Image` | `c.Image` |
+| `imgui.ImageButton` | новый `c.ImageButton` (добавить в MGUI) |
+| `imgui.ColorPicker4` | новый `c.ColorEdit4` (добавить) |
+| `imgui.DragFloat/DragFloat2/DragInt` | новые `c.DragFloat*` (добавить) |
+| `imgui.ShowDemoWindow` | удалить |
+| `imgui.BeginTable` | `Row`/`Column` или таблица на кнопках (MVP) |
+
+### 3.2. Зависимости
+
+Убрать из `go.mod` после переноса:
+
+- `github.com/inkyblackness/imgui-go/v4`;
+- `github.com/veandco/go-sdl2`;
+- `github.com/nuberu/webgl` (только wasm-тест, не переносим);
+- `github.com/pkg/errors` (заменить на `fmt.Errorf`/`errors`).
+
+Оставить/унифицировать:
+
+- `github.com/go-gl/gl` и `github.com/go-gl/glfw` — те же версии, что в MGUI;
+- `github.com/go-gl/mathgl` — на первый этап оставить, потом обернуть в `engine/math`;
+- `golang.org/x/image`, `golang.org/x/text` — уже есть в MGUI.
+
+## 4. Целевая структура
+
+```
+mgui/                                module github.com/Dmitry-dms/mgui
+├── (текущие пакеты UI: render, draw, widgets, fonts, styles, cache, utils,
+│   sprite_packer, platform, backend/gl, backend/glfw, backend/null, uitest)
+├── engine/
+│   ├── app/          App: окно, цикл, время, сцены, ui-контекст
+│   ├── scene/        Scene, World, GameObject, Transform, SpriteRenderer
+│   ├── render2d/     интерфейс Renderer, Camera, Target
+│   │   └── gl/       OpenGL-реализация (батчи спрайтов, FBO, debug lines)
+│   ├── assets/       AssetStore, Texture/Shader/Sprite refs, пути от AssetRoot
+│   ├── physics2d/    AABB, circle, raycast, rigidbody (чистый Go)
+│   ├── editor/       панели редактора на MGUI, вьюпорт, инспектор
+│   └── input/        преобразование ui.Io → мировые координаты вьюпорта
+├── cmd/
+│   ├── editor/       main редактора
+│   └── game/         main рантайма (позже)
+├── assets/           shaders/, images/, fonts/ (ресурсы движка)
+├── saves/            сцены (позже — пользовательская папка)
+├── examples/         демо MGUI (остаётся)
+└── docs/
+```
+
+Почему `engine/`, а не `internal/`: позже эти пакеты нужно выносить в отдельные репозитории и подменять. `internal` этого не позволит.
+Внутри `engine/render2d` можно держать `gl` как приватную реализацию, а публичный интерфейс — в `engine/render2d`.
+
+## 5. Границы модулей на будущее
+
+Чтобы потом было просто вынести/подменить:
+
+```go
+// engine/render2d
+type Renderer interface {
+    Begin(target *Target)
+    Draw(world *scene.World, camera *Camera)
+    DrawGizmos(gizmos []Gizmo, camera *Camera)
+    End()
+    CreateTarget(width, height int) (*Target, error)
+    Dispose()
+}
+```
+
+- `engine/scene`, `engine/physics2d`, `engine/assets` **не импортируют** `ui`, GLFW и GL.
+- `engine/editor` импортирует `ui` и публичные интерфейсы движка.
+- `engine/app` — единственное место, где соединяются `platform`, `backend/glfw`, `backend/gl`, `ui` и `render2d/gl`.
+- UI (`render`, `draw`, `widgets`, корневой пакет) **не импортирует** `engine`.
+- Позже: `github.com/Dmitry-dms/mgui` (UI), `github.com/Dmitry-dms/moon-engine`, `github.com/Dmitry-dms/moon-editor`; в разработке — `replace`.
+
+## 6. Как соединяется рендер
+
+### 6.1. Кадр редактора
+
+```
+platform.PollEvents
+  → app.NewFrame(w,h)
+  → scene.UpdateEditor(dt)
+  → render2d.Begin(sceneTarget)          // FBO
+      render2d.Draw(world, camera)        // спрайты
+      render2d.DrawGizmos(...)            // сетка/выделение
+  → render2d.End()
+  → ui.NewFrame(w,h)
+      editor.DrawUI(ctx)                  // панели + c.Image(sceneTarget.Texture)
+  → ui.EndFrame(w,h)                      // UI-композит поверх default framebuffer
+  → platform.SwapBuffers
+```
+
+- Игровая сцена рисуется в **отдельный FBO**.
+- Редактор показывает его как обычную текстуру через `c.Image("viewport", w, h, tex)`.
+- MGUI уже умеет композитить UI поверх сцены (sRGB resolve), это готово.
+- В режиме Play можно рисовать игру сразу в default framebuffer, а UI — как HUD поверх.
+
+### 6.2. Текстура вьюпорта
+
+Нужен публичный `render.Target` (FBO + color texture), который:
+
+- создаёт FBO и текстуру нужного размера;
+- отдаёт `render.Texture` для `c.Image`;
+- умеет `Bind/Unbind` для игрового рендера;
+- корректно работает с sRGB.
+
+Рекомендация: color attachment — `GL_SRGB8_ALPHA8`.
+Тогда MGUI-сэмплер сам декодирует её в linear, а resolve закодирует обратно.
+Игровой рендер пока легаси (блендинг в sRGB), но непрозрачные спрайты будут выглядеть корректно; единый color pipeline — отдельная задача после MVP.
+
+### 6.3. Состояние GL
+
+Два рендерера используют один контекст. Нужно зафиксировать порядок:
+
+1. игровой проход: свой VAO/VBO/шейдер → `End()` сбрасывает состояние;
+2. UI-проход: `backend/gl` сам привязывает VAO/шейдер/FBO и выставляет blend/scissor.
+
+Нельзя оставлять включённым `SCISSOR_TEST`, чужой `glUseProgram` или чужой FBO между проходами. Для этого `render2d.Backend.End()` должен явно сбрасывать VAO, программу, scissor и framebuffer.
+
+## 7. Ввод и редактор
+
+Сейчас в Moon глобальные `internal/listeners` и `GetOrthoX/Y` завязаны на GLFW и окно.
+
+План:
+
+- убрать `internal/listeners` как глобальный синглтон;
+- в `engine/editor` брать `ui.Io` и прямоугольник вьюпорта;
+- переводить координаты:
+  ```
+  local = mouse - viewportMin
+  ndc   = (local / viewportSize) * 2 - 1
+  world = inverse(camera.Projection * camera.View) * ndc
+  ```
+- клики/перетаскивание обрабатывать только если мышь над вьюпортом и UI не захватил её (`ui` уже знает hovered/active);
+- `MouseControls` (pickup/place) переписать на эти координаты;
+- клавиши Play/Pause/Delete брать из `ui.Io`, а не из GLFW.
+
+## 8. Этапы работ
+
+### Этап 0. Ветка и импорт (0.5–1 день)
+
+- [ ] Создать `feat/engine-merge` от `refactor/render`.
+- [ ] Импортировать Moon в `engine/` (лучше `git subtree`/filtered merge, чтобы сохранить историю; иначе — копия с пометкой в коммите).
+- [ ] Удалить `engine/pkg/ui`, `engine/pkg/fonts`, `engine/pkg/sprite_packer`, `engine/internal/demo`, `engine/internal/platforms/{sdl.go,imgui_layer.go}`, `engine/internal/renderers/OpenGL3.go`, `engine/test/`, бинарники, `.idea`, `imgui.ini`.
+- [ ] Унифицировать версии `go-gl/gl`, `go-gl/glfw`; обновить `go.mod`/`go.sum`.
+- [ ] Зафиксировать список оставшихся импортов imgui (должен уменьшаться до нуля).
+
+**Готово, когда:** `go build ./engine/...` падает только на ожидаемых imgui-ссылках, список зафиксирован.
+
+### Этап 1. Игровое ядро без UI (2–3 дня)
+
+- [ ] `engine/scene`: `GameObject`, `Transform`, `SpriteRenderer`, `World`; убрать reflect-JSON, сделать DTO и нормальный `Save/Load`.
+- [ ] `engine/assets`: `AssetStore` с настраиваемым `AssetRoot`; текстуры/шейдеры/спрайтшиты; без глобального `init()`.
+- [ ] `engine/render2d`: камера, батчи спрайтов, шейдер; перенести `debug_draw`/`grid_lines`; исправить shader (сейчас `aTexId` не выбирает текстуру из массива).
+- [ ] `engine/physics2d`: перенести примитивы и тесты; отвязать от `internal`.
+- [ ] `engine/app`: явный `App` вместо синглтона `core.Window`; `platform.Window` + `ui.UiContext`.
+- [ ] `cmd/editor`: окно, пустая сцена, один тестовый спрайт в FBO, `c.Image` с этим FBO.
+
+**Готово, когда:** редактор запускается, показывает спрайт во вьюпорте, `go test ./engine/...` покрывает сцену/физику, imgui нет.
+
+### Этап 2. Редактор на MGUI (3–5 дней)
+
+- [ ] Панели: `Hierarchy`, `Viewport`, `Inspector`, `Assets`, верхний toolbar.
+- [ ] Добавить в MGUI: `ImageButton`, `DragFloat`, `DragFloat2`, `ColorEdit4`, при необходимости `MenuBar`.
+- [ ] Вьюпорт: aspect-fit/letterbox, hover/click, панорама/зум камеры.
+- [ ] Иерархия: список объектов, выбор.
+- [ ] Инспектор: transform, z-index, цвет, спрайт.
+- [ ] Ассеты: сетка спрайтов, клик создаёт объект / drag в сцену.
+- [ ] Play/Pause/Step: отдельные editor/runtime миры.
+
+**Готово, когда:** можно создать спрайт, подвинуть/масштабировать/перекрасить, выбрать другой спрайт, нажать Play и увидеть симуляцию.
+
+### Этап 3. Сцена, сохранение, гизмо (3–4 дня)
+
+- [ ] Сетка и гизмо (рамка выделения, оси) через `render2d`.
+- [ ] Нормальный JSON сцены: версия, стабильные ID, относительные пути ассетов; миграция `saves/first.txt`.
+- [ ] Интеграция `physics2d`: rigidbody, коллизии, debug draw.
+- [ ] Камера: панорама, зум, fit-to-view.
+- [ ] Горячие клавиши редактора (Delete, Ctrl+S, Space).
+
+**Готово, когда:** сцена сохраняется и загружается без потерь, Play/Pause работает на отдельном мире.
+
+### Этап 4. Модульность и вынос (2–3 дня)
+
+- [ ] Удалить остатки `pkg/gogl`/`pkg/math` после переноса; убрать `imgui`, `sdl`, `webgl`, `pkg/errors`.
+- [ ] Проверить границы: `ui` не импортирует `engine`; `engine/scene`/`physics2d` не импортируют GLFW/GL.
+- [ ] Вынести интерфейсы `render2d.Renderer`, `assets.Source`, `platform.Window`.
+- [ ] CI: ядро движка без cgo, GL-редактор с MinGW.
+- [ ] Подготовить сплит на модули/репозитории (`replace` в разработке, теги позже).
+
+**Готово, когда:** `go list -deps` подтверждает границы, редактор собирается без imgui, можно начинать вынос модулей.
+
+## 9. Зависимости: было → станет
+
+| Сейчас в Moon | Решение |
+|---|---|
+| `inkyblackness/imgui-go/v4` | удалить, заменить MGUI |
+| `veandco/go-sdl2` | удалить, оставить GLFW |
+| `nuberu/webgl` | не переносить (wasm-тест) |
+| `pkg/errors` | заменить stdlib |
+| `go-gl/glfw` (2021) | унифицировать с MGUI (2022) |
+| `go-gl/gl` v4.2 | оставить, версия как в MGUI |
+| `go-gl/mathgl` | оставить на MVP, позже `engine/math` |
+| `x/image`, `x/text` | уже есть в MGUI, унифицировать |
+| `pkg/ui`, `pkg/fonts`, `pkg/sprite_packer` | удалить, использовать текущие пакеты |
+
+## 10. Риски
+
+1. **Два рендера в одном контексте.** Утечка GL-состояния (scissor, program, FBO) → странные артефакты. Лечится явным `End()` и тестами.
+2. **Координаты.** Игра снизу-слева, UI сверху-слева; ошибки на 1 px и перевёрнутая ось Y. Нужны тесты на mapping вьюпорта.
+3. **sRGB.** Игровой рендер легаси; сначала компромисс, потом единый linear pipeline.
+4. **Старый код.** В Moon есть баги и закомментированные ветки; переносить только рабочие части, не тащить demo.
+5. **История git.** Импорт через subtree может быть капризным на Windows с кириллическим путём; fallback — копия + ссылка на исходный коммит.
+6. **Дубли пакетов.** Если случайно оставить `pkg/ui`, начнётся расхождение двух UI. Удалить сразу.
+7. **Сериализация.** Reflect-JSON и regex-парсер сцен не переживут редактор; заменить до первого сохранения.
+
+## 11. Открытые вопросы
+
+1. Сохраняем ли историю Moon через subtree или импортируем копией?
+2. Оставляем ли `mathgl` или сразу делаем `engine/math`?
+3. Нужен ли SDL-бэкенд в будущем? По умолчанию — нет.
+4. Делаем ли докинг панелей в MVP или простые окна MGUI?
+5. Игровой рендер сразу в linear RGBA16F + resolve или на MVP в sRGB8?
+6. Где хранить пользовательские сцены: `saves/` в репозитории или `%APPDATA%/moon`?
+
+## 12. Рекомендуемый первый шаг
+
+Начать с **этапов 0–1** и не трогать старый редактор:
+
+1. импортировать движок;
+2. удалить imgui-слои и дубли UI;
+3. собрать `engine/scene`, `engine/render2d`, `engine/app`;
+4. запустить `cmd/editor` с одним спрайтом в FBO и `c.Image`.
+
+Это даст проверяемый фундамент: окно, игровой FBO, UI поверх него — без imgui и без попытки сразу воспроизвести старый редактор.

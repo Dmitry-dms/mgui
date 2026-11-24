@@ -36,6 +36,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
 - `examples/` — демо; ассеты в `examples/assets`.
 - `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
+- `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
 
 ## Правила
 

@@ -97,6 +97,9 @@ NewFrame → BeginWindow → виджеты (Text/Button/Image/...) → EndWindo
 - [`docs/opengl.html`](docs/opengl.html) — справочник «OpenGL изнутри»: все GL-вызовы,
   которые реально использует проект, с пошаговым разбором кадра, FBO, VAO/VBO/EBO,
   батчей, текстур, scissor и sRGB.
+- [`docs/ENGINE_MERGE_PLAN.md`](docs/ENGINE_MERGE_PLAN.md) — план объединения MGUI
+  с игровым движком Moon: что переносим, что удаляем, как убираем imgui и как
+  разделяем модули.
 
 ## Тесты
 
