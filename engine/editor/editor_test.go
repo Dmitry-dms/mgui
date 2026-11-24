@@ -263,6 +263,26 @@ func TestEditorPasteUnlocksCopies(t *testing.T) {
 	}
 }
 
+func TestHierarchyFilterHidesObjects(t *testing.T) {
+	h, err := uitest.New(1600, 900)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	e.SetupWindows(h.Ctx)
+	e.hierarchyFilter = "goom"
+
+	h.Frame(e.drawHierarchy)
+
+	if _, ok := h.Ctx.GetWidget("hierarchy-1"); ok {
+		t.Fatal("Mario must be filtered out")
+	}
+	if _, ok := h.Ctx.GetWidget("hierarchy-2"); !ok {
+		t.Fatal("Goomba must stay visible")
+	}
+}
+
 func TestDockPanelSwapsOccupant(t *testing.T) {
 	e := New(scene.NewWorld(), nil, nil, render2d.NewCamera(), nil)
 	e.docks = defaultDocks()

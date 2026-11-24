@@ -4,8 +4,10 @@ package assets
 
 import (
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/Dmitry-dms/mgui/render"
@@ -50,6 +52,39 @@ func (s *Store) Load(key, relPath string) error {
 	s.images[key] = tex
 	s.mu.Unlock()
 	return nil
+}
+
+// LoadDir recursively loads PNG/JPEG images below relDir. Keys are file names
+// without the extension; later files with the same name replace earlier ones.
+func (s *Store) LoadDir(relDir string) (int, error) {
+	root := filepath.Join(s.root, filepath.FromSlash(relDir))
+	loaded := 0
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(path))
+		if ext != ".png" && ext != ".jpg" && ext != ".jpeg" {
+			return nil
+		}
+		rel, err := filepath.Rel(s.root, path)
+		if err != nil {
+			return err
+		}
+		key := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		if err := s.Load(key, rel); err != nil {
+			return err
+		}
+		loaded++
+		return nil
+	})
+	if err != nil {
+		return loaded, err
+	}
+	return loaded, nil
 }
 
 // Get returns the texture stored under key.

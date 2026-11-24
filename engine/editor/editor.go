@@ -52,9 +52,10 @@ type Editor struct {
 	drag    gizmoDrag
 	marquee marqueeDrag
 
-	docks         map[string]dockZone
-	draggingPanel string
-	dropZone      dockZone
+	docks           map[string]dockZone
+	draggingPanel   string
+	dropZone        dockZone
+	hierarchyFilter string
 
 	clipboard      []*scene.GameObject
 	clipboardPaste int
@@ -859,9 +860,16 @@ var (
 func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	c.BeginWindow("Hierarchy", &e.openHierarchy)
 	c.Text("hierarchy-title", "Scene objects", ui.DefaultTextFlag)
+	c.TextInput("hierarchy-filter", 260, 30, &e.hierarchyFilter)
+	filter := strings.ToLower(strings.TrimSpace(e.hierarchyFilter))
 	io := c.GetIo()
 	additive := io.IsKeyModPressed(ui.ModShift) || io.IsKeyModPressed(ui.ModCtrl)
+	shown := 0
 	for _, obj := range e.World.Objects() {
+		if filter != "" && !strings.Contains(strings.ToLower(obj.Name), filter) {
+			continue
+		}
+		shown++
 		obj := obj
 		c.Row(fmt.Sprintf("hierarchy-row-%d", obj.ID), widgets.NoAlign, func() {
 			visible := "V"
@@ -906,6 +914,9 @@ func (e *Editor) drawHierarchy(c *ui.UiContext) {
 			}
 		}, ui.RowGap(4))
 		c.VSpace(fmt.Sprintf("hierarchy-gap-%d", obj.ID), 2)
+	}
+	if filter != "" && shown == 0 {
+		c.Text("hierarchy-empty", "No matches", ui.DefaultTextFlag)
 	}
 	c.EndWindow()
 }
@@ -1324,23 +1335,52 @@ func (e *Editor) pickAt(world mgl32.Vec2) *scene.GameObject {
 func (e *Editor) drawAssets(c *ui.UiContext) {
 	c.BeginWindow("Assets", &e.openAssets)
 	c.Text("assets-title", "Assets", ui.DefaultTextFlag)
-	c.Row("assets-row", widgets.NoAlign, func() {
-		for _, key := range e.Store.Keys() {
-			tex, ok := e.Store.Get(key)
-			if !ok {
-				continue
-			}
-			if c.Image("asset-"+key, 64, 64, tex) {
-				e.dragAsset = key
-				e.dragStart = mgl32.Vec2{c.GetIo().MousePos.X, c.GetIo().MousePos.Y}
-				e.setSelection()
-			}
-			if w, ok := c.GetWidget("asset-" + key); ok {
-				b := w.BoundingBox()
-				c.BlockWindowDrag(b[0], b[1], b[2], b[3])
-			}
+	c.Row("assets-tools", widgets.NoAlign, func() {
+		if c.Button("assets-rescan", ui.Label("Rescan"), ui.Size(110, 30)) {
+			e.rescanAssets()
 		}
-	})
+		if e.Store != nil {
+			c.Text("assets-count", fmt.Sprintf("%d assets", len(e.Store.Keys())), ui.DefaultTextFlag)
+		}
+	}, ui.RowGap(8))
+
+	keys := []string(nil)
+	if e.Store != nil {
+		keys = e.Store.Keys()
+	}
+	_, _, contentW, _ := c.ContentRect()
+	columns := int((contentW + 8) / 72)
+	if columns < 1 {
+		columns = 1
+	}
+	for start := 0; start < len(keys); start += columns {
+		end := start + columns
+		if end > len(keys) {
+			end = len(keys)
+		}
+		row := keys[start:end]
+		c.Row(fmt.Sprintf("assets-row-%d", start), widgets.NoAlign, func() {
+			for _, key := range row {
+				tex, ok := e.Store.Get(key)
+				if !ok {
+					continue
+				}
+				if c.Image("asset-"+key, 64, 64, tex) {
+					e.dragAsset = key
+					e.dragStart = mgl32.Vec2{c.GetIo().MousePos.X, c.GetIo().MousePos.Y}
+					e.setSelection()
+				}
+				if w, ok := c.GetWidget("asset-" + key); ok {
+					b := w.BoundingBox()
+					c.BlockWindowDrag(b[0], b[1], b[2], b[3])
+				}
+			}
+		}, ui.RowGap(8))
+		c.VSpace(fmt.Sprintf("assets-gap-%d", start), 4)
+	}
+	if len(keys) == 0 {
+		c.Text("assets-empty", "No assets", ui.DefaultTextFlag)
+	}
 
 	io := c.GetIo()
 	if e.dragAsset != "" && io.MouseReleased[0] {
@@ -1359,6 +1399,19 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 		}
 	}
 	c.EndWindow()
+}
+
+// rescanAssets imports every image under engine/assets/images into the store.
+func (e *Editor) rescanAssets() {
+	if e.Store == nil {
+		return
+	}
+	n, err := e.Store.LoadDir("images")
+	if err != nil {
+		e.Status = "asset scan failed: " + err.Error()
+		return
+	}
+	e.Status = fmt.Sprintf("scanned %d assets", n)
 }
 
 func (e *Editor) spawn(key string) {
