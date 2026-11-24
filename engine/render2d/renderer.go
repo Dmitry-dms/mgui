@@ -1,0 +1,327 @@
+// Package render2d draws a scene.World into an offscreen color target.
+// It is the game-side counterpart of the UI renderer: sprites are batched by
+// texture and rendered into an FBO that the editor can display as an image.
+package render2d
+
+import (
+	_ "embed"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/Dmitry-dms/mgui/engine/scene"
+	"github.com/Dmitry-dms/mgui/render"
+	"github.com/go-gl/gl/v4.2-core/gl"
+	"github.com/go-gl/mathgl/mgl32"
+)
+
+//go:embed sprite.vert
+var vertexSource string
+
+//go:embed sprite.frag
+var fragmentSource string
+
+// TextureProvider resolves a sprite texture key to a renderer handle.
+type TextureProvider interface {
+	Get(key string) (render.Texture, bool)
+}
+
+// Camera is a 2D orthographic camera in world pixels.
+type Camera struct {
+	Position mgl32.Vec2
+	Zoom     float32
+}
+
+// NewCamera creates a camera at the origin with zoom 1.
+func NewCamera() *Camera {
+	return &Camera{Zoom: 1}
+}
+
+func (c *Camera) viewProjection(width, height int) mgl32.Mat4 {
+	zoom := c.Zoom
+	if zoom <= 0 {
+		zoom = 1
+	}
+	projection := mgl32.Ortho(0, float32(width), 0, float32(height), -1, 1)
+	view := mgl32.Translate3D(-c.Position.X(), -c.Position.Y(), 0)
+	view = view.Mul4(mgl32.Scale3D(zoom, zoom, 1))
+	return projection.Mul4(view)
+}
+
+// Target is an offscreen color framebuffer that can be shown by the UI.
+type Target struct {
+	fbo    uint32
+	tex    uint32
+	width  int
+	height int
+}
+
+// NewTarget creates an sRGB8 color target.
+func NewTarget(width, height int) (*Target, error) {
+	if width <= 0 || height <= 0 {
+		return nil, fmt.Errorf("render2d: invalid target size %dx%d", width, height)
+	}
+	t := &Target{width: width, height: height}
+
+	gl.GenFramebuffers(1, &t.fbo)
+	gl.GenTextures(1, &t.tex)
+	gl.BindTexture(gl.TEXTURE_2D, t.tex)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, int32(width), int32(height), 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	gl.BindTexture(gl.TEXTURE_2D, 0)
+
+	gl.BindFramebuffer(gl.FRAMEBUFFER, t.fbo)
+	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0)
+	status := gl.CheckFramebufferStatus(gl.FRAMEBUFFER)
+	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+	if status != gl.FRAMEBUFFER_COMPLETE {
+		t.Dispose()
+		return nil, fmt.Errorf("render2d: framebuffer is incomplete (0x%X)", status)
+	}
+	return t, nil
+}
+
+// Texture returns a UI-compatible handle for the color attachment.
+func (t *Target) Texture() render.Texture {
+	return render.NewTexture(render.TextureID(t.tex), t.width, t.height, [4]float32{0, 0, 1, 1})
+}
+
+// Size returns the target size in pixels.
+func (t *Target) Size() (int, int) { return t.width, t.height }
+
+// Dispose releases the framebuffer and its texture.
+func (t *Target) Dispose() {
+	if t.fbo != 0 {
+		gl.DeleteFramebuffers(1, &t.fbo)
+		t.fbo = 0
+	}
+	if t.tex != 0 {
+		gl.DeleteTextures(1, &t.tex)
+		t.tex = 0
+	}
+}
+
+type batch struct {
+	texture    uint32
+	indexStart int
+	indexCount int
+}
+
+// Renderer draws sprites with a single shader and dynamic buffers.
+type Renderer struct {
+	program     uint32
+	vao, vbo    uint32
+	ebo         uint32
+	uProjection int32
+	uTexture    int32
+	white       uint32
+	whiteHandle render.Texture
+	width       int
+	height      int
+}
+
+// NewRenderer compiles the sprite shader and creates GPU resources.
+func NewRenderer() (*Renderer, error) {
+	r := &Renderer{}
+	program, err := createProgram(vertexSource, fragmentSource)
+	if err != nil {
+		return nil, err
+	}
+	r.program = program
+	r.uProjection = gl.GetUniformLocation(program, gl.Str("uProjection\x00"))
+	r.uTexture = gl.GetUniformLocation(program, gl.Str("uTexture\x00"))
+
+	gl.GenVertexArrays(1, &r.vao)
+	gl.BindVertexArray(r.vao)
+	gl.GenBuffers(1, &r.vbo)
+	gl.GenBuffers(1, &r.ebo)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.vbo)
+	const stride = 8 * 4
+	setAttrib(0, 2, stride, 0)
+	setAttrib(1, 4, stride, 2*4)
+	setAttrib(2, 2, stride, 6*4)
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.ebo)
+	gl.BindVertexArray(0)
+
+	gl.GenTextures(1, &r.white)
+	gl.BindTexture(gl.TEXTURE_2D, r.white)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	pixel := []uint8{255, 255, 255, 255}
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixel))
+	gl.BindTexture(gl.TEXTURE_2D, 0)
+	r.whiteHandle = render.NewTexture(render.TextureID(r.white), 1, 1, [4]float32{0, 0, 1, 1})
+
+	return r, nil
+}
+
+// Begin binds the target and prepares the game pass.
+func (r *Renderer) Begin(target *Target) {
+	r.width, r.height = target.width, target.height
+	gl.BindFramebuffer(gl.FRAMEBUFFER, target.fbo)
+	gl.Viewport(0, 0, int32(target.width), int32(target.height))
+	gl.Disable(gl.SCISSOR_TEST)
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	gl.ClearColor(0.07, 0.08, 0.10, 1)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+}
+
+// Draw renders all sprites in world order, batching consecutive textures.
+func (r *Renderer) Draw(world *scene.World, camera *Camera, textures TextureProvider) {
+	objects := append([]*scene.GameObject(nil), world.Objects()...)
+	sort.SliceStable(objects, func(i, j int) bool {
+		zi, zj := 0, 0
+		if objects[i].Sprite != nil {
+			zi = objects[i].Sprite.Z
+		}
+		if objects[j].Sprite != nil {
+			zj = objects[j].Sprite.Z
+		}
+		return zi < zj
+	})
+
+	var vertices []float32
+	var indices []uint32
+	var batches []batch
+
+	for _, obj := range objects {
+		if obj.Sprite == nil {
+			continue
+		}
+		texture := r.whiteHandle
+		if obj.Sprite.Texture != "" && textures != nil {
+			if tex, ok := textures.Get(obj.Sprite.Texture); ok {
+				texture = tex
+			}
+		}
+		if len(batches) == 0 || batches[len(batches)-1].texture != uint32(texture.TextureID()) {
+			batches = append(batches, batch{
+				texture:    uint32(texture.TextureID()),
+				indexStart: len(indices),
+			})
+		}
+
+		x0 := obj.Transform.Position.X()
+		y0 := obj.Transform.Position.Y()
+		x1 := x0 + obj.Transform.Scale.X()
+		y1 := y0 + obj.Transform.Scale.Y()
+		uv := obj.Sprite.UV
+		clr := obj.Sprite.Color
+		if clr == (mgl32.Vec4{}) {
+			clr = mgl32.Vec4{1, 1, 1, 1}
+		}
+
+		base := uint32(len(vertices) / 8)
+		vertices = append(vertices,
+			x0, y0, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
+			x1, y0, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],
+			x1, y1, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[3],
+			x0, y1, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[3],
+		)
+		indices = append(indices, base, base+1, base+2, base, base+2, base+3)
+		batches[len(batches)-1].indexCount += 6
+	}
+
+	if len(indices) == 0 {
+		return
+	}
+
+	gl.UseProgram(r.program)
+	mvp := camera.viewProjection(r.width, r.height)
+	gl.UniformMatrix4fv(r.uProjection, 1, false, &mvp[0])
+	gl.Uniform1i(r.uTexture, 0)
+
+	gl.BindVertexArray(r.vao)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.vbo)
+	gl.BufferData(gl.ARRAY_BUFFER, len(vertices)*4, gl.Ptr(vertices), gl.STREAM_DRAW)
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.ebo)
+	gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(indices)*4, gl.Ptr(indices), gl.STREAM_DRAW)
+
+	gl.ActiveTexture(gl.TEXTURE0)
+	for _, b := range batches {
+		gl.BindTexture(gl.TEXTURE_2D, b.texture)
+		gl.DrawElements(gl.TRIANGLES, int32(b.indexCount), gl.UNSIGNED_INT,
+			gl.PtrOffset(b.indexStart*4))
+	}
+}
+
+// End restores the default framebuffer and neutral GL state.
+func (r *Renderer) End() {
+	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+	gl.BindVertexArray(0)
+	gl.UseProgram(0)
+	gl.Disable(gl.SCISSOR_TEST)
+}
+
+// Dispose releases renderer resources.
+func (r *Renderer) Dispose() {
+	if r.vao != 0 {
+		gl.DeleteVertexArrays(1, &r.vao)
+	}
+	if r.vbo != 0 {
+		gl.DeleteBuffers(1, &r.vbo)
+	}
+	if r.ebo != 0 {
+		gl.DeleteBuffers(1, &r.ebo)
+	}
+	if r.white != 0 {
+		gl.DeleteTextures(1, &r.white)
+	}
+	if r.program != 0 {
+		gl.DeleteProgram(r.program)
+	}
+}
+
+func setAttrib(index uint32, size int32, stride, offset int) {
+	gl.VertexAttribPointer(index, size, gl.FLOAT, false, int32(stride), gl.PtrOffset(offset))
+	gl.EnableVertexAttribArray(index)
+}
+
+func createProgram(vertSource, fragSource string) (uint32, error) {
+	vert, err := compileShader(vertSource, gl.VERTEX_SHADER)
+	if err != nil {
+		return 0, err
+	}
+	frag, err := compileShader(fragSource, gl.FRAGMENT_SHADER)
+	if err != nil {
+		return 0, err
+	}
+	program := gl.CreateProgram()
+	gl.AttachShader(program, vert)
+	gl.AttachShader(program, frag)
+	gl.LinkProgram(program)
+	var status int32
+	gl.GetProgramiv(program, gl.LINK_STATUS, &status)
+	if status == gl.FALSE {
+		var n int32
+		gl.GetProgramiv(program, gl.INFO_LOG_LENGTH, &n)
+		log := strings.Repeat("\x00", int(n)+1)
+		gl.GetProgramInfoLog(program, n, nil, gl.Str(log))
+		return 0, fmt.Errorf("render2d: link failed: %s", log)
+	}
+	gl.DeleteShader(vert)
+	gl.DeleteShader(frag)
+	return program, nil
+}
+
+func compileShader(source string, kind uint32) (uint32, error) {
+	shader := gl.CreateShader(kind)
+	csource, free := gl.Strs(source, "\x00")
+	gl.ShaderSource(shader, 1, csource, nil)
+	free()
+	gl.CompileShader(shader)
+	var status int32
+	gl.GetShaderiv(shader, gl.COMPILE_STATUS, &status)
+	if status == gl.FALSE {
+		var n int32
+		gl.GetShaderiv(shader, gl.INFO_LOG_LENGTH, &n)
+		log := strings.Repeat("\x00", int(n)+1)
+		gl.GetShaderInfoLog(shader, n, nil, gl.Str(log))
+		return 0, fmt.Errorf("render2d: shader compile failed: %s", log)
+	}
+	return shader, nil
+}

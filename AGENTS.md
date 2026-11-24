@@ -6,10 +6,10 @@
 
 ```powershell
 # ядро без cgo
-go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/...
+go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/... ./engine/scene/... ./engine/assets/...
 
 # ядро + тесты
-go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/...
+go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/... ./engine/scene/... ./engine/assets/...
 
 # GL-пример (нужен MinGW-w64 и gcc в PATH)
 go build ./backend/gl/... ./examples
@@ -35,6 +35,8 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `platform/` — контракт окна (`platform.Window`), независимый от GLFW и GL.
 - `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
 - `examples/` — демо; ассеты в `examples/assets`.
+- `engine/` — импортированное ядро Moon; переходная структура, новые пакеты `scene/assets/render2d`.
+- `cmd/editor/` — первый редактор на MGUI: окно, игровой FBO, `c.Image`.
 - `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
 - `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
 

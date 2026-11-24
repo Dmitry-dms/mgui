@@ -20,6 +20,16 @@ Immediate-mode GUI для Go поверх OpenGL. Не обёртка над Dea
 go run ./examples
 ```
 
+Редактор движка (первый вертикальный срез):
+
+```powershell
+go run ./cmd/editor
+# скриншот без ручного клика
+go run ./cmd/editor -screenshot docs/editor.png -frames 5
+```
+
+Первый срез редактора: [`docs/editor.png`](docs/editor.png).
+
 Сборка без запуска:
 
 ```powershell
