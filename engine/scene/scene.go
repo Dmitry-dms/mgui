@@ -3,14 +3,97 @@
 package scene
 
 import (
+	"math"
+
 	"github.com/Dmitry-dms/mgui/engine/physics2d"
 	"github.com/go-gl/mathgl/mgl32"
 )
 
 // Transform is a 2D transform in world pixels (origin at the bottom-left).
+// Rotation is in degrees around the object's center.
 type Transform struct {
 	Position mgl32.Vec2
 	Scale    mgl32.Vec2
+	Rotation float32
+}
+
+// Center returns the rotation/scale pivot.
+func (t Transform) Center() mgl32.Vec2 {
+	return t.Position.Add(t.Scale.Mul(0.5))
+}
+
+// Corners returns the rotated corners in bottom-left, bottom-right, top-right,
+// top-left order.
+func (t Transform) Corners() [4]mgl32.Vec2 {
+	center := t.Center()
+	half := t.Scale.Mul(0.5)
+	local := [4]mgl32.Vec2{
+		{-half.X(), -half.Y()},
+		{half.X(), -half.Y()},
+		{half.X(), half.Y()},
+		{-half.X(), half.Y()},
+	}
+	if t.Rotation == 0 {
+		return [4]mgl32.Vec2{
+			t.Position,
+			{t.Position.X() + t.Scale.X(), t.Position.Y()},
+			{t.Position.X() + t.Scale.X(), t.Position.Y() + t.Scale.Y()},
+			{t.Position.X(), t.Position.Y() + t.Scale.Y()},
+		}
+	}
+	rad := float64(t.Rotation) * math.Pi / 180
+	cos, sin := float32(math.Cos(rad)), float32(math.Sin(rad))
+	var out [4]mgl32.Vec2
+	for i, p := range local {
+		out[i] = mgl32.Vec2{
+			center.X() + p.X()*cos - p.Y()*sin,
+			center.Y() + p.X()*sin + p.Y()*cos,
+		}
+	}
+	return out
+}
+
+// LocalPoint converts a world point into the unrotated local space where the
+// object center is the origin. Useful for hit testing.
+func (t Transform) LocalPoint(p mgl32.Vec2) mgl32.Vec2 {
+	d := p.Sub(t.Center())
+	if t.Rotation == 0 {
+		return d
+	}
+	rad := -float64(t.Rotation) * math.Pi / 180
+	cos, sin := float32(math.Cos(rad)), float32(math.Sin(rad))
+	return mgl32.Vec2{d.X()*cos - d.Y()*sin, d.X()*sin + d.Y()*cos}
+}
+
+// Contains reports whether a world point lies inside the rotated rectangle.
+func (t Transform) Contains(p mgl32.Vec2) bool {
+	if t.Scale.X() <= 0 || t.Scale.Y() <= 0 {
+		return false
+	}
+	local := t.LocalPoint(p)
+	return math.Abs(float64(local.X())) <= float64(t.Scale.X()/2) &&
+		math.Abs(float64(local.Y())) <= float64(t.Scale.Y()/2)
+}
+
+// AABB returns the axis-aligned bounds of the rotated rectangle.
+func (t Transform) AABB() (min, max mgl32.Vec2) {
+	corners := t.Corners()
+	min, max = corners[0], corners[0]
+	for _, p := range corners[1:] {
+		if p.X() < min.X() {
+			min[0] = p.X()
+		}
+		if p.Y() < min.Y() {
+			min[1] = p.Y()
+		}
+		if p.X() > max.X() {
+			max[0] = p.X()
+		}
+		if p.Y() > max.Y() {
+			max[1] = p.Y()
+		}
+	}
+	return min, max
 }
 
 // Sprite is a textured quad description. Texture is a key in an asset store;

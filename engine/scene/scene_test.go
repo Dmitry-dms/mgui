@@ -32,6 +32,36 @@ func TestSpriteDefaults(t *testing.T) {
 	}
 }
 
+func TestTransformRotation(t *testing.T) {
+	tr := Transform{
+		Position: mgl32.Vec2{0, 0},
+		Scale:    mgl32.Vec2{10, 20},
+		Rotation: 90,
+	}
+	if got := tr.Center(); got != (mgl32.Vec2{5, 10}) {
+		t.Fatalf("center = %v", got)
+	}
+
+	corners := tr.Corners()
+	want := [4]mgl32.Vec2{{15, 5}, {15, 15}, {-5, 15}, {-5, 5}}
+	for i := range corners {
+		if delta := corners[i].Sub(want[i]).Len(); delta > 1e-4 {
+			t.Fatalf("corner %d = %v, want %v", i, corners[i], want[i])
+		}
+	}
+
+	min, max := tr.AABB()
+	if min != (mgl32.Vec2{-5, 5}) || max != (mgl32.Vec2{15, 15}) {
+		t.Fatalf("aabb = %v..%v", min, max)
+	}
+	if !tr.Contains(mgl32.Vec2{5, 10}) {
+		t.Fatal("center must be inside")
+	}
+	if tr.Contains(mgl32.Vec2{0, 0}) {
+		t.Fatal("unrotated corner must be outside after 90 degree rotation")
+	}
+}
+
 func TestWorldCloneIsIndependent(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(320, 180)

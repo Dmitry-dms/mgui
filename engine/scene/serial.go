@@ -28,6 +28,7 @@ type ObjectData struct {
 	Name     string      `json:"name"`
 	Position [2]float32  `json:"position"`
 	Scale    [2]float32  `json:"scale"`
+	Rotation float32     `json:"rotation,omitempty"`
 	Velocity [2]float32  `json:"velocity,omitempty"`
 	Solid    bool        `json:"solid,omitempty"`
 	Sprite   *SpriteData `json:"sprite,omitempty"`
@@ -55,6 +56,7 @@ func (w *World) Document() Document {
 			Name:     obj.Name,
 			Position: [2]float32{obj.Transform.Position.X(), obj.Transform.Position.Y()},
 			Scale:    [2]float32{obj.Transform.Scale.X(), obj.Transform.Scale.Y()},
+			Rotation: obj.Transform.Rotation,
 			Velocity: [2]float32{obj.Velocity.X(), obj.Velocity.Y()},
 			Solid:    obj.Solid,
 		}
@@ -131,6 +133,7 @@ func (d Document) World() *World {
 		}
 		obj := NewGameObject(od.Name, mgl32.Vec2{od.Position[0], od.Position[1]},
 			mgl32.Vec2{od.Scale[0], od.Scale[1]})
+		obj.Transform.Rotation = od.Rotation
 		obj.Velocity = mgl32.Vec2{od.Velocity[0], od.Velocity[1]}
 		obj.Solid = od.Solid
 		if od.Sprite != nil {

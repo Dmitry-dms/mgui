@@ -16,6 +16,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.Sprite = NewSprite("mario")
 	obj.Sprite.Color = mgl32.Vec4{1, 0.5, 0.25, 0.75}
 	obj.Sprite.Z = 3
+	obj.Transform.Rotation = 45
 	obj.Velocity = mgl32.Vec2{80, 60}
 	obj.Solid = true
 	w.Add(obj)
@@ -40,7 +41,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if o.ID != obj.ID || o.Name != obj.Name {
 		t.Fatalf("identity lost: id=%d name=%q", o.ID, o.Name)
 	}
-	if o.Transform.Position != obj.Transform.Position || o.Transform.Scale != obj.Transform.Scale {
+	if o.Transform.Position != obj.Transform.Position || o.Transform.Scale != obj.Transform.Scale ||
+		o.Transform.Rotation != obj.Transform.Rotation {
 		t.Fatalf("transform = %+v", o.Transform)
 	}
 	if o.Velocity != obj.Velocity || o.Solid != obj.Solid {

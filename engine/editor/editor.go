@@ -75,22 +75,27 @@ const (
 	gizmoNone gizmoMode = iota
 	gizmoMove
 	gizmoScale
+	gizmoRotate
 )
 
 // objectStart remembers an object's transform at the beginning of a drag.
 type objectStart struct {
-	object *scene.GameObject
-	pos    mgl32.Vec2
-	scale  mgl32.Vec2
+	object   *scene.GameObject
+	pos      mgl32.Vec2
+	scale    mgl32.Vec2
+	rotation float32
 }
 
 // gizmoDrag tracks an in-progress viewport manipulation.
 type gizmoDrag struct {
-	mode       gizmoMode
-	handle     int
-	object     *scene.GameObject
-	startMouse mgl32.Vec2
-	starts     []objectStart
+	mode          gizmoMode
+	handle        int
+	object        *scene.GameObject
+	startMouse    mgl32.Vec2
+	starts        []objectStart
+	center        mgl32.Vec2
+	startRotation float32
+	startAngle    float32
 }
 
 // marqueeDrag tracks rubber-band selection in world coordinates.
@@ -171,14 +176,19 @@ func (e *Editor) RenderGame() {
 			if i == 0 {
 				clr = selectionColor
 			}
-			e.Renderer.DrawOutline(obj.Transform.Position, obj.Transform.Scale, 2/zoom, clr)
+			e.drawTransformOutline(obj, 2/zoom, clr)
 		}
 		if len(e.selectionList()) == 1 && e.Selected != nil {
 			hs := 8 / zoom
-			for _, corner := range objectCorners(e.Selected.Transform.Position, e.Selected.Transform.Scale) {
+			for _, corner := range e.Selected.Transform.Corners() {
 				e.Renderer.DrawFill(corner.Sub(mgl32.Vec2{hs / 2, hs / 2}),
 					mgl32.Vec2{hs, hs}, handleColor)
 			}
+			top := e.rotationHandleBase(e.Selected)
+			handle := e.rotationHandlePos(e.Selected)
+			e.Renderer.DrawLine(top, handle, 1/zoom, handleColor)
+			e.Renderer.DrawFill(handle.Sub(mgl32.Vec2{hs / 2, hs / 2}),
+				mgl32.Vec2{hs, hs}, handleColor)
 		}
 		if e.marquee.active {
 			min, size := marqueeRect(e.marquee.start, e.marquee.current)
@@ -519,6 +529,10 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		e.nudgeSelected(0, 1, shift)
 	case ui.GuiKey_DownArrow:
 		e.nudgeSelected(0, -1, shift)
+	case ui.GuiKey_LeftBracket:
+		e.rotateSelected(-15)
+	case ui.GuiKey_RightBracket:
+		e.rotateSelected(15)
 	case ui.GuiKey_F:
 		e.FitView()
 	case ui.GuiKey_G:
@@ -650,6 +664,19 @@ func (e *Editor) PasteClipboard() bool {
 	e.setSelection(copies...)
 	e.Status = fmt.Sprintf("pasted %d", len(copies))
 	return true
+}
+
+// rotateSelected adds delta degrees to every selected object.
+func (e *Editor) rotateSelected(delta float32) {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
+		return
+	}
+	e.captureUndo()
+	for _, obj := range selected {
+		obj.Transform.Rotation = normalizeAngle(obj.Transform.Rotation + delta)
+	}
+	e.Status = "rotated"
 }
 
 // nudgeSelected moves the selection by 1 or 10 pixels.
@@ -813,6 +840,18 @@ func (e *Editor) handleViewportMouse(io *ui.Io, clicked bool) {
 
 		world := e.worldAt(io.MousePos.X, io.MousePos.Y)
 		if len(e.selectionList()) == 1 && e.Selected != nil {
+			center := e.Selected.Transform.Center()
+			if e.rotationHandlePos(e.Selected).Sub(world).Len() <= 10/e.zoom() {
+				e.drag = gizmoDrag{
+					mode:          gizmoRotate,
+					object:        e.Selected,
+					startMouse:    world,
+					center:        center,
+					startRotation: e.Selected.Transform.Rotation,
+					startAngle:    angleAt(center, world),
+				}
+				return
+			}
 			if handle, ok := handleAt(e.Selected, world, 9/e.zoom()); ok {
 				e.drag = gizmoDrag{
 					mode:       gizmoScale,
@@ -879,10 +918,15 @@ func (e *Editor) handleViewportMouse(io *ui.Io, clicked bool) {
 		}
 	case gizmoScale:
 		start := e.drag.starts[0]
-		anchor := objectCorners(start.pos, start.scale)[(e.drag.handle+2)%4]
-		pos, size := resizeFromAnchor(anchor, world, 8)
+		pos, size := resizeObject(start, e.drag.handle, world, 8)
 		start.object.Transform.Position = pos
 		start.object.Transform.Scale = size
+	case gizmoRotate:
+		rotation := e.drag.startRotation + float32((angleAt(e.drag.center, world)-e.drag.startAngle)*180/math.Pi)
+		if io.IsKeyModPressed(ui.ModShift) {
+			rotation = float32(math.Round(float64(rotation)/15) * 15)
+		}
+		e.drag.object.Transform.Rotation = normalizeAngle(rotation)
 	}
 }
 
@@ -891,12 +935,83 @@ func (e *Editor) dragStarts() []objectStart {
 	starts := make([]objectStart, 0, len(list))
 	for _, obj := range list {
 		starts = append(starts, objectStart{
-			object: obj,
-			pos:    obj.Transform.Position,
-			scale:  obj.Transform.Scale,
+			object:   obj,
+			pos:      obj.Transform.Position,
+			scale:    obj.Transform.Scale,
+			rotation: obj.Transform.Rotation,
 		})
 	}
 	return starts
+}
+
+func angleAt(center, point mgl32.Vec2) float32 {
+	d := point.Sub(center)
+	return float32(math.Atan2(float64(d.Y()), float64(d.X())))
+}
+
+func normalizeAngle(deg float32) float32 {
+	for deg < 0 {
+		deg += 360
+	}
+	for deg >= 360 {
+		deg -= 360
+	}
+	return deg
+}
+
+// resizeObject resizes an object from a handle while keeping the opposite
+// corner fixed. Rotation is handled in local space.
+func resizeObject(start objectStart, handle int, mouse mgl32.Vec2, minSize float32) (mgl32.Vec2, mgl32.Vec2) {
+	signs := [4][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}
+	sx, sy := signs[handle][0], signs[handle][1]
+
+	center := start.pos.Add(start.scale.Mul(0.5))
+	rad := float64(start.rotation) * math.Pi / 180
+	cos, sin := float32(math.Cos(rad)), float32(math.Sin(rad))
+
+	ax := -sx * start.scale.X() / 2
+	ay := -sy * start.scale.Y() / 2
+	anchor := mgl32.Vec2{
+		center.X() + ax*cos - ay*sin,
+		center.Y() + ax*sin + ay*cos,
+	}
+
+	dx, dy := mouse.X()-anchor.X(), mouse.Y()-anchor.Y()
+	localX := dx*cos + dy*sin
+	localY := -dx*sin + dy*cos
+
+	width := float32(math.Max(float64(minSize), math.Abs(float64(localX))))
+	height := float32(math.Max(float64(minSize), math.Abs(float64(localY))))
+	cx, cy := sx*width/2, sy*height/2
+	newCenter := mgl32.Vec2{
+		anchor.X() + cx*cos - cy*sin,
+		anchor.Y() + cx*sin + cy*cos,
+	}
+	return mgl32.Vec2{newCenter.X() - width/2, newCenter.Y() - height/2},
+		mgl32.Vec2{width, height}
+}
+
+func (e *Editor) rotationHandleBase(obj *scene.GameObject) mgl32.Vec2 {
+	corners := obj.Transform.Corners()
+	return corners[2].Add(corners[3]).Mul(0.5)
+}
+
+func (e *Editor) rotationHandlePos(obj *scene.GameObject) mgl32.Vec2 {
+	base := e.rotationHandleBase(obj)
+	dir := base.Sub(obj.Transform.Center())
+	length := dir.Len()
+	if length == 0 {
+		dir = mgl32.Vec2{0, 1}
+		length = 1
+	}
+	return base.Add(dir.Mul(28 / e.zoom() / length))
+}
+
+func (e *Editor) drawTransformOutline(obj *scene.GameObject, thickness float32, clr mgl32.Vec4) {
+	corners := obj.Transform.Corners()
+	for i := 0; i < 4; i++ {
+		e.Renderer.DrawLine(corners[i], corners[(i+1)%4], thickness, clr)
+	}
 }
 
 func (e *Editor) moveDrag(world mgl32.Vec2) gizmoDrag {
@@ -944,32 +1059,29 @@ func objectBounds(objects []*scene.GameObject) (min, max mgl32.Vec2) {
 	if len(objects) == 0 {
 		return mgl32.Vec2{}, mgl32.Vec2{}
 	}
-	min = objects[0].Transform.Position
-	max = min.Add(objects[0].Transform.Scale)
+	min, max = objects[0].Transform.AABB()
 	for _, obj := range objects[1:] {
-		pos := obj.Transform.Position
-		end := pos.Add(obj.Transform.Scale)
-		if pos.X() < min.X() {
-			min[0] = pos.X()
+		objMin, objMax := obj.Transform.AABB()
+		if objMin.X() < min.X() {
+			min[0] = objMin.X()
 		}
-		if pos.Y() < min.Y() {
-			min[1] = pos.Y()
+		if objMin.Y() < min.Y() {
+			min[1] = objMin.Y()
 		}
-		if end.X() > max.X() {
-			max[0] = end.X()
+		if objMax.X() > max.X() {
+			max[0] = objMax.X()
 		}
-		if end.Y() > max.Y() {
-			max[1] = end.Y()
+		if objMax.Y() > max.Y() {
+			max[1] = objMax.Y()
 		}
 	}
 	return min, max
 }
 
 func objectIntersects(obj *scene.GameObject, min, size mgl32.Vec2) bool {
-	pos := obj.Transform.Position
-	scale := obj.Transform.Scale
-	return min.X() <= pos.X()+scale.X() && pos.X() <= min.X()+size.X() &&
-		min.Y() <= pos.Y()+scale.Y() && pos.Y() <= min.Y()+size.Y()
+	objMin, objMax := obj.Transform.AABB()
+	return min.X() <= objMax.X() && objMin.X() <= min.X()+size.X() &&
+		min.Y() <= objMax.Y() && objMin.Y() <= min.Y()+size.Y()
 }
 
 func (e *Editor) worldAt(x, y float32) mgl32.Vec2 {
@@ -1015,14 +1127,11 @@ func objectCorners(pos, scale mgl32.Vec2) [4]mgl32.Vec2 {
 }
 
 func pointInObject(obj *scene.GameObject, p mgl32.Vec2) bool {
-	pos := obj.Transform.Position
-	size := obj.Transform.Scale
-	return p.X() >= pos.X() && p.X() <= pos.X()+size.X() &&
-		p.Y() >= pos.Y() && p.Y() <= pos.Y()+size.Y()
+	return obj.Transform.Contains(p)
 }
 
 func handleAt(obj *scene.GameObject, p mgl32.Vec2, radius float32) (int, bool) {
-	for i, corner := range objectCorners(obj.Transform.Position, obj.Transform.Scale) {
+	for i, corner := range obj.Transform.Corners() {
 		if corner.Sub(p).Len() <= radius {
 			return i, true
 		}
@@ -1162,6 +1271,10 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, 0, 800)
 	c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)
 	c.DragFloat2("scale", &obj.Transform.Scale[0], &obj.Transform.Scale[1], 1, 1, 300)
+	c.Text("inspector-rotation", "Rotation", ui.DefaultTextFlag)
+	rotation := obj.Transform.Rotation
+	c.DragFloat("rotation", &rotation, 0.5, 0, 360)
+	obj.Transform.Rotation = normalizeAngle(rotation)
 
 	if obj.Sprite != nil {
 		c.Text("inspector-color", "Color", ui.DefaultTextFlag)

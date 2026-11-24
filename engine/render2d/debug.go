@@ -68,6 +68,11 @@ func (r *Renderer) DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl3
 	appendLine(&r.scratchVerts, &r.scratchIndices, d, a, thickness, clr)
 }
 
+// DrawLine queues a world-space line segment.
+func (r *Renderer) DrawLine(a, b mgl32.Vec2, thickness float32, clr mgl32.Vec4) {
+	appendLine(&r.scratchVerts, &r.scratchIndices, a, b, thickness, clr)
+}
+
 // DrawFill queues a filled world-space rectangle, for example a gizmo handle.
 func (r *Renderer) DrawFill(min, size mgl32.Vec2, clr mgl32.Vec4) {
 	if size.X() <= 0 || size.Y() <= 0 {

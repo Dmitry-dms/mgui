@@ -296,6 +296,42 @@ func TestHandleAtCorners(t *testing.T) {
 	}
 }
 
+func TestResizeObjectRotatedKeepsAnchor(t *testing.T) {
+	start := objectStart{
+		pos:      mgl32.Vec2{0, 0},
+		scale:    mgl32.Vec2{10, 10},
+		rotation: 90,
+	}
+	startTransform := scene.Transform{Position: start.pos, Scale: start.scale, Rotation: start.rotation}
+	anchor := startTransform.Corners()[2]
+
+	pos, size := resizeObject(start, 0, mgl32.Vec2{-5, 10}, 8)
+	got := scene.Transform{Position: pos, Scale: size, Rotation: 90}.Corners()[2]
+	if delta := got.Sub(anchor).Len(); delta > 1e-4 {
+		t.Fatalf("anchor moved: %v -> %v (pos=%v size=%v)", anchor, got, pos, size)
+	}
+}
+
+func TestResizeObjectUnrotatedMatchesAnchorResize(t *testing.T) {
+	start := objectStart{pos: mgl32.Vec2{10, 20}, scale: mgl32.Vec2{40, 60}}
+	mouse := mgl32.Vec2{80, 110}
+
+	wantPos, wantSize := resizeFromAnchor(start.pos, mouse, 8)
+	gotPos, gotSize := resizeObject(start, 2, mouse, 8)
+	if gotPos != wantPos || gotSize != wantSize {
+		t.Fatalf("resize = %v %v, want %v %v", gotPos, gotSize, wantPos, wantSize)
+	}
+}
+
+func TestNormalizeAngle(t *testing.T) {
+	cases := map[float32]float32{-45: 315, 0: 0, 359: 359, 360: 0, 405: 45, 720: 0}
+	for in, want := range cases {
+		if got := normalizeAngle(in); got != want {
+			t.Fatalf("normalizeAngle(%v) = %v, want %v", in, got, want)
+		}
+	}
+}
+
 func TestEditorTogglePlay(t *testing.T) {
 	e := newTestEditor(t)
 	e.TogglePlay()

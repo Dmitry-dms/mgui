@@ -195,6 +195,7 @@ type SceneRenderer interface {
 	DrawGrid(camera *Camera, step float32, clr mgl32.Vec4)
 	DrawAxes(camera *Camera, xColor, yColor mgl32.Vec4)
 	DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl32.Vec4)
+	DrawLine(a, b mgl32.Vec2, thickness float32, clr mgl32.Vec4)
 	DrawFill(min, size mgl32.Vec2, clr mgl32.Vec4)
 	Flush(camera *Camera)
 	End()
@@ -298,10 +299,7 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 			})
 		}
 
-		x0 := obj.Transform.Position.X()
-		y0 := obj.Transform.Position.Y()
-		x1 := x0 + obj.Transform.Scale.X()
-		y1 := y0 + obj.Transform.Scale.Y()
+		corners := obj.Transform.Corners()
 		uv := obj.Sprite.UV
 		clr := obj.Sprite.Color
 		if clr == (mgl32.Vec4{}) {
@@ -310,10 +308,10 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 
 		base := uint32(len(vertices) / 8)
 		vertices = append(vertices,
-			x0, y0, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
-			x1, y0, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],
-			x1, y1, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[3],
-			x0, y1, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[3],
+			corners[0].X(), corners[0].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
+			corners[1].X(), corners[1].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],
+			corners[2].X(), corners[2].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[3],
+			corners[3].X(), corners[3].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[3],
 		)
 		indices = append(indices, base, base+1, base+2, base, base+2, base+3)
 		batches[len(batches)-1].indexCount += 6
