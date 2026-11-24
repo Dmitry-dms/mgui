@@ -25,6 +25,7 @@ type GameObject struct {
 	Name      string
 	Transform Transform
 	Sprite    *Sprite
+	Velocity  mgl32.Vec2
 }
 
 // NewGameObject builds an object with a default white color and a full UV.
@@ -48,11 +49,18 @@ func NewSprite(texture string) *Sprite {
 type World struct {
 	objects []*GameObject
 	nextID  int
+	// Bounds is the play area for simple velocity integration (0,0 disables it).
+	Bounds mgl32.Vec2
 }
 
 // NewWorld creates an empty world.
 func NewWorld() *World {
 	return &World{}
+}
+
+// SetBounds sets the play area used for bouncing objects.
+func (w *World) SetBounds(width, height float32) {
+	w.Bounds = mgl32.Vec2{width, height}
 }
 
 // Add appends an object and assigns a stable ID.
@@ -71,9 +79,31 @@ func (w *World) Objects() []*GameObject {
 	return w.objects
 }
 
-// Update advances the world. It is a no-op until behaviours are introduced.
+// Update integrates simple velocities and bounces objects inside Bounds.
 func (w *World) Update(dt float32) {
 	for _, obj := range w.objects {
-		_ = obj
+		if obj.Velocity.LenSqr() == 0 {
+			continue
+		}
+		obj.Transform.Position = obj.Transform.Position.Add(obj.Velocity.Mul(dt))
+
+		if w.Bounds.X() > 0 && w.Bounds.Y() > 0 {
+			if obj.Transform.Position.X() < 0 {
+				obj.Transform.Position[0] = 0
+				obj.Velocity[0] = -obj.Velocity[0]
+			}
+			if obj.Transform.Position.X()+obj.Transform.Scale.X() > w.Bounds.X() {
+				obj.Transform.Position[0] = w.Bounds.X() - obj.Transform.Scale.X()
+				obj.Velocity[0] = -obj.Velocity[0]
+			}
+			if obj.Transform.Position.Y() < 0 {
+				obj.Transform.Position[1] = 0
+				obj.Velocity[1] = -obj.Velocity[1]
+			}
+			if obj.Transform.Position.Y()+obj.Transform.Scale.Y() > w.Bounds.Y() {
+				obj.Transform.Position[1] = w.Bounds.Y() - obj.Transform.Scale.Y()
+				obj.Velocity[1] = -obj.Velocity[1]
+			}
+		}
 	}
 }

@@ -122,18 +122,50 @@ func (e *Editor) drawHierarchy(c *ui.UiContext) {
 func (e *Editor) drawViewport(c *ui.UiContext) {
 	c.BeginWindow("Viewport", &e.openViewport)
 	c.Text("viewport-title", "Game view", ui.DefaultTextFlag)
-	c.Image("viewport-image", 800, 450, e.Target.Texture())
+	if c.Image("viewport-image", 800, 450, e.Target.Texture()) {
+		if w, ok := c.GetWidget("viewport-image"); ok {
+			b := w.BoundingBox()
+			mx := c.GetIo().MousePos.X - b[0]
+			my := 450 - (c.GetIo().MousePos.Y - b[1])
+			e.selectAt(mx, my)
+		}
+	}
 	c.EndWindow()
+}
+
+func (e *Editor) selectAt(x, y float32) {
+	var best *scene.GameObject
+	bestZ := -1 << 31
+	for _, obj := range e.World.Objects() {
+		if obj.Sprite == nil {
+			continue
+		}
+		p := obj.Transform.Position
+		s := obj.Transform.Scale
+		if x >= p.X() && x <= p.X()+s.X() && y >= p.Y() && y <= p.Y()+s.Y() {
+			if obj.Sprite.Z >= bestZ {
+				best = obj
+				bestZ = obj.Sprite.Z
+			}
+		}
+	}
+	e.Selected = best
 }
 
 func (e *Editor) drawAssets(c *ui.UiContext) {
 	c.BeginWindow("Assets", &e.openAssets)
 	c.Text("assets-title", "Assets", ui.DefaultTextFlag)
-	for _, key := range e.Store.Keys() {
-		if c.Button("asset-"+key, ui.Label(key), ui.Size(120, 30)) {
-			e.spawn(key)
+	c.Row("assets-row", widgets.NoAlign, func() {
+		for _, key := range e.Store.Keys() {
+			tex, ok := e.Store.Get(key)
+			if !ok {
+				continue
+			}
+			if c.Image("asset-"+key, 64, 64, tex) {
+				e.spawn(key)
+			}
 		}
-	}
+	})
 	c.EndWindow()
 }
 
@@ -141,6 +173,7 @@ func (e *Editor) spawn(key string) {
 	name := key
 	obj := scene.NewGameObject(name, mgl32.Vec2{160, 160}, mgl32.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite(key)
+	obj.Velocity = mgl32.Vec2{80, 60}
 	e.World.Add(obj)
 	e.Selected = obj
 }

@@ -31,3 +31,23 @@ func TestSpriteDefaults(t *testing.T) {
 		t.Fatalf("color = %v", s.Color)
 	}
 }
+
+func TestWorldVelocityAndBounce(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(100, 100)
+	obj := NewGameObject("box", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})
+	obj.Velocity = mgl32.Vec2{50, 10}
+	w.Add(obj)
+
+	w.Update(1)
+	if obj.Transform.Position != (mgl32.Vec2{50, 10}) {
+		t.Fatalf("position = %v, want (50,10)", obj.Transform.Position)
+	}
+	w.Update(2) // 50 + 100 -> clamp to 90, bounce
+	if obj.Transform.Position.X() != 90 || obj.Velocity.X() >= 0 {
+		t.Fatalf("after bounce position=%v velocity=%v", obj.Transform.Position, obj.Velocity)
+	}
+	if obj.Transform.Position.Y()+obj.Transform.Scale.Y() > 100 {
+		t.Fatalf("object left the bounds: %v", obj.Transform.Position)
+	}
+}

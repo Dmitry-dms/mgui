@@ -28,6 +28,7 @@ var (
 	frames     = flag.Int("frames", 5, "frames to render before the screenshot")
 	width      = flag.Int("width", 1600, "window width")
 	height     = flag.Int("height", 900, "window height")
+	play       = flag.Bool("play", false, "start in play mode")
 )
 
 func init() {
@@ -92,8 +93,10 @@ func main() {
 	}
 
 	world := scene.NewWorld()
+	world.SetBounds(800, 450)
 	obj := scene.NewGameObject("Mario", mgl32.Vec2{100, 100}, mgl32.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite("mario")
+	obj.Velocity = mgl32.Vec2{80, 60}
 	world.Add(obj)
 
 	gfx, err := render2d.NewRenderer()
@@ -111,6 +114,7 @@ func main() {
 
 	ed := editor.New(world, store, target, camera, gfx)
 	ed.Selected = obj
+	ed.Playing = *play
 	ed.SetupWindows(uiCtx)
 
 	win.OnResize(func(w, h int) {
