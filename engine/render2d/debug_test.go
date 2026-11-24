@@ -1,0 +1,59 @@
+package render2d
+
+import (
+	"testing"
+
+	"github.com/go-gl/mathgl/mgl32"
+)
+
+func TestCameraFitToBounds(t *testing.T) {
+	c := NewCamera()
+	c.FitToBounds(mgl32.Vec2{800, 450}, 800, 450, 0)
+	if c.Zoom != 1 || c.Position != (mgl32.Vec2{0, 0}) {
+		t.Fatalf("fit = zoom %v pos %v, want zoom 1 pos (0,0)", c.Zoom, c.Position)
+	}
+
+	c.FitToBounds(mgl32.Vec2{800, 450}, 1600, 900, 0)
+	if c.Zoom != 2 {
+		t.Fatalf("zoom = %v, want 2", c.Zoom)
+	}
+	min, max := c.ViewBounds(1600, 900)
+	if min != (mgl32.Vec2{0, 0}) || max != (mgl32.Vec2{800, 450}) {
+		t.Fatalf("view = %v..%v", min, max)
+	}
+}
+
+func TestAppendLineBuildsQuad(t *testing.T) {
+	var verts []float32
+	var indices []uint32
+	appendLine(&verts, &indices,
+		mgl32.Vec2{10, 20}, mgl32.Vec2{110, 20}, 2, mgl32.Vec4{1, 1, 1, 1})
+
+	if len(verts) != 4*8 {
+		t.Fatalf("vertices = %d, want %d", len(verts), 4*8)
+	}
+	if len(indices) != 6 {
+		t.Fatalf("indices = %d, want 6", len(indices))
+	}
+	// The quad is 2 units tall and centered on y=20.
+	for i := 0; i < len(verts); i += 8 {
+		y := verts[i+1]
+		if y != 19 && y != 21 {
+			t.Fatalf("vertex %d y = %v, want 19 or 21", i/8, y)
+		}
+	}
+}
+
+func TestCameraViewBounds(t *testing.T) {
+	c := NewCamera()
+	c.Position = mgl32.Vec2{100, 50}
+	c.Zoom = 2
+
+	min, max := c.ViewBounds(800, 450)
+	if min != (mgl32.Vec2{100, 50}) {
+		t.Fatalf("min = %v", min)
+	}
+	if max != (mgl32.Vec2{500, 275}) {
+		t.Fatalf("max = %v", max)
+	}
+}

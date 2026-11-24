@@ -57,6 +57,44 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 	}
 }
 
+func TestWorldResolvesSolidCollisions(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	a := NewGameObject("a", mgl32.Vec2{0, 0}, mgl32.Vec2{20, 20})
+	b := NewGameObject("b", mgl32.Vec2{30, 0}, mgl32.Vec2{20, 20})
+	a.Solid, b.Solid = true, true
+	a.Velocity = mgl32.Vec2{100, 0}
+	b.Velocity = mgl32.Vec2{-100, 0}
+	w.Add(a)
+	w.Add(b)
+
+	w.Update(0.1)
+
+	if a.Transform.Position.X()+a.Transform.Scale.X() > b.Transform.Position.X() {
+		t.Fatalf("solid objects still overlap: a=%v b=%v", a.Transform.Position, b.Transform.Position)
+	}
+	if a.Velocity.X() >= 0 || b.Velocity.X() <= 0 {
+		t.Fatalf("collision did not reflect velocities: %v %v", a.Velocity, b.Velocity)
+	}
+}
+
+func TestWorldNonSolidObjectsPassThrough(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	a := NewGameObject("a", mgl32.Vec2{0, 0}, mgl32.Vec2{20, 20})
+	b := NewGameObject("b", mgl32.Vec2{30, 0}, mgl32.Vec2{20, 20})
+	a.Velocity = mgl32.Vec2{100, 0}
+	b.Velocity = mgl32.Vec2{-100, 0}
+	w.Add(a)
+	w.Add(b)
+
+	w.Update(0.1)
+
+	if a.Velocity.X() != 100 || b.Velocity.X() != -100 {
+		t.Fatalf("non-solid objects collided: %v %v", a.Velocity, b.Velocity)
+	}
+}
+
 func TestWorldVelocityAndBounce(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(100, 100)

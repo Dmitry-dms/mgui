@@ -10,11 +10,13 @@ Phase 0 status:
 - remaining engine packages build as part of the main module;
 - imgui, SDL2 and the imgui demo/platform layers are gone.
 
-Phase 1 progress:
+Phase 2–3 progress:
 
-- `engine/scene`, `engine/assets`, `engine/render2d` and `engine/app` exist;
-- `engine/physics2d` is public;
-- `cmd/editor` shows one sprite rendered into an sRGB FBO via `c.Image`;
+- `engine/scene`, `engine/assets`, `engine/render2d` and `engine/app` are public;
+- `engine/physics2d` has an AABB solver used by `scene.World`;
+- scenes save/load as versioned JSON with stable IDs (`engine/saves/first.txt`);
+- the editor renders into an sRGB FBO shown by `c.ImageAspect`, with grid, axes,
+  selection frame, collider debug outlines, camera pan/zoom/fit and hotkeys;
 - old `engine/internal/...` and `engine/pkg/gogl` remain transitional.
 
 See [`../docs/ENGINE_MERGE_PLAN.md`](../docs/ENGINE_MERGE_PLAN.md) for the full

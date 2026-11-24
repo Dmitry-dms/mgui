@@ -1,0 +1,225 @@
+package scene
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/go-gl/mathgl/mgl32"
+)
+
+// SerialVersion is the current scene document version. Version 1 was the
+// legacy "array of game objects" written by the Moon editor.
+const SerialVersion = 2
+
+// Document is the versioned, human-readable scene format.
+type Document struct {
+	Version int          `json:"version"`
+	Bounds  [2]float32   `json:"bounds"`
+	NextID  int          `json:"next_id"`
+	Objects []ObjectData `json:"objects"`
+}
+
+// ObjectData is the serialized form of a GameObject.
+type ObjectData struct {
+	ID       int         `json:"id"`
+	Name     string      `json:"name"`
+	Position [2]float32  `json:"position"`
+	Scale    [2]float32  `json:"scale"`
+	Velocity [2]float32  `json:"velocity,omitempty"`
+	Solid    bool        `json:"solid,omitempty"`
+	Sprite   *SpriteData `json:"sprite,omitempty"`
+}
+
+// SpriteData is the serialized form of a Sprite.
+type SpriteData struct {
+	Texture string     `json:"texture"`
+	UV      [4]float32 `json:"uv"`
+	Color   [4]float32 `json:"color"`
+	Z       int        `json:"z"`
+}
+
+// Document returns a snapshot of the world in the current format.
+func (w *World) Document() Document {
+	doc := Document{
+		Version: SerialVersion,
+		Bounds:  [2]float32{w.Bounds.X(), w.Bounds.Y()},
+		NextID:  w.nextID,
+		Objects: make([]ObjectData, 0, len(w.objects)),
+	}
+	for _, obj := range w.objects {
+		od := ObjectData{
+			ID:       obj.ID,
+			Name:     obj.Name,
+			Position: [2]float32{obj.Transform.Position.X(), obj.Transform.Position.Y()},
+			Scale:    [2]float32{obj.Transform.Scale.X(), obj.Transform.Scale.Y()},
+			Velocity: [2]float32{obj.Velocity.X(), obj.Velocity.Y()},
+			Solid:    obj.Solid,
+		}
+		if obj.Sprite != nil {
+			od.Sprite = &SpriteData{
+				Texture: obj.Sprite.Texture,
+				UV:      obj.Sprite.UV,
+				Color:   [4]float32{obj.Sprite.Color.X(), obj.Sprite.Color.Y(), obj.Sprite.Color.Z(), obj.Sprite.Color.W()},
+				Z:       obj.Sprite.Z,
+			}
+		}
+		doc.Objects = append(doc.Objects, od)
+	}
+	return doc
+}
+
+// Save writes the world as a versioned JSON document.
+func (w *World) Save(path string) error {
+	data, err := json.MarshalIndent(w.Document(), "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+// Load reads a scene written by Save. Legacy version-1 files (a bare JSON
+// array) are migrated on read.
+func Load(path string) (*World, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(data)
+}
+
+// Parse builds a world from serialized scene data.
+func Parse(data []byte) (*World, error) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return NewWorld(), nil
+	}
+	if trimmed[0] == '[' {
+		return parseLegacy(trimmed)
+	}
+
+	var doc Document
+	if err := json.Unmarshal(trimmed, &doc); err != nil {
+		return nil, fmt.Errorf("scene: parse: %w", err)
+	}
+	if doc.Version == 0 {
+		doc.Version = SerialVersion
+	}
+	if doc.Version > SerialVersion {
+		return nil, fmt.Errorf("scene: unsupported version %d (current %d)", doc.Version, SerialVersion)
+	}
+	return doc.World(), nil
+}
+
+// World builds a world from the document, preserving IDs and the ID counter.
+func (d Document) World() *World {
+	w := NewWorld()
+	w.SetBounds(d.Bounds[0], d.Bounds[1])
+	next := d.NextID
+	for i, od := range d.Objects {
+		id := od.ID
+		if id <= 0 {
+			id = i + 1
+		}
+		obj := NewGameObject(od.Name, mgl32.Vec2{od.Position[0], od.Position[1]},
+			mgl32.Vec2{od.Scale[0], od.Scale[1]})
+		obj.Velocity = mgl32.Vec2{od.Velocity[0], od.Velocity[1]}
+		obj.Solid = od.Solid
+		if od.Sprite != nil {
+			obj.Sprite = &Sprite{
+				Texture: od.Sprite.Texture,
+				UV:      od.Sprite.UV,
+				Color:   mgl32.Vec4{od.Sprite.Color[0], od.Sprite.Color[1], od.Sprite.Color[2], od.Sprite.Color[3]},
+				Z:       od.Sprite.Z,
+			}
+		}
+		w.AddWithID(obj, id)
+		if obj.ID > next {
+			next = obj.ID
+		}
+	}
+	w.nextID = next
+	return w
+}
+
+// legacyObject mirrors the exported fields of the old Moon GameObject.
+type legacyObject struct {
+	Name      string `json:"name"`
+	Transform struct {
+		Position [2]float32 `json:"position"`
+		Scale    [2]float32 `json:"scale"`
+	} `json:"transform"`
+	ZIndex         int `json:"z_index"`
+	UID            int `json:"uid"`
+	SpriteRenderer *struct {
+		Color  [4]float32 `json:"color"`
+		Sprite *struct {
+			Texture *struct {
+				Filepath string `json:"filepath"`
+			} `json:"texture"`
+		} `json:"sprite"`
+	} `json:"sprite_renderer"`
+}
+
+func parseLegacy(data []byte) (*World, error) {
+	var legacy []legacyObject
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return nil, fmt.Errorf("scene: parse legacy: %w", err)
+	}
+	doc := Document{Version: SerialVersion, Objects: make([]ObjectData, 0, len(legacy))}
+	for i, lo := range legacy {
+		id := lo.UID
+		if id <= 0 {
+			id = i + 1
+		}
+		od := ObjectData{
+			ID:       id,
+			Name:     lo.Name,
+			Position: lo.Transform.Position,
+			Scale:    lo.Transform.Scale,
+		}
+		if od.Scale == ([2]float32{}) {
+			od.Scale = [2]float32{128, 128}
+		}
+		if lo.SpriteRenderer != nil {
+			color := lo.SpriteRenderer.Color
+			if color == ([4]float32{}) {
+				color = [4]float32{1, 1, 1, 1}
+			}
+			od.Sprite = &SpriteData{
+				UV:    [4]float32{0, 1, 1, 0},
+				Color: color,
+				Z:     lo.ZIndex,
+			}
+			if lo.SpriteRenderer.Sprite != nil && lo.SpriteRenderer.Sprite.Texture != nil {
+				od.Sprite.Texture = textureKey(lo.SpriteRenderer.Sprite.Texture.Filepath)
+			}
+		}
+		doc.Objects = append(doc.Objects, od)
+	}
+	return doc.World(), nil
+}
+
+// textureKey reduces a legacy file path to the asset-store key.
+func textureKey(path string) string {
+	for i := len(path) - 1; i >= 0; i-- {
+		if path[i] == '/' || path[i] == '\\' {
+			path = path[i+1:]
+			break
+		}
+	}
+	for i := 0; i < len(path); i++ {
+		if path[i] == '.' {
+			return path[:i]
+		}
+	}
+	return path
+}

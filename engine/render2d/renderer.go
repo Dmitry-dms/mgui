@@ -61,6 +61,50 @@ func (c *Camera) ScreenToWorld(x, y float32, width, height int) mgl32.Vec2 {
 	}
 }
 
+// ViewBounds returns the world-space rectangle currently visible in a
+// width×height viewport.
+func (c *Camera) ViewBounds(width, height int) (min, max mgl32.Vec2) {
+	zoom := c.Zoom
+	if zoom <= 0 {
+		zoom = 1
+	}
+	return c.Position, c.Position.Add(mgl32.Vec2{float32(width) / zoom, float32(height) / zoom})
+}
+
+// FitRect centers the camera on a world-space rectangle and chooses a zoom
+// that shows it with the given padding in pixels.
+func (c *Camera) FitRect(min, size mgl32.Vec2, width, height int, padding float32) {
+	if size.X() <= 0 || size.Y() <= 0 || width <= 0 || height <= 0 {
+		return
+	}
+	availW := float32(width) - padding*2
+	availH := float32(height) - padding*2
+	if availW <= 0 || availH <= 0 {
+		availW, availH = float32(width), float32(height)
+	}
+	zoom := availW / size.X()
+	if z := availH / size.Y(); z < zoom {
+		zoom = z
+	}
+	if zoom < 0.1 {
+		zoom = 0.1
+	}
+	if zoom > 8 {
+		zoom = 8
+	}
+	c.Zoom = zoom
+	center := min.Add(size.Mul(0.5))
+	c.Position = mgl32.Vec2{
+		center.X() - float32(width)/(2*zoom),
+		center.Y() - float32(height)/(2*zoom),
+	}
+}
+
+// FitToBounds fits a rectangle whose origin is (0,0).
+func (c *Camera) FitToBounds(size mgl32.Vec2, width, height int, padding float32) {
+	c.FitRect(mgl32.Vec2{}, size, width, height, padding)
+}
+
 // Pan moves the camera by a mouse delta in screen pixels.
 func (c *Camera) Pan(dx, dy float32) {
 	zoom := c.Zoom
@@ -158,6 +202,9 @@ type Renderer struct {
 	whiteHandle render.Texture
 	width       int
 	height      int
+
+	scratchVerts   []float32
+	scratchIndices []uint32
 }
 
 // NewRenderer compiles the sprite shader and creates GPU resources.

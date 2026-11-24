@@ -2,7 +2,10 @@
 // sprites. It does not know about rendering backends or UI.
 package scene
 
-import "github.com/go-gl/mathgl/mgl32"
+import (
+	"github.com/Dmitry-dms/mgui/engine/physics2d"
+	"github.com/go-gl/mathgl/mgl32"
+)
 
 // Transform is a 2D transform in world pixels (origin at the bottom-left).
 type Transform struct {
@@ -26,6 +29,8 @@ type GameObject struct {
 	Transform Transform
 	Sprite    *Sprite
 	Velocity  mgl32.Vec2
+	// Solid makes the object collide with other solid objects during Update.
+	Solid bool
 }
 
 // NewGameObject builds an object with a default white color and a full UV.
@@ -100,12 +105,43 @@ func (w *World) Add(obj *GameObject) *GameObject {
 	return obj
 }
 
+// AddWithID appends an object with an explicit ID. It is used by scene
+// loading and keeps the running ID counter above the restored IDs.
+func (w *World) AddWithID(obj *GameObject, id int) *GameObject {
+	if obj == nil {
+		return nil
+	}
+	if id <= 0 {
+		return w.Add(obj)
+	}
+	if id > w.nextID {
+		w.nextID = id
+	}
+	obj.ID = id
+	w.objects = append(w.objects, obj)
+	return obj
+}
+
+// Remove deletes obj from the world and reports whether it was present.
+func (w *World) Remove(obj *GameObject) bool {
+	for i, o := range w.objects {
+		if o == obj {
+			w.objects = append(w.objects[:i], w.objects[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
 // Objects returns the objects in insertion order.
 func (w *World) Objects() []*GameObject {
 	return w.objects
 }
 
-// Update integrates simple velocities and bounces objects inside Bounds.
+const collisionRestitution float32 = 0.5
+
+// Update integrates simple velocities, bounces objects inside Bounds and
+// resolves overlaps between solid AABBs.
 func (w *World) Update(dt float32) {
 	for _, obj := range w.objects {
 		if obj.Velocity.LenSqr() == 0 {
@@ -130,6 +166,36 @@ func (w *World) Update(dt float32) {
 				obj.Transform.Position[1] = w.Bounds.Y() - obj.Transform.Scale.Y()
 				obj.Velocity[1] = -obj.Velocity[1]
 			}
+		}
+	}
+	w.resolveCollisions()
+}
+
+// resolveCollisions separates overlapping solid AABBs and reflects their
+// velocities. It is an O(n²) pass, which is fine for the editor MVP.
+func (w *World) resolveCollisions() {
+	for i := 0; i < len(w.objects); i++ {
+		ai := w.objects[i]
+		if !ai.Solid || ai.Transform.Scale.X() <= 0 || ai.Transform.Scale.Y() <= 0 {
+			continue
+		}
+		for j := i + 1; j < len(w.objects); j++ {
+			bj := w.objects[j]
+			if !bj.Solid || bj.Transform.Scale.X() <= 0 || bj.Transform.Scale.Y() <= 0 {
+				continue
+			}
+
+			a := physics2d.NewBody(ai.Transform.Position, ai.Transform.Scale)
+			b := physics2d.NewBody(bj.Transform.Position, bj.Transform.Scale)
+			a.Velocity = ai.Velocity
+			b.Velocity = bj.Velocity
+			if !physics2d.Resolve(a, b, collisionRestitution) {
+				continue
+			}
+			ai.Transform.Position = a.Min()
+			bj.Transform.Position = b.Min()
+			ai.Velocity = a.Velocity
+			bj.Velocity = b.Velocity
 		}
 	}
 }

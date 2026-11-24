@@ -28,6 +28,16 @@ type Editor struct {
 	// Runtime is a snapshot used by Play/Step. nil means the editor world.
 	Runtime *scene.World
 
+	// ShowGrid toggles the world grid and axes in the game view.
+	ShowGrid bool
+	GridStep float32
+	// ShowColliders draws AABB outlines for solid objects.
+	ShowColliders bool
+	// ScenePath is the JSON file used by SaveScene/LoadScene.
+	ScenePath string
+	// Status is a short message shown in the toolbar (saved, loaded, error).
+	Status string
+
 	dragAsset    string
 	dragStart    mgl32.Vec2
 	viewportRect [4]float32
@@ -47,6 +57,10 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		Target:        target,
 		Camera:        camera,
 		Renderer:      renderer,
+		ShowGrid:      true,
+		GridStep:      64,
+		ShowColliders: true,
+		ScenePath:     "engine/saves/first.txt",
 		openToolbar:   true,
 		openHierarchy: true,
 		openViewport:  true,
@@ -58,21 +72,44 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 // SetupWindows places the panels once, before the first frame.
 func (e *Editor) SetupWindows(c *ui.UiContext) {
 	c.SetWindowPosition("Toolbar", 20, 20)
-	c.SetWindowSize("Toolbar", 1560, 84)
-	c.SetWindowPosition("Hierarchy", 20, 88)
-	c.SetWindowSize("Hierarchy", 300, 500)
+	c.SetWindowSize("Toolbar", 1560, 88)
+	c.SetWindowPosition("Hierarchy", 20, 112)
+	c.SetWindowSize("Hierarchy", 300, 480)
 	c.SetWindowPosition("Assets", 20, 600)
 	c.SetWindowSize("Assets", 300, 260)
-	c.SetWindowPosition("Viewport", 332, 88)
-	c.SetWindowSize("Viewport", 840, 620)
-	c.SetWindowPosition("Inspector", 1184, 88)
-	c.SetWindowSize("Inspector", 396, 772)
+	c.SetWindowPosition("Viewport", 332, 112)
+	c.SetWindowSize("Viewport", 840, 596)
+	c.SetWindowPosition("Inspector", 1184, 112)
+	c.SetWindowSize("Inspector", 396, 748)
 }
 
 // RenderGame draws the active world (editor world or runtime snapshot).
 func (e *Editor) RenderGame() {
 	e.Renderer.Begin(e.Target)
-	e.Renderer.Draw(e.activeWorld(), e.Camera, e.Store)
+	if e.ShowGrid {
+		e.Renderer.DrawGrid(e.Camera, e.GridStep, gridColor)
+		e.Renderer.DrawAxes(e.Camera, axisXColor, axisYColor)
+	}
+	world := e.activeWorld()
+	e.Renderer.Draw(world, e.Camera, e.Store)
+
+	zoom := e.Camera.Zoom
+	if zoom <= 0 {
+		zoom = 1
+	}
+	if e.ShowColliders {
+		for _, obj := range world.Objects() {
+			if obj.Solid {
+				e.Renderer.DrawOutline(obj.Transform.Position, obj.Transform.Scale,
+					1/zoom, colliderColor)
+			}
+		}
+	}
+	if e.Runtime == nil && e.Selected != nil {
+		e.Renderer.DrawOutline(e.Selected.Transform.Position, e.Selected.Transform.Scale,
+			2/zoom, selectionColor)
+	}
+	e.Renderer.Flush(e.Camera)
 	e.Renderer.End()
 }
 
@@ -123,6 +160,7 @@ func (e *Editor) step() {
 
 // DrawUI renders all editor panels for the current frame.
 func (e *Editor) DrawUI(c *ui.UiContext) {
+	e.handleHotkeys(c)
 	e.drawToolbar(c)
 	e.drawHierarchy(c)
 	e.drawViewport(c)
@@ -147,21 +185,141 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 			e.stopPlay()
 			e.Frames = 0
 		}
+		if actionButton(c, "save", "Save") {
+			e.SaveScene()
+		}
+		if actionButton(c, "load", "Load") {
+			e.LoadScene()
+		}
+		if actionButton(c, "grid", "Grid") {
+			e.ShowGrid = !e.ShowGrid
+		}
+		if actionButton(c, "fit", "Fit") {
+			e.FitView()
+		}
 		state := "editor"
 		if e.Playing {
 			state = "play"
 		} else if e.Runtime != nil {
 			state = "step preview"
 		}
-		c.Text("mode", fmt.Sprintf("%s   frames: %d   zoom: %.2f", state, e.Frames, e.Camera.Zoom), ui.DefaultTextFlag)
+		grid := "off"
+		if e.ShowGrid {
+			grid = "on"
+		}
+		c.Text("mode", fmt.Sprintf("%s   frames: %d   zoom: %.2f   grid: %s   %s",
+			state, e.Frames, e.Camera.Zoom, grid, e.Status), ui.DefaultTextFlag)
 	}, ui.RowGap(8))
 	c.EndWindow()
+}
+
+// handleHotkeys processes editor shortcuts. It is ignored while a text field
+// has focus so typing never triggers actions.
+func (e *Editor) handleHotkeys(c *ui.UiContext) {
+	io := c.GetIo()
+	if c.FocusedTextInput != nil || !io.KeyPressedThisFrame {
+		return
+	}
+	ctrl := io.IsKeyModPressed(ui.ModCtrl)
+	switch io.PressedKey {
+	case ui.GuiKey_Space:
+		e.TogglePlay()
+	case ui.GuiKey_Delete:
+		e.DeleteSelected()
+	case ui.GuiKey_F:
+		e.FitView()
+	case ui.GuiKey_G:
+		if !ctrl {
+			e.ShowGrid = !e.ShowGrid
+		}
+	case ui.GuiKey_C:
+		if !ctrl {
+			e.ShowColliders = !e.ShowColliders
+		}
+	case ui.GuiKey_S:
+		if ctrl {
+			e.SaveScene()
+		}
+	case ui.GuiKey_O:
+		if ctrl {
+			e.LoadScene()
+		}
+	}
+}
+
+// TogglePlay starts a runtime snapshot or stops it.
+func (e *Editor) TogglePlay() {
+	if e.Playing {
+		e.stopPlay()
+		return
+	}
+	e.startPlay()
+}
+
+// DeleteSelected removes the selected object from the editor world.
+func (e *Editor) DeleteSelected() bool {
+	if e.Runtime != nil || e.Selected == nil {
+		return false
+	}
+	if !e.World.Remove(e.Selected) {
+		return false
+	}
+	e.Selected = nil
+	e.Status = "deleted"
+	return true
+}
+
+// SaveScene writes the editor world to ScenePath.
+func (e *Editor) SaveScene() error {
+	if err := e.World.Save(e.ScenePath); err != nil {
+		e.Status = "save failed: " + err.Error()
+		return err
+	}
+	e.Status = "saved"
+	return nil
+}
+
+// LoadScene replaces the editor world with the scene stored at ScenePath.
+func (e *Editor) LoadScene() error {
+	world, err := scene.Load(e.ScenePath)
+	if err != nil {
+		e.Status = "load failed: " + err.Error()
+		return err
+	}
+	e.stopPlay()
+	e.World = world
+	e.Selected = nil
+	e.Status = "loaded"
+	return nil
+}
+
+// FitView frames the selection, or the whole play area when nothing is selected.
+func (e *Editor) FitView() {
+	tw, th := e.Target.Size()
+	if e.Selected != nil {
+		e.Camera.FitRect(e.Selected.Transform.Position, e.Selected.Transform.Scale, tw, th, 40)
+		return
+	}
+	if e.World.Bounds.X() > 0 && e.World.Bounds.Y() > 0 {
+		e.Camera.FitToBounds(e.World.Bounds, tw, th, 20)
+		return
+	}
+	e.Camera.Position = mgl32.Vec2{}
+	e.Camera.Zoom = 1
 }
 
 // actionButton draws a fixed-size toolbar button with a centered label.
 func actionButton(c *ui.UiContext, id, label string) bool {
 	return c.Button(id, ui.Label(label), ui.Size(96, 38))
 }
+
+var (
+	gridColor      = mgl32.Vec4{0.16, 0.17, 0.20, 1}
+	axisXColor     = mgl32.Vec4{0.65, 0.18, 0.20, 1}
+	axisYColor     = mgl32.Vec4{0.18, 0.60, 0.28, 1}
+	selectionColor = mgl32.Vec4{1, 0.72, 0.18, 1}
+	colliderColor  = mgl32.Vec4{0.20, 0.80, 0.45, 0.9}
+)
 
 func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	c.BeginWindow("Hierarchy", &e.openHierarchy)
@@ -293,6 +451,7 @@ func (e *Editor) spawnAt(key string, position mgl32.Vec2) {
 	obj := scene.NewGameObject(key, position, mgl32.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite(key)
 	obj.Velocity = mgl32.Vec2{80, 60}
+	obj.Solid = true
 	e.World.Add(obj)
 	e.Selected = obj
 }
@@ -307,6 +466,13 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 	}
 
 	c.Text("inspector-name", obj.Name, ui.DefaultTextFlag)
+	solid := "Solid: no"
+	if obj.Solid {
+		solid = "Solid: yes"
+	}
+	if c.Button("solid-toggle", ui.Label(solid), ui.Size(200, 30)) {
+		obj.Solid = !obj.Solid
+	}
 	c.Text("inspector-pos", "Position", ui.DefaultTextFlag)
 	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, 0, 800)
 	c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)

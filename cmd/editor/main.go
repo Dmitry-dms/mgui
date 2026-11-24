@@ -97,7 +97,14 @@ func main() {
 	obj := scene.NewGameObject("Mario", mgl32.Vec2{100, 100}, mgl32.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite("mario")
 	obj.Velocity = mgl32.Vec2{80, 60}
+	obj.Solid = true
 	world.Add(obj)
+
+	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{320, 150}, mgl32.Vec2{96, 96})
+	goomba.Sprite = scene.NewSprite("goomba")
+	goomba.Velocity = mgl32.Vec2{-60, 40}
+	goomba.Solid = true
+	world.Add(goomba)
 
 	gfx, err := render2d.NewRenderer()
 	if err != nil {
