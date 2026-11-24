@@ -2,7 +2,6 @@ package primitives
 
 import (
 	"github.com/Dmitry-dms/mgui/engine/physics2d/rigidbody"
-	"github.com/Dmitry-dms/mgui/engine/pkg/math"
 	mgl "github.com/go-gl/mathgl/mgl32"
 )
 
@@ -23,12 +22,12 @@ func NewBox2D(min, max mgl.Vec2) *Box2D { //от нижневого левого
 	return &box
 }
 
-//bottom left
+// bottom left
 func (a *Box2D) GetMin() mgl.Vec2 {
 	return a.body.GetPosition().Sub(a.halfSize)
 }
 
-//top rigth
+// top rigth
 func (a *Box2D) GetMax() mgl.Vec2 {
 	return a.body.GetPosition().Add(a.halfSize)
 }
@@ -47,8 +46,8 @@ func (a *Box2D) GetVertices() []mgl.Vec2 {
 	}
 
 	if a.body.GetRotation() != 0 {
-		for _, v := range vert {
-			math.Rotate(&v, a.body.GetRotation(), a.body.GetPosition())
+		for i := range vert {
+			rotateVec(&vert[i], a.body.GetRotation(), a.body.GetPosition())
 		}
 	}
 	return vert

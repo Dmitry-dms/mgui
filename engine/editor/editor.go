@@ -20,7 +20,7 @@ type Editor struct {
 	Store    *assets.Store
 	Target   *render2d.Target
 	Camera   *render2d.Camera
-	Renderer *render2d.Renderer
+	Renderer render2d.SceneRenderer
 
 	Selected *scene.GameObject
 	Playing  bool
@@ -50,7 +50,7 @@ type Editor struct {
 }
 
 // New creates an editor around an existing world and renderer.
-func New(world *scene.World, store *assets.Store, target *render2d.Target, camera *render2d.Camera, renderer *render2d.Renderer) *Editor {
+func New(world *scene.World, store *assets.Store, target *render2d.Target, camera *render2d.Camera, renderer render2d.SceneRenderer) *Editor {
 	return &Editor{
 		World:         world,
 		Store:         store,

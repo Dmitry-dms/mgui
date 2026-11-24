@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Dmitry-dms/mgui/engine/assets"
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/go-gl/gl/v4.2-core/gl"
@@ -20,11 +21,6 @@ var vertexSource string
 
 //go:embed sprite.frag
 var fragmentSource string
-
-// TextureProvider resolves a sprite texture key to a renderer handle.
-type TextureProvider interface {
-	Get(key string) (render.Texture, bool)
-}
 
 // Camera is a 2D orthographic camera in world pixels.
 type Camera struct {
@@ -191,6 +187,18 @@ type batch struct {
 	indexCount int
 }
 
+// SceneRenderer is the rendering surface used by the editor. *Renderer is the
+// GL implementation; headless or alternative backends can implement it too.
+type SceneRenderer interface {
+	Begin(target *Target)
+	Draw(world *scene.World, camera *Camera, textures assets.Source)
+	DrawGrid(camera *Camera, step float32, clr mgl32.Vec4)
+	DrawAxes(camera *Camera, xColor, yColor mgl32.Vec4)
+	DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl32.Vec4)
+	Flush(camera *Camera)
+	End()
+}
+
 // Renderer draws sprites with a single shader and dynamic buffers.
 type Renderer struct {
 	program     uint32
@@ -255,7 +263,7 @@ func (r *Renderer) Begin(target *Target) {
 }
 
 // Draw renders all sprites in world order, batching consecutive textures.
-func (r *Renderer) Draw(world *scene.World, camera *Camera, textures TextureProvider) {
+func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Source) {
 	objects := append([]*scene.GameObject(nil), world.Objects()...)
 	sort.SliceStable(objects, func(i, j int) bool {
 		zi, zj := 0, 0

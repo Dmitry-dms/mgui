@@ -5,7 +5,7 @@ import (
 	mgl "github.com/go-gl/mathgl/mgl32"
 )
 
-//axis aligned bounding box (NOT ROTATED)
+// axis aligned bounding box (NOT ROTATED)
 type AABB struct {
 	// center mgl.Vec2
 	size     mgl.Vec2
@@ -32,12 +32,12 @@ func NewAABB(min, max mgl.Vec2) *AABB { //от нижневого левого �
 	return &aabb
 }
 
-//bottom left
+// bottom left
 func (a *AABB) GetMin() mgl.Vec2 {
 	return a.body.GetPosition().Sub(a.halfSize)
 }
 
-//top rigth
+// top rigth
 func (a *AABB) GetMax() mgl.Vec2 {
 	return a.body.GetPosition().Add(a.halfSize)
 }

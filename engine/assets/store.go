@@ -14,6 +14,12 @@ import (
 // TextureLoader uploads an image file and returns a renderer texture handle.
 type TextureLoader func(path string) (render.Texture, error)
 
+// Source is the read-only texture lookup used by renderers. Store implements
+// it; tests and headless renderers can provide their own implementation.
+type Source interface {
+	Get(key string) (render.Texture, bool)
+}
+
 // Store maps logical keys to loaded textures.
 type Store struct {
 	root   string

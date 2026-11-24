@@ -35,11 +35,14 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `platform/` — контракт окна (`platform.Window`), независимый от GLFW и GL.
 - `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
 - `examples/` — демо; ассеты в `examples/assets`.
-- `engine/` — импортированное ядро Moon; переходная структура, новые пакеты `scene/assets/render2d`.
+- `engine/` — ядро бывшего Moon: `scene`, `assets`, `app`, `physics2d`, `render2d`, `editor`.
+- `engine/scene/` — мир, объекты, физика AABB и версионированный JSON сцены.
+- `engine/render2d/` — единственное место игрового GL: FBO, спрайты, сетка, гизмо.
 - `engine/editor/` — панели редактора на MGUI (hierarchy, viewport, inspector, assets).
-- `cmd/editor/` — точка входа редактора: окно, игровой FBO, `c.Image`.
+- `cmd/editor/` — точка входа редактора: окно, игровой FBO, `c.ImageAspect`.
 - `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
 - `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
+- `docs/MODULE_SPLIT.md` — целевые модули и порядок выноса через `replace`.
 
 ## Правила
 

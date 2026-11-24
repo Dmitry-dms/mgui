@@ -3,16 +3,14 @@ package primitives
 import (
 	"math"
 
-	"github.com/Dmitry-dms/mgui/engine/pkg/gogl"
-	gom "github.com/Dmitry-dms/mgui/engine/pkg/math"
 	mgl "github.com/go-gl/mathgl/mgl32"
 )
 
-func PointOnLine(point mgl.Vec2, line gogl.Line2D) bool {
+func PointOnLine(point mgl.Vec2, line Line2D) bool {
 	dy := line.To().Y() - line.From().Y()
 	dx := line.To().X() - line.From().X()
 	if dx == 0 {
-		return gom.CompareFloat32(point.X(), line.From().X())
+		return compareFloat32(point.X(), line.From().X())
 	}
 	m := dy / dx
 
@@ -40,7 +38,7 @@ func PointInAABB(point mgl.Vec2, box AABB) bool {
 func PointInBox2D(point mgl.Vec2, box *Box2D) bool {
 	// Translate the point into local space
 	pointLocalBoxSpace := point
-	gom.Rotate(&pointLocalBoxSpace, box.GetRigidbody().GetRotation(),
+	rotateVec(&pointLocalBoxSpace, box.GetRigidbody().GetRotation(),
 		box.GetRigidbody().GetPosition())
 
 	min := box.GetMin()
@@ -51,7 +49,7 @@ func PointInBox2D(point mgl.Vec2, box *Box2D) bool {
 }
 
 // Line and Circle
-func LineAndCircle(line gogl.Line2D, circle Circle) bool {
+func LineAndCircle(line Line2D, circle Circle) bool {
 	if PointInCircle(line.From(), circle) || PointInCircle(line.To(), circle) {
 		return true
 	}
@@ -74,7 +72,7 @@ func LineAndCircle(line gogl.Line2D, circle Circle) bool {
 	return PointInCircle(closestPoint, circle)
 }
 
-func LineAndAABB(line gogl.Line2D, box AABB) bool {
+func LineAndAABB(line Line2D, box AABB) bool {
 	if PointInAABB(line.From(), box) || PointInAABB(line.To(), box) {
 		return true
 	}
@@ -94,10 +92,10 @@ func LineAndAABB(line gogl.Line2D, box AABB) bool {
 
 	min := box.GetMin()
 	min = min.Sub(line.From())
-	min = gom.MulVec(min, unitVector)
+	min = mulVec(min, unitVector)
 	max := box.GetMax()
 	max = max.Sub(line.From())
-	max = gom.MulVec(max, unitVector)
+	max = mulVec(max, unitVector)
 
 	tmin := float32(math.Max(math.Min(float64(min.X()), float64(max.X())), math.Min(float64(min.Y()), float64(max.Y()))))
 	tmax := float32(math.Min(math.Max(float64(min.X()), float64(max.X())), math.Max(float64(min.Y()), float64(max.Y()))))
@@ -114,15 +112,15 @@ func LineAndAABB(line gogl.Line2D, box AABB) bool {
 	return t > 0 && t*t < line.LenSqr()
 }
 
-func LineAndBox2D(line gogl.Line2D, box Box2D) bool {
+func LineAndBox2D(line Line2D, box Box2D) bool {
 	theta := -box.GetRigidbody().GetRotation()
 	center := box.GetRigidbody().GetPosition()
 	localStart := line.From()
 	localEnd := line.To()
-	gom.Rotate(&localStart, theta, center)
-	gom.Rotate(&localEnd, theta, center)
+	rotateVec(&localStart, theta, center)
+	rotateVec(&localEnd, theta, center)
 
-	localLine := gogl.NewLine2Df(localStart, localEnd)
+	localLine := NewLine2D(localStart, localEnd)
 	aabb := NewAABB(box.GetMin(), box.GetMax())
 
 	return LineAndAABB(*localLine, *aabb)
@@ -179,10 +177,10 @@ func RaycastAABB(box AABB, ray Ray2D, result *RaycastResult) bool {
 
 	min := box.GetMin()
 	min = min.Sub(ray.GetOrigin())
-	min = gom.MulVec(min, unitVector)
+	min = mulVec(min, unitVector)
 	max := box.GetMax()
 	max = max.Sub(ray.GetOrigin())
-	max = gom.MulVec(max, unitVector)
+	max = mulVec(max, unitVector)
 
 	tmin := float32(math.Max(math.Min(float64(min.X()), float64(max.X())), math.Min(float64(min.Y()), float64(max.Y()))))
 	tmax := float32(math.Min(math.Max(float64(min.X()), float64(max.X())), math.Max(float64(min.Y()), float64(max.Y()))))
@@ -218,8 +216,8 @@ func RaycastBox2D(box Box2D, ray Ray2D, result *RaycastResult) bool {
 	size := box.GetHalfSize()
 	xAxis := mgl.Vec2{1, 0}
 	yAxis := mgl.Vec2{0, 1}
-	gom.Rotate(&xAxis, -box.GetRigidbody().GetRotation(), mgl.Vec2{0, 0})
-	gom.Rotate(&yAxis, -box.GetRigidbody().GetRotation(), mgl.Vec2{0, 0})
+	rotateVec(&xAxis, -box.GetRigidbody().GetRotation(), mgl.Vec2{0, 0})
+	rotateVec(&yAxis, -box.GetRigidbody().GetRotation(), mgl.Vec2{0, 0})
 
 	p := box.GetRigidbody().GetPosition().Sub(ray.GetOrigin())
 	// Project the direction of the ray onto each axis of the box
@@ -230,7 +228,7 @@ func RaycastBox2D(box Box2D, ray Ray2D, result *RaycastResult) bool {
 
 	tArr := []float32{0, 0, 0, 0}
 	for i := 0; i < 2; i++ {
-		if gom.CompareFloat32(f[i], 0) {
+		if compareFloat32(f[i], 0) {
 			// If the ray is parallel to the current axis, and the origin of the
 			// ray is not inside, we have no hit
 			if -e[i]-size[i] > 0 || -e[i]+size[i] < 0 {

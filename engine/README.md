@@ -17,7 +17,9 @@ Phase 2–3 progress:
 - scenes save/load as versioned JSON with stable IDs (`engine/saves/first.txt`);
 - the editor renders into an sRGB FBO shown by `c.ImageAspect`, with grid, axes,
   selection frame, collider debug outlines, camera pan/zoom/fit and hotkeys;
-- old `engine/internal/...` and `engine/pkg/gogl` remain transitional.
+- `engine/internal`, `engine/pkg/gogl` and `engine/pkg/math` are removed;
+- boundary tests enforce that the UI core does not import the engine and that
+  engine core packages stay free of GL/GLFW.
 
 See [`../docs/ENGINE_MERGE_PLAN.md`](../docs/ENGINE_MERGE_PLAN.md) for the full
 plan and phase checklist.
