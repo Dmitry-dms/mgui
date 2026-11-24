@@ -25,9 +25,13 @@ type Editor struct {
 	Camera   *render2d.Camera
 	Renderer render2d.SceneRenderer
 
-	Selected *scene.GameObject
-	Playing  bool
-	Frames   int
+	// Selected is the primary object shown by the inspector. selection holds
+	// the whole multi-selection with Selected as its first element.
+	Selected  *scene.GameObject
+	selection []*scene.GameObject
+
+	Playing bool
+	Frames  int
 	// Runtime is a snapshot used by Play/Step. nil means the editor world.
 	Runtime *scene.World
 
@@ -45,14 +49,18 @@ type Editor struct {
 	dragStart    mgl32.Vec2
 	viewportRect [4]float32
 
-	drag gizmoDrag
+	drag    gizmoDrag
+	marquee marqueeDrag
+
+	clipboard      []*scene.GameObject
+	clipboardPaste int
 
 	undo             []worldSnapshot
 	redo             []worldSnapshot
 	preEdit          *scene.World
-	preEditSelected  int
+	preEditSelected  []int
 	nameEdit         *scene.World
-	nameEditSelected int
+	nameEditSelected []int
 
 	openToolbar   bool
 	openHierarchy bool
@@ -69,19 +77,34 @@ const (
 	gizmoScale
 )
 
+// objectStart remembers an object's transform at the beginning of a drag.
+type objectStart struct {
+	object *scene.GameObject
+	pos    mgl32.Vec2
+	scale  mgl32.Vec2
+}
+
 // gizmoDrag tracks an in-progress viewport manipulation.
 type gizmoDrag struct {
 	mode       gizmoMode
 	handle     int
 	object     *scene.GameObject
 	startMouse mgl32.Vec2
-	startPos   mgl32.Vec2
-	startScale mgl32.Vec2
+	starts     []objectStart
+}
+
+// marqueeDrag tracks rubber-band selection in world coordinates.
+type marqueeDrag struct {
+	active   bool
+	additive bool
+	start    mgl32.Vec2
+	current  mgl32.Vec2
+	base     []*scene.GameObject
 }
 
 type worldSnapshot struct {
-	world      *scene.World
-	selectedID int
+	world       *scene.World
+	selectedIDs []int
 }
 
 const maxHistory = 64
@@ -142,13 +165,25 @@ func (e *Editor) RenderGame() {
 			}
 		}
 	}
-	if e.Runtime == nil && e.Selected != nil {
-		e.Renderer.DrawOutline(e.Selected.Transform.Position, e.Selected.Transform.Scale,
-			2/zoom, selectionColor)
-		hs := 8 / zoom
-		for _, corner := range objectCorners(e.Selected.Transform.Position, e.Selected.Transform.Scale) {
-			e.Renderer.DrawFill(corner.Sub(mgl32.Vec2{hs / 2, hs / 2}),
-				mgl32.Vec2{hs, hs}, handleColor)
+	if e.Runtime == nil {
+		for i, obj := range e.selectionList() {
+			clr := secondarySelectionColor
+			if i == 0 {
+				clr = selectionColor
+			}
+			e.Renderer.DrawOutline(obj.Transform.Position, obj.Transform.Scale, 2/zoom, clr)
+		}
+		if len(e.selectionList()) == 1 && e.Selected != nil {
+			hs := 8 / zoom
+			for _, corner := range objectCorners(e.Selected.Transform.Position, e.Selected.Transform.Scale) {
+				e.Renderer.DrawFill(corner.Sub(mgl32.Vec2{hs / 2, hs / 2}),
+					mgl32.Vec2{hs, hs}, handleColor)
+			}
+		}
+		if e.marquee.active {
+			min, size := marqueeRect(e.marquee.start, e.marquee.current)
+			e.Renderer.DrawFill(min, size, marqueeFillColor)
+			e.Renderer.DrawOutline(min, size, 1/zoom, marqueeColor)
 		}
 	}
 	e.Renderer.Flush(e.Camera)
@@ -223,7 +258,7 @@ func (e *Editor) beginMouseEdit(c *ui.UiContext) {
 		return
 	}
 	e.preEdit = e.World.Clone()
-	e.preEditSelected = e.selectedID()
+	e.preEditSelected = e.selectedIDs()
 }
 
 func (e *Editor) finishMouseEdit(c *ui.UiContext) {
@@ -241,7 +276,7 @@ func (e *Editor) trackNameEdit(c *ui.UiContext) {
 	focused := c.FocusedTextInput != nil && strings.HasSuffix(c.FocusedTextInput.Id(), "inspector-name")
 	if focused && e.nameEdit == nil && e.Runtime == nil {
 		e.nameEdit = e.World.Clone()
-		e.nameEditSelected = e.selectedID()
+		e.nameEditSelected = e.selectedIDs()
 		return
 	}
 	if focused || e.nameEdit == nil {
@@ -253,11 +288,97 @@ func (e *Editor) trackNameEdit(c *ui.UiContext) {
 	e.nameEdit = nil
 }
 
-func (e *Editor) selectedID() int {
-	if e.Selected == nil {
-		return 0
+// Selection returns a copy of the current multi-selection, primary first.
+func (e *Editor) Selection() []*scene.GameObject {
+	return append([]*scene.GameObject(nil), e.selectionList()...)
+}
+
+func (e *Editor) selectionList() []*scene.GameObject {
+	if len(e.selection) > 0 {
+		return e.selection
 	}
-	return e.Selected.ID
+	if e.Selected != nil {
+		return []*scene.GameObject{e.Selected}
+	}
+	return nil
+}
+
+// Select replaces the selection with a single object.
+func (e *Editor) Select(obj *scene.GameObject) {
+	e.setSelection(obj)
+}
+
+func (e *Editor) setSelection(objs ...*scene.GameObject) {
+	e.selection = e.selection[:0]
+	for _, obj := range objs {
+		if obj == nil || e.containsSelection(obj) {
+			continue
+		}
+		e.selection = append(e.selection, obj)
+	}
+	if len(e.selection) == 0 {
+		e.Selected = nil
+		return
+	}
+	e.Selected = e.selection[0]
+}
+
+func (e *Editor) containsSelection(obj *scene.GameObject) bool {
+	for _, selected := range e.selection {
+		if selected == obj {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Editor) isSelected(obj *scene.GameObject) bool {
+	for _, selected := range e.selectionList() {
+		if selected == obj {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Editor) toggleSelection(obj *scene.GameObject) {
+	if obj == nil {
+		return
+	}
+	list := e.selectionList()
+	out := make([]*scene.GameObject, 0, len(list)+1)
+	removed := false
+	for _, selected := range list {
+		if selected == obj {
+			removed = true
+			continue
+		}
+		out = append(out, selected)
+	}
+	if !removed {
+		out = append(out, obj)
+	}
+	e.setSelection(out...)
+}
+
+func (e *Editor) selectedIDs() []int {
+	list := e.selectionList()
+	ids := make([]int, 0, len(list))
+	for _, obj := range list {
+		ids = append(ids, obj.ID)
+	}
+	return ids
+}
+
+// objectsByIDs resolves snapshot IDs to objects, skipping stale entries.
+func (e *Editor) objectsByIDs(ids []int) []*scene.GameObject {
+	objs := make([]*scene.GameObject, 0, len(ids))
+	for _, id := range ids {
+		if obj := e.objectByID(id); obj != nil {
+			objs = append(objs, obj)
+		}
+	}
+	return objs
 }
 
 func (e *Editor) objectByID(id int) *scene.GameObject {
@@ -272,8 +393,8 @@ func (e *Editor) objectByID(id int) *scene.GameObject {
 	return nil
 }
 
-func (e *Editor) pushUndo(world *scene.World, selectedID int) {
-	e.undo = append(e.undo, worldSnapshot{world: world, selectedID: selectedID})
+func (e *Editor) pushUndo(world *scene.World, selectedIDs []int) {
+	e.undo = append(e.undo, worldSnapshot{world: world, selectedIDs: selectedIDs})
 	if len(e.undo) > maxHistory {
 		e.undo = e.undo[1:]
 	}
@@ -284,7 +405,7 @@ func (e *Editor) captureUndo() {
 	if e.Runtime != nil {
 		return
 	}
-	e.pushUndo(e.World.Clone(), e.selectedID())
+	e.pushUndo(e.World.Clone(), e.selectedIDs())
 }
 
 func (e *Editor) dropUndo() {
@@ -300,7 +421,7 @@ func (e *Editor) Undo() bool {
 	}
 	snap := e.undo[len(e.undo)-1]
 	e.undo = e.undo[:len(e.undo)-1]
-	e.redo = append(e.redo, worldSnapshot{world: e.World, selectedID: e.selectedID()})
+	e.redo = append(e.redo, worldSnapshot{world: e.World, selectedIDs: e.selectedIDs()})
 	e.restore(snap, "undo")
 	return true
 }
@@ -312,7 +433,7 @@ func (e *Editor) Redo() bool {
 	}
 	snap := e.redo[len(e.redo)-1]
 	e.redo = e.redo[:len(e.redo)-1]
-	e.undo = append(e.undo, worldSnapshot{world: e.World, selectedID: e.selectedID()})
+	e.undo = append(e.undo, worldSnapshot{world: e.World, selectedIDs: e.selectedIDs()})
 	e.restore(snap, "redo")
 	return true
 }
@@ -320,8 +441,9 @@ func (e *Editor) Redo() bool {
 func (e *Editor) restore(snap worldSnapshot, status string) {
 	e.stopPlay()
 	e.World = snap.world
-	e.Selected = e.objectByID(snap.selectedID)
+	e.setSelection(e.objectsByIDs(snap.selectedIDs)...)
 	e.drag = gizmoDrag{}
+	e.marquee = marqueeDrag{}
 	e.preEdit = nil
 	e.nameEdit = nil
 	e.Status = status
@@ -404,8 +526,21 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 			e.ShowGrid = !e.ShowGrid
 		}
 	case ui.GuiKey_C:
-		if !ctrl {
+		if ctrl {
+			e.CopySelection()
+		} else {
 			e.ShowColliders = !e.ShowColliders
+		}
+	case ui.GuiKey_V:
+		if ctrl {
+			e.captureUndo()
+			if !e.PasteClipboard() {
+				e.dropUndo()
+			}
+		}
+	case ui.GuiKey_A:
+		if ctrl {
+			e.setSelection(e.World.Objects()...)
 		}
 	case ui.GuiKey_D:
 		if ctrl {
@@ -449,37 +584,78 @@ func (e *Editor) TogglePlay() {
 	e.startPlay()
 }
 
-// DeleteSelected removes the selected object from the editor world.
+// DeleteSelected removes all selected objects from the editor world.
 func (e *Editor) DeleteSelected() bool {
-	if e.Runtime != nil || e.Selected == nil {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
 		return false
 	}
-	if !e.World.Remove(e.Selected) {
-		return false
+	for _, obj := range selected {
+		e.World.Remove(obj)
 	}
-	e.Selected = nil
-	e.Status = "deleted"
+	e.setSelection()
+	e.Status = fmt.Sprintf("deleted %d", len(selected))
 	return true
 }
 
-// DuplicateSelected clones the selected object with a small offset.
+// DuplicateSelected clones every selected object with a small offset.
 func (e *Editor) DuplicateSelected() bool {
-	if e.Runtime != nil || e.Selected == nil {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
 		return false
 	}
-	cp := e.Selected.Clone()
-	cp.Name = e.Selected.Name + " copy"
-	cp.Transform.Position = cp.Transform.Position.Add(mgl32.Vec2{16, 16})
-	cp.ID = 0
-	e.World.Add(cp)
-	e.Selected = cp
-	e.Status = "duplicated"
+	copies := make([]*scene.GameObject, 0, len(selected))
+	for _, obj := range selected {
+		cp := obj.Clone()
+		cp.Name = obj.Name + " copy"
+		cp.Transform.Position = cp.Transform.Position.Add(mgl32.Vec2{16, 16})
+		cp.ID = 0
+		copies = append(copies, e.World.Add(cp))
+	}
+	e.setSelection(copies...)
+	e.Status = fmt.Sprintf("duplicated %d", len(copies))
+	return true
+}
+
+// CopySelection stores independent copies of the selection.
+func (e *Editor) CopySelection() bool {
+	selected := e.Selection()
+	if len(selected) == 0 {
+		return false
+	}
+	e.clipboard = e.clipboard[:0]
+	for _, obj := range selected {
+		e.clipboard = append(e.clipboard, obj.Clone())
+	}
+	e.clipboardPaste = 0
+	e.Status = fmt.Sprintf("copied %d", len(selected))
+	return true
+}
+
+// PasteClipboard adds the copied objects with a growing offset.
+func (e *Editor) PasteClipboard() bool {
+	if e.Runtime != nil || len(e.clipboard) == 0 {
+		return false
+	}
+	e.clipboardPaste++
+	offset := float32(16 * e.clipboardPaste)
+	copies := make([]*scene.GameObject, 0, len(e.clipboard))
+	for _, src := range e.clipboard {
+		cp := src.Clone()
+		cp.Name = src.Name + " copy"
+		cp.Transform.Position = cp.Transform.Position.Add(mgl32.Vec2{offset, offset})
+		cp.ID = 0
+		copies = append(copies, e.World.Add(cp))
+	}
+	e.setSelection(copies...)
+	e.Status = fmt.Sprintf("pasted %d", len(copies))
 	return true
 }
 
 // nudgeSelected moves the selection by 1 or 10 pixels.
 func (e *Editor) nudgeSelected(dx, dy float32, big bool) {
-	if e.Runtime != nil || e.Selected == nil {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
 		return
 	}
 	step := float32(1)
@@ -487,7 +663,9 @@ func (e *Editor) nudgeSelected(dx, dy float32, big bool) {
 		step = 10
 	}
 	e.captureUndo()
-	e.Selected.Transform.Position = e.Selected.Transform.Position.Add(mgl32.Vec2{dx * step, dy * step})
+	for _, obj := range selected {
+		obj.Transform.Position = obj.Transform.Position.Add(mgl32.Vec2{dx * step, dy * step})
+	}
 	e.Status = "moved"
 }
 
@@ -510,7 +688,7 @@ func (e *Editor) LoadScene() error {
 	}
 	e.stopPlay()
 	e.World = world
-	e.Selected = nil
+	e.setSelection()
 	e.Status = "loaded"
 	return nil
 }
@@ -518,8 +696,9 @@ func (e *Editor) LoadScene() error {
 // FitView frames the selection, or the whole play area when nothing is selected.
 func (e *Editor) FitView() {
 	tw, th := e.Target.Size()
-	if e.Selected != nil {
-		e.Camera.FitRect(e.Selected.Transform.Position, e.Selected.Transform.Scale, tw, th, 40)
+	if selected := e.Selection(); len(selected) > 0 {
+		min, max := objectBounds(selected)
+		e.Camera.FitRect(min, max.Sub(min), tw, th, 40)
 		return
 	}
 	if e.World.Bounds.X() > 0 && e.World.Bounds.Y() > 0 {
@@ -536,21 +715,35 @@ func actionButton(c *ui.UiContext, id, label string) bool {
 }
 
 var (
-	gridColor      = mgl32.Vec4{0.16, 0.17, 0.20, 1}
-	axisXColor     = mgl32.Vec4{0.65, 0.18, 0.20, 1}
-	axisYColor     = mgl32.Vec4{0.18, 0.60, 0.28, 1}
-	selectionColor = mgl32.Vec4{1, 0.72, 0.18, 1}
-	handleColor    = mgl32.Vec4{1, 0.88, 0.42, 1}
-	colliderColor  = mgl32.Vec4{0.20, 0.80, 0.45, 0.9}
+	gridColor               = mgl32.Vec4{0.16, 0.17, 0.20, 1}
+	axisXColor              = mgl32.Vec4{0.65, 0.18, 0.20, 1}
+	axisYColor              = mgl32.Vec4{0.18, 0.60, 0.28, 1}
+	selectionColor          = mgl32.Vec4{1, 0.72, 0.18, 1}
+	secondarySelectionColor = mgl32.Vec4{0.40, 0.72, 1, 1}
+	handleColor             = mgl32.Vec4{1, 0.88, 0.42, 1}
+	colliderColor           = mgl32.Vec4{0.20, 0.80, 0.45, 0.9}
+	marqueeColor            = mgl32.Vec4{0.75, 0.85, 1, 1}
+	marqueeFillColor        = mgl32.Vec4{0.35, 0.55, 0.95, 0.18}
+	hierarchySelectedColor  = mgl32.Vec4{210, 140, 50, 1}
 )
 
 func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	c.BeginWindow("Hierarchy", &e.openHierarchy)
 	c.Text("hierarchy-title", "Scene objects", ui.DefaultTextFlag)
+	io := c.GetIo()
+	additive := io.IsKeyModPressed(ui.ModShift) || io.IsKeyModPressed(ui.ModCtrl)
 	for _, obj := range e.World.Objects() {
 		label := fmt.Sprintf("%s #%d", obj.Name, obj.ID)
-		if c.Button(fmt.Sprintf("hierarchy-%d", obj.ID), ui.Label(label), ui.Size(260, 30)) {
-			e.Selected = obj
+		opts := []ui.WidgetOption{ui.Label(label), ui.Size(260, 30)}
+		if e.isSelected(obj) {
+			opts = append(opts, ui.Color(hierarchySelectedColor))
+		}
+		if c.Button(fmt.Sprintf("hierarchy-%d", obj.ID), opts...) {
+			if additive {
+				e.toggleSelection(obj)
+			} else {
+				e.setSelection(obj)
+			}
 		}
 	}
 	c.EndWindow()
@@ -609,43 +802,67 @@ func (e *Editor) handleViewportMouse(io *ui.Io, clicked bool) {
 	if e.viewportRect[2] <= 0 || e.viewportRect[3] <= 0 {
 		return
 	}
+	additive := io.IsKeyModPressed(ui.ModShift) || io.IsKeyModPressed(ui.ModCtrl)
 
 	if clicked {
 		e.drag = gizmoDrag{}
+		e.marquee = marqueeDrag{}
 		if !pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
 			return
 		}
+
 		world := e.worldAt(io.MousePos.X, io.MousePos.Y)
-		if e.Selected != nil {
+		if len(e.selectionList()) == 1 && e.Selected != nil {
 			if handle, ok := handleAt(e.Selected, world, 9/e.zoom()); ok {
 				e.drag = gizmoDrag{
 					mode:       gizmoScale,
 					handle:     handle,
 					object:     e.Selected,
 					startMouse: world,
-					startPos:   e.Selected.Transform.Position,
-					startScale: e.Selected.Transform.Scale,
+					starts:     e.dragStarts(),
 				}
 				return
 			}
-			if pointInObject(e.Selected, world) {
-				e.drag = e.moveDrag(e.Selected, world)
+		}
+
+		hit := e.pickAt(world)
+		if hit != nil {
+			if additive {
+				e.toggleSelection(hit)
 				return
 			}
+			if !e.isSelected(hit) {
+				e.setSelection(hit)
+			}
+			e.drag = e.moveDrag(world)
+			return
 		}
-		obj := e.pickAt(world)
-		e.Selected = obj
-		if obj != nil {
-			e.drag = e.moveDrag(obj, world)
+
+		e.marquee = marqueeDrag{
+			active:   true,
+			additive: additive,
+			start:    world,
+			current:  world,
+			base:     append([]*scene.GameObject(nil), e.selectionList()...),
+		}
+		if !additive {
+			e.setSelection()
 		}
 		return
 	}
 
 	if !io.MouseDown[0] {
+		if e.marquee.active {
+			e.finishMarquee()
+		}
 		e.drag = gizmoDrag{}
 		return
 	}
-	if e.drag.mode == gizmoNone || e.drag.object == nil {
+	if e.marquee.active {
+		e.marquee.current = e.worldAt(io.MousePos.X, io.MousePos.Y)
+		return
+	}
+	if e.drag.mode == gizmoNone || e.drag.object == nil || len(e.drag.starts) == 0 {
 		return
 	}
 
@@ -656,23 +873,103 @@ func (e *Editor) handleViewportMouse(io *ui.Io, clicked bool) {
 
 	switch e.drag.mode {
 	case gizmoMove:
-		e.drag.object.Transform.Position = e.drag.startPos.Add(world.Sub(e.drag.startMouse))
+		delta := world.Sub(e.drag.startMouse)
+		for _, start := range e.drag.starts {
+			start.object.Transform.Position = start.pos.Add(delta)
+		}
 	case gizmoScale:
-		anchor := objectCorners(e.drag.startPos, e.drag.startScale)[(e.drag.handle+2)%4]
+		start := e.drag.starts[0]
+		anchor := objectCorners(start.pos, start.scale)[(e.drag.handle+2)%4]
 		pos, size := resizeFromAnchor(anchor, world, 8)
-		e.drag.object.Transform.Position = pos
-		e.drag.object.Transform.Scale = size
+		start.object.Transform.Position = pos
+		start.object.Transform.Scale = size
 	}
 }
 
-func (e *Editor) moveDrag(obj *scene.GameObject, world mgl32.Vec2) gizmoDrag {
+func (e *Editor) dragStarts() []objectStart {
+	list := e.selectionList()
+	starts := make([]objectStart, 0, len(list))
+	for _, obj := range list {
+		starts = append(starts, objectStart{
+			object: obj,
+			pos:    obj.Transform.Position,
+			scale:  obj.Transform.Scale,
+		})
+	}
+	return starts
+}
+
+func (e *Editor) moveDrag(world mgl32.Vec2) gizmoDrag {
+	starts := e.dragStarts()
+	var primary *scene.GameObject
+	if len(starts) > 0 {
+		primary = starts[0].object
+	}
 	return gizmoDrag{
 		mode:       gizmoMove,
-		object:     obj,
+		object:     primary,
 		startMouse: world,
-		startPos:   obj.Transform.Position,
-		startScale: obj.Transform.Scale,
+		starts:     starts,
 	}
+}
+
+func (e *Editor) finishMarquee() {
+	if !e.marquee.active {
+		return
+	}
+	min, size := marqueeRect(e.marquee.start, e.marquee.current)
+	var hits []*scene.GameObject
+	for _, obj := range e.World.Objects() {
+		if objectIntersects(obj, min, size) {
+			hits = append(hits, obj)
+		}
+	}
+	if e.marquee.additive {
+		hits = append(e.marquee.base, hits...)
+	}
+	e.setSelection(hits...)
+	e.marquee = marqueeDrag{}
+}
+
+func marqueeRect(a, b mgl32.Vec2) (mgl32.Vec2, mgl32.Vec2) {
+	minX := float32(math.Min(float64(a.X()), float64(b.X())))
+	minY := float32(math.Min(float64(a.Y()), float64(b.Y())))
+	maxX := float32(math.Max(float64(a.X()), float64(b.X())))
+	maxY := float32(math.Max(float64(a.Y()), float64(b.Y())))
+	return mgl32.Vec2{minX, minY}, mgl32.Vec2{maxX - minX, maxY - minY}
+}
+
+// objectBounds returns the union AABB of the objects.
+func objectBounds(objects []*scene.GameObject) (min, max mgl32.Vec2) {
+	if len(objects) == 0 {
+		return mgl32.Vec2{}, mgl32.Vec2{}
+	}
+	min = objects[0].Transform.Position
+	max = min.Add(objects[0].Transform.Scale)
+	for _, obj := range objects[1:] {
+		pos := obj.Transform.Position
+		end := pos.Add(obj.Transform.Scale)
+		if pos.X() < min.X() {
+			min[0] = pos.X()
+		}
+		if pos.Y() < min.Y() {
+			min[1] = pos.Y()
+		}
+		if end.X() > max.X() {
+			max[0] = end.X()
+		}
+		if end.Y() > max.Y() {
+			max[1] = end.Y()
+		}
+	}
+	return min, max
+}
+
+func objectIntersects(obj *scene.GameObject, min, size mgl32.Vec2) bool {
+	pos := obj.Transform.Position
+	scale := obj.Transform.Scale
+	return min.X() <= pos.X()+scale.X() && pos.X() <= min.X()+size.X() &&
+		min.Y() <= pos.Y()+scale.Y() && pos.Y() <= min.Y()+size.Y()
 }
 
 func (e *Editor) worldAt(x, y float32) mgl32.Vec2 {
@@ -790,7 +1087,7 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 			if c.Image("asset-"+key, 64, 64, tex) {
 				e.dragAsset = key
 				e.dragStart = mgl32.Vec2{c.GetIo().MousePos.X, c.GetIo().MousePos.Y}
-				e.Selected = nil
+				e.setSelection()
 			}
 			if w, ok := c.GetWidget("asset-" + key); ok {
 				b := w.BoundingBox()
@@ -828,7 +1125,7 @@ func (e *Editor) spawnAt(key string, position mgl32.Vec2) {
 	obj.Velocity = mgl32.Vec2{80, 60}
 	obj.Solid = true
 	e.World.Add(obj)
-	e.Selected = obj
+	e.setSelection(obj)
 }
 
 func (e *Editor) drawInspector(c *ui.UiContext) {
@@ -840,6 +1137,9 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		return
 	}
 
+	if n := len(e.selectionList()); n > 1 {
+		c.Text("inspector-count", fmt.Sprintf("%d objects selected", n), ui.DefaultTextFlag)
+	}
 	c.Text("inspector-name-label", "Name", ui.DefaultTextFlag)
 	c.TextInput("inspector-name", 300, 40, &obj.Name)
 	c.Row("inspector-actions", widgets.NoAlign, func() {

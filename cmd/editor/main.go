@@ -120,7 +120,7 @@ func main() {
 	camera := render2d.NewCamera()
 
 	ed := editor.New(world, store, target, camera, gfx)
-	ed.Selected = obj
+	ed.Select(obj)
 	ed.SetPlaying(*play)
 	ed.SetupWindows(uiCtx)
 

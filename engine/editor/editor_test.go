@@ -2,6 +2,7 @@ package editor
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Dmitry-dms/mgui/engine/render2d"
@@ -20,7 +21,7 @@ func newTestEditor(t *testing.T) *Editor {
 
 	e := New(world, nil, nil, render2d.NewCamera(), nil)
 	e.ScenePath = filepath.Join(t.TempDir(), "scene.json")
-	e.Selected = obj
+	e.Select(obj)
 	return e
 }
 
@@ -66,6 +67,135 @@ func TestEditorDeleteIsDisabledDuringPlay(t *testing.T) {
 	}
 	if len(e.World.Objects()) != 1 {
 		t.Fatalf("editor world changed: %d objects", len(e.World.Objects()))
+	}
+}
+
+func addTestObject(e *Editor, name string, pos mgl32.Vec2) *scene.GameObject {
+	obj := scene.NewGameObject(name, pos, mgl32.Vec2{32, 32})
+	obj.Sprite = scene.NewSprite("goomba")
+	return e.World.Add(obj)
+}
+
+func TestEditorSelectionHelpers(t *testing.T) {
+	e := newTestEditor(t)
+	first := e.Selected
+	second := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+
+	e.Select(second)
+	if e.Selected != second || len(e.Selection()) != 1 {
+		t.Fatalf("single selection = %v (%d)", e.Selected, len(e.Selection()))
+	}
+
+	e.toggleSelection(first)
+	if len(e.Selection()) != 2 || e.Selected != second {
+		t.Fatalf("multi selection = %v, primary %v", e.Selection(), e.Selected)
+	}
+	if !e.isSelected(first) || !e.isSelected(second) {
+		t.Fatal("selection does not contain both objects")
+	}
+
+	e.toggleSelection(second)
+	if len(e.Selection()) != 1 || e.Selected != first {
+		t.Fatalf("toggle off = %v, primary %v", e.Selection(), e.Selected)
+	}
+}
+
+func TestEditorDeleteAndUndoGroup(t *testing.T) {
+	e := newTestEditor(t)
+	addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	e.setSelection(e.World.Objects()...)
+
+	e.captureUndo()
+	if !e.DeleteSelected() {
+		t.Fatal("delete returned false")
+	}
+	if len(e.World.Objects()) != 0 || len(e.Selection()) != 0 {
+		t.Fatalf("world = %d, selection = %d", len(e.World.Objects()), len(e.Selection()))
+	}
+
+	if !e.Undo() {
+		t.Fatal("undo returned false")
+	}
+	if len(e.World.Objects()) != 2 {
+		t.Fatalf("undo restored %d objects", len(e.World.Objects()))
+	}
+	if len(e.Selection()) != 2 {
+		t.Fatalf("undo restored selection of %d", len(e.Selection()))
+	}
+}
+
+func TestEditorDuplicateGroup(t *testing.T) {
+	e := newTestEditor(t)
+	addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	e.setSelection(e.World.Objects()...)
+
+	e.captureUndo()
+	if !e.DuplicateSelected() {
+		t.Fatal("duplicate returned false")
+	}
+	if len(e.World.Objects()) != 4 {
+		t.Fatalf("objects after duplicate = %d", len(e.World.Objects()))
+	}
+	if len(e.Selection()) != 2 {
+		t.Fatalf("duplicated selection = %d", len(e.Selection()))
+	}
+	for _, obj := range e.Selection() {
+		if !strings.HasSuffix(obj.Name, " copy") {
+			t.Fatalf("duplicate name = %q", obj.Name)
+		}
+	}
+	if !e.Undo() || len(e.World.Objects()) != 2 {
+		t.Fatalf("undo duplicate failed: %d objects", len(e.World.Objects()))
+	}
+}
+
+func TestEditorCopyPasteOffsets(t *testing.T) {
+	e := newTestEditor(t)
+	orig := e.Selected
+	if !e.CopySelection() {
+		t.Fatal("copy returned false")
+	}
+	if !e.PasteClipboard() {
+		t.Fatal("paste returned false")
+	}
+	if len(e.World.Objects()) != 2 {
+		t.Fatalf("objects = %d", len(e.World.Objects()))
+	}
+	pasted := e.Selected
+	if pasted.Transform.Position != orig.Transform.Position.Add(mgl32.Vec2{16, 16}) {
+		t.Fatalf("first paste position = %v", pasted.Transform.Position)
+	}
+
+	if !e.PasteClipboard() {
+		t.Fatal("second paste returned false")
+	}
+	if e.Selected.Transform.Position != orig.Transform.Position.Add(mgl32.Vec2{32, 32}) {
+		t.Fatalf("second paste position = %v", e.Selected.Transform.Position)
+	}
+}
+
+func TestMarqueeRectAndIntersection(t *testing.T) {
+	min, size := marqueeRect(mgl32.Vec2{40, 50}, mgl32.Vec2{10, 20})
+	if min != (mgl32.Vec2{10, 20}) || size != (mgl32.Vec2{30, 30}) {
+		t.Fatalf("marquee = %v %v", min, size)
+	}
+
+	inside := scene.NewGameObject("in", mgl32.Vec2{20, 30}, mgl32.Vec2{5, 5})
+	outside := scene.NewGameObject("out", mgl32.Vec2{100, 100}, mgl32.Vec2{5, 5})
+	if !objectIntersects(inside, min, size) {
+		t.Fatal("object inside the marquee was not selected")
+	}
+	if objectIntersects(outside, min, size) {
+		t.Fatal("object outside the marquee was selected")
+	}
+}
+
+func TestObjectBoundsUnion(t *testing.T) {
+	a := scene.NewGameObject("a", mgl32.Vec2{10, 20}, mgl32.Vec2{30, 40})
+	b := scene.NewGameObject("b", mgl32.Vec2{60, 5}, mgl32.Vec2{20, 10})
+	min, max := objectBounds([]*scene.GameObject{a, b})
+	if min != (mgl32.Vec2{10, 5}) || max != (mgl32.Vec2{80, 60}) {
+		t.Fatalf("bounds = %v..%v", min, max)
 	}
 }
 
