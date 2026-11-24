@@ -105,8 +105,9 @@ type UiContext struct {
 	lastWindowLen     int
 	windowIDCounter   int
 	windowStack       Stack
-	// Scrollbar rects from the last frame let BeginWindow avoid moving the
-	// window when a drag starts on a scrollbar in any child widget space.
+	// Rects of widgets that capture drags (scrollbars, sliders) from the
+	// previous frame. BeginWindow must not move the window when a new drag
+	// starts over one of them.
 	dragBlockRects     []utils.Rect
 	dragBlockRectsNext []utils.Rect
 	//widgetsCache   *cache.RamCache[widgets.Widget]
@@ -232,9 +233,9 @@ func (c *UiContext) dragStartedInSelectableText(wnd *Window) bool {
 	return false
 }
 
-// dragStartedInScrollbar reports whether the current drag began on a scrollbar
-// collected during the previous frame.
-func (c *UiContext) dragStartedInScrollbar() bool {
+// dragStartedInDragBlock reports whether the current drag began on a widget
+// that captures drags (scrollbar, slider) during the previous frame.
+func (c *UiContext) dragStartedInDragBlock() bool {
 	for _, rect := range c.dragBlockRects {
 		if utils.PointInRect(c.io.dragStarted, rect) {
 			return true

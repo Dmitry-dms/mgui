@@ -175,7 +175,7 @@ func (c *UiContext) BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH 
 		// Изменение положения окна
 		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
-			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInScrollbar() {
+			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock() {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -347,7 +347,7 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 		// Изменение положения окна
 		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
-			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInScrollbar() {
+			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock() {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -561,6 +561,7 @@ func (c *UiContext) Slider(id string, i *float32, min, max float32) {
 	}
 
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, slider)
+	c.dragBlockRectsNext = append(c.dragBlockRectsNext, utils.NewRect(x, y, slider.Width(), slider.Height()))
 
 	sl := slider.MainSliderPos()
 	c.DrawRect(buffer, id+"slider", sl[0], sl[1], sl[2], sl[3], softGreen)

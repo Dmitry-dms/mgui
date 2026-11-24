@@ -289,6 +289,41 @@ func TestTextInputMultiline(t *testing.T) {
 	}
 }
 
+func TestSliderDragDoesNotMoveWindow(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	value := float32(0)
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Slider("sld", &value, 0, 255)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, ok := h.Ctx.GetWidget("sld")
+	if !ok {
+		t.Fatal("slider was not created")
+	}
+	sl := w.(*widgets.Slider)
+	btn := sl.BtnSliderPos()
+
+	h.Click(btn[0]+btn[2]/2, btn[1]+btn[3]/2)
+	h.Frame(draw)
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x0, y0 := win.Position()
+
+	h.Move(btn[0]+btn[2]/2+60, btn[1]+btn[3]/2)
+	h.Frame(draw)
+
+	if value <= 0 {
+		t.Fatalf("slider value did not change: %v", value)
+	}
+	if x, y := win.Position(); x != x0 || y != y0 {
+		t.Fatalf("slider drag moved the window: (%v,%v) -> (%v,%v)", x0, y0, x, y)
+	}
+}
+
 func TestRowPlacesTextButtonsSideBySide(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
