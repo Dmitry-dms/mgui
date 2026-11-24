@@ -58,4 +58,4 @@ jobs:
         run: |
           go build ./backend/gl/... ./backend/glfw/... ./cmd/editor
           go build -o examples.exe ./examples
-          go test ./backend/gl ./backend/glfw
+          go test ./backend/gl ./backend/glfw ./engine/render2d

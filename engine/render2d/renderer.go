@@ -43,9 +43,46 @@ func (c *Camera) viewProjection(width, height int) mgl32.Mat4 {
 		zoom = 1
 	}
 	projection := mgl32.Ortho(0, float32(width), 0, float32(height), -1, 1)
-	view := mgl32.Translate3D(-c.Position.X(), -c.Position.Y(), 0)
-	view = view.Mul4(mgl32.Scale3D(zoom, zoom, 1))
+	translate := mgl32.Translate3D(-c.Position.X(), -c.Position.Y(), 0)
+	view := mgl32.Scale3D(zoom, zoom, 1).Mul4(translate)
 	return projection.Mul4(view)
+}
+
+// ScreenToWorld converts a point in viewport pixels (top-left origin) to world
+// coordinates.
+func (c *Camera) ScreenToWorld(x, y float32, width, height int) mgl32.Vec2 {
+	zoom := c.Zoom
+	if zoom <= 0 {
+		zoom = 1
+	}
+	return mgl32.Vec2{
+		c.Position.X() + x/zoom,
+		c.Position.Y() + (float32(height)-y)/zoom,
+	}
+}
+
+// Pan moves the camera by a mouse delta in screen pixels.
+func (c *Camera) Pan(dx, dy float32) {
+	zoom := c.Zoom
+	if zoom <= 0 {
+		zoom = 1
+	}
+	c.Position[0] -= dx / zoom
+	c.Position[1] += dy / zoom
+}
+
+// ZoomAt zooms keeping the world point under the given screen position fixed.
+func (c *Camera) ZoomAt(x, y float32, width, height int, factor float32) {
+	before := c.ScreenToWorld(x, y, width, height)
+	c.Zoom *= factor
+	if c.Zoom < 0.1 {
+		c.Zoom = 0.1
+	}
+	if c.Zoom > 8 {
+		c.Zoom = 8
+	}
+	after := c.ScreenToWorld(x, y, width, height)
+	c.Position = c.Position.Add(before.Sub(after))
 }
 
 // Target is an offscreen color framebuffer that can be shown by the UI.

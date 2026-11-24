@@ -63,6 +63,32 @@ func (w *World) SetBounds(width, height float32) {
 	w.Bounds = mgl32.Vec2{width, height}
 }
 
+// Clone returns a deep copy of the object (transform, sprite, velocity).
+func (o *GameObject) Clone() *GameObject {
+	if o == nil {
+		return nil
+	}
+	cp := *o
+	if o.Sprite != nil {
+		s := *o.Sprite
+		cp.Sprite = &s
+	}
+	return &cp
+}
+
+// Clone returns an independent copy of the world with the same IDs and bounds.
+func (w *World) Clone() *World {
+	cp := &World{
+		Bounds:  w.Bounds,
+		nextID:  w.nextID,
+		objects: make([]*GameObject, 0, len(w.objects)),
+	}
+	for _, obj := range w.objects {
+		cp.objects = append(cp.objects, obj.Clone())
+	}
+	return cp
+}
+
 // Add appends an object and assigns a stable ID.
 func (w *World) Add(obj *GameObject) *GameObject {
 	if obj == nil {

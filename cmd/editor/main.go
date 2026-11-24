@@ -114,7 +114,7 @@ func main() {
 
 	ed := editor.New(world, store, target, camera, gfx)
 	ed.Selected = obj
-	ed.Playing = *play
+	ed.SetPlaying(*play)
 	ed.SetupWindows(uiCtx)
 
 	win.OnResize(func(w, h int) {

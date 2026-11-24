@@ -32,6 +32,31 @@ func TestSpriteDefaults(t *testing.T) {
 	}
 }
 
+func TestWorldCloneIsIndependent(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(320, 180)
+	obj := NewGameObject("sprite", mgl32.Vec2{10, 20}, mgl32.Vec2{32, 32})
+	obj.Sprite = NewSprite("mario")
+	obj.Velocity = mgl32.Vec2{1, 2}
+	w.Add(obj)
+
+	clone := w.Clone()
+	if len(clone.Objects()) != 1 {
+		t.Fatalf("clone objects = %d", len(clone.Objects()))
+	}
+	co := clone.Objects()[0]
+	co.Transform.Position[0] = 100
+	co.Velocity[1] = 50
+	co.Sprite.Color[0] = 0.5
+
+	if obj.Transform.Position.X() == 100 || obj.Velocity.Y() == 50 || obj.Sprite.Color.X() == 0.5 {
+		t.Fatal("clone shares mutable state with the original")
+	}
+	if clone.Bounds != w.Bounds || co.ID != obj.ID {
+		t.Fatal("clone must keep bounds and IDs")
+	}
+}
+
 func TestWorldVelocityAndBounce(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(100, 100)

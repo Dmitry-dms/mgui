@@ -222,6 +222,12 @@ func (c *UiContext) dragBehavior(rect utils.Rect, captured *bool) {
 	}
 }
 
+// BlockWindowDrag marks a screen-space rectangle as a widget that captures
+// drags. BeginWindow will not move the window on a drag that starts inside it.
+func (c *UiContext) BlockWindowDrag(x, y, w, h float32) {
+	c.dragBlockRectsNext = append(c.dragBlockRectsNext, utils.NewRect(x, y, w, h))
+}
+
 // dragStartedInSelectableText reports whether the current drag began over a
 // selectable text of wnd. In that case BeginWindow must not move the window.
 func (c *UiContext) dragStartedInSelectableText(wnd *Window) bool {
