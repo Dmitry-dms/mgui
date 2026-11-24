@@ -449,6 +449,43 @@ func TestRowPlacesButtonsSideBySide(t *testing.T) {
 	}
 }
 
+func TestOverlayRectDrawsAboveFrame(t *testing.T) {
+	h := newHarness(t)
+	h.Frame(func(c *ui.UiContext) {
+		c.OverlayRect("overlay", 10, 10, 50, 50, [4]float32{255, 0, 0, 255})
+	})
+	if len(h.Renderer.Last.Vertices) < 4 || len(h.Renderer.Last.Indices) < 6 {
+		t.Fatalf("overlay was not drawn: %d vertices", len(h.Renderer.Last.Vertices))
+	}
+}
+
+func TestSetWindowResizableLocksSize(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	h.Ctx.SetWindowResizable("test", false)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x, y := win.Position()
+	w, ht := win.Size()
+
+	h.Click(x+w-2, y+ht-2)
+	h.Frame(draw)
+	h.Move(x+w+40, y+ht+40)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+
+	if nw, nh := win.Size(); nw != w || nh != ht {
+		t.Fatalf("resizable=false window changed size: %vx%v -> %vx%v", w, ht, nw, nh)
+	}
+}
+
 func TestRowGapSpacesItems(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)

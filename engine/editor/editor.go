@@ -52,6 +52,10 @@ type Editor struct {
 	drag    gizmoDrag
 	marquee marqueeDrag
 
+	docks         map[string]dockZone
+	draggingPanel string
+	dropZone      dockZone
+
 	clipboard      []*scene.GameObject
 	clipboardPaste int
 
@@ -126,6 +130,7 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		GridStep:      64,
 		ShowColliders: true,
 		ScenePath:     "engine/saves/first.txt",
+		docks:         defaultDocks(),
 		openToolbar:   true,
 		openHierarchy: true,
 		openViewport:  true,
@@ -252,6 +257,7 @@ func (e *Editor) step() {
 
 // DrawUI renders all editor panels for the current frame.
 func (e *Editor) DrawUI(c *ui.UiContext) {
+	e.updateDocking(c)
 	e.trackNameEdit(c)
 	e.beginMouseEdit(c)
 	e.handleHotkeys(c)
@@ -260,6 +266,7 @@ func (e *Editor) DrawUI(c *ui.UiContext) {
 	e.drawViewport(c)
 	e.drawAssets(c)
 	e.drawInspector(c)
+	e.drawDockPreview(c)
 	e.finishMouseEdit(c)
 }
 
@@ -492,6 +499,9 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 		}
 		if actionButton(c, "fit", "Fit") {
 			e.FitView()
+		}
+		if actionButton(c, "dock", "Dock") {
+			e.ResetDockLayout()
 		}
 		state := "editor"
 		if e.Playing {
@@ -827,7 +837,7 @@ func (e *Editor) FitView() {
 
 // actionButton draws a fixed-size toolbar button with a centered label.
 func actionButton(c *ui.UiContext, id, label string) bool {
-	return c.Button(id, ui.Label(label), ui.Size(96, 38))
+	return c.Button(id, ui.Label(label), ui.Size(112, 38))
 }
 
 var (
@@ -1377,7 +1387,7 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		c.Text("inspector-count", fmt.Sprintf("%d objects selected", n), ui.DefaultTextFlag)
 	}
 	c.Text("inspector-name-label", "Name", ui.DefaultTextFlag)
-	c.TextInput("inspector-name", 300, 40, &obj.Name)
+	c.TextInput("inspector-name", 300, 34, &obj.Name)
 	c.Row("inspector-actions", widgets.NoAlign, func() {
 		if c.Button("inspector-duplicate", ui.Label("Duplicate"), ui.Size(150, 30)) {
 			e.DuplicateSelected()

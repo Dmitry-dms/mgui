@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
+	"github.com/Dmitry-dms/mgui/uitest"
 	"github.com/go-gl/mathgl/mgl32"
 )
 
@@ -257,6 +259,89 @@ func TestEditorPasteUnlocksCopies(t *testing.T) {
 	}
 	if e.Selected.Locked {
 		t.Fatal("pasted copy must not keep the lock flag")
+	}
+}
+
+func TestDockPanelSwapsOccupant(t *testing.T) {
+	e := New(scene.NewWorld(), nil, nil, render2d.NewCamera(), nil)
+	e.docks = defaultDocks()
+
+	e.dockPanel(dockPanelHierarchy, dockCenter)
+
+	if e.docks[dockPanelHierarchy] != dockCenter {
+		t.Fatalf("hierarchy zone = %v", e.docks[dockPanelHierarchy])
+	}
+	if e.docks[dockPanelViewport] != dockLeftTop {
+		t.Fatalf("viewport should move to the old zone, got %v", e.docks[dockPanelViewport])
+	}
+}
+
+func TestResetDockLayout(t *testing.T) {
+	e := New(scene.NewWorld(), nil, nil, render2d.NewCamera(), nil)
+	e.docks[dockPanelToolbar] = dockFloating
+	e.docks[dockPanelAssets] = dockRight
+	e.ResetDockLayout()
+	want := defaultDocks()
+	for panel, zone := range want {
+		if e.docks[panel] != zone {
+			t.Fatalf("%s zone = %v, want %v", panel, e.docks[panel], zone)
+		}
+	}
+}
+
+func TestDockingDragSwapsZones(t *testing.T) {
+	h, err := uitest.New(1600, 900)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := New(scene.NewWorld(), nil, nil, render2d.NewCamera(), nil)
+	open := true
+	names := []string{dockPanelToolbar, dockPanelHierarchy, dockPanelAssets, dockPanelViewport, dockPanelInspector}
+	draw := func(c *ui.UiContext) {
+		e.updateDocking(c)
+		for _, name := range names {
+			c.BeginWindow(name, &open)
+			c.EndWindow()
+		}
+	}
+
+	h.Frame(draw)
+	var hierarchy *ui.Window
+	for _, wnd := range h.Ctx.Windows {
+		if wnd.Id == dockPanelHierarchy {
+			hierarchy = wnd
+		}
+	}
+	if hierarchy == nil {
+		t.Fatal("hierarchy window was not created")
+	}
+
+	x, y := hierarchy.Position()
+	h.Click(x+80, y+10)
+	h.Frame(draw)
+	h.Move(1000, 500)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+
+	if e.docks[dockPanelHierarchy] != dockCenter {
+		t.Fatalf("hierarchy was not docked to the center: %v", e.docks[dockPanelHierarchy])
+	}
+	if e.docks[dockPanelViewport] != dockLeftTop {
+		t.Fatalf("viewport was not swapped: %v", e.docks[dockPanelViewport])
+	}
+
+	rects := e.dockRects(h.Ctx)
+	for _, wnd := range h.Ctx.Windows {
+		if wnd.Id != dockPanelHierarchy {
+			continue
+		}
+		wx, wy := wnd.Position()
+		ww, wh := wnd.Size()
+		want := rects[dockCenter]
+		if wx != want[0] || wy != want[1] || ww != want[2] || wh != want[3] {
+			t.Fatalf("docked rect = %v,%v %vx%v, want %v", wx, wy, ww, wh, want)
+		}
 	}
 }
 

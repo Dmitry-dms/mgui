@@ -168,7 +168,7 @@ func loadFont() (*fonts.Font, error) {
 	}
 	for _, path := range candidates {
 		if _, err := os.Stat(path); err == nil {
-			return fonts.NewFont(path, 22, 157, 32, 256), nil
+			return fonts.NewFont(path, 17, 157, 32, 256), nil
 		}
 	}
 	return nil, fmt.Errorf("no TTF font found")

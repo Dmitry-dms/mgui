@@ -98,13 +98,14 @@ type UiContext struct {
 	//cache
 	windowCache *cache.RamCache[*Window]
 	// pendingWindowPos stores positions requested via SetWindowPosition before a window is created.
-	pendingWindowPos  map[string][2]float32
-	pendingWindowSize map[string][2]float32
-	lastFrameTime     time.Time
-	frameIndex        uint64
-	lastWindowLen     int
-	windowIDCounter   int
-	windowStack       Stack
+	pendingWindowPos       map[string][2]float32
+	pendingWindowSize      map[string][2]float32
+	pendingWindowResizable map[string]bool
+	lastFrameTime          time.Time
+	frameIndex             uint64
+	lastWindowLen          int
+	windowIDCounter        int
+	windowStack            Stack
 	// Rects of widgets that capture drags (scrollbars, sliders) from the
 	// previous frame. BeginWindow must not move the window when a new drag
 	// starts over one of them.
@@ -143,13 +144,14 @@ const (
 func NewContext(frontRenderer UiRenderer) *UiContext {
 	c := UiContext{
 		// rq:            NewRenderQueue(),
-		renderer:          frontRenderer,
-		io:                NewIo(),
-		Windows:           make([]*Window, 0),
-		sortedWindows:     make([]*Window, 0),
-		windowCache:       cache.NewRamCache[*Window](),
-		pendingWindowPos:  make(map[string][2]float32),
-		pendingWindowSize: make(map[string][2]float32),
+		renderer:               frontRenderer,
+		io:                     NewIo(),
+		Windows:                make([]*Window, 0),
+		sortedWindows:          make([]*Window, 0),
+		windowCache:            cache.NewRamCache[*Window](),
+		pendingWindowPos:       make(map[string][2]float32),
+		pendingWindowSize:      make(map[string][2]float32),
+		pendingWindowResizable: make(map[string]bool),
 		//widgetsCache:   cache.NewRamCache[widgets.Widget](),
 		widgetsCache:   widgets.New(),
 		windowStack:    NewStack(),

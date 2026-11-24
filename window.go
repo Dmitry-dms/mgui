@@ -53,7 +53,11 @@ type Window struct {
 
 	//intent
 	wantResizeH, wantResizeV bool
+	resizable                bool
 }
+
+// Dragging reports whether the user is currently moving the window.
+func (w *Window) Dragging() bool { return w.capturedWin }
 
 // Position returns the window's top-left corner.
 func (w *Window) Position() (x, y float32) {
@@ -82,6 +86,7 @@ func (c *UiContext) NewCustomWindow(x, y, w, h float32) *Window {
 		outerRect:       utils.Rect{Min: utils.Vec2{X: x, Y: y}, Max: utils.Vec2{X: x + w, Y: y + h}},
 		minW:            200,
 		minH:            50,
+		resizable:       true,
 		mainWidgetSpace: newWidgetSpace(c, fmt.Sprintf("main-widg-space-%s", id), x, y, w, h, Default),
 		buffer:          draw.NewBuffer(c.io.DisplaySize),
 		widgSpaces:      make([]*WidgetSpace, 0),
@@ -107,6 +112,7 @@ func (c *UiContext) NewWindow(x, y, w, h float32) *Window {
 		outerRect:       utils.Rect{Min: utils.Vec2{X: x, Y: y}, Max: utils.Vec2{X: x + w, Y: y + h}},
 		minW:            200,
 		minH:            50,
+		resizable:       true,
 		mainWidgetSpace: newWidgetSpace(c, fmt.Sprintf("main-widg-space-%s", id), x, y+tb.h, w, h-tb.h, Default),
 		buffer:          draw.NewBuffer(c.io.DisplaySize),
 		widgSpaces:      make([]*WidgetSpace, 0),
@@ -268,6 +274,16 @@ func (c *UiContext) ContentRect() (x, y, w, h float32) {
 	return
 }
 
+// SetWindowResizable enables or disables edge resizing for a window. Docked
+// panels use this so the layout owns their size.
+func (c *UiContext) SetWindowResizable(windowName string, resizable bool) {
+	if wnd, ok := c.windowCache.Get(windowName); ok {
+		wnd.resizable = resizable
+		return
+	}
+	c.pendingWindowResizable[windowName] = resizable
+}
+
 // SetWindowSize sets the size of a window the first time BeginWindow creates it.
 func (c *UiContext) SetWindowSize(windowName string, w, h float32) {
 	if wnd, ok := c.windowCache.Get(windowName); ok {
@@ -312,6 +328,10 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 			}
 		}
 		wnd = c.NewWindow(x, y, w, h)
+		if resizable, ok := c.pendingWindowResizable[windowName]; ok {
+			wnd.resizable = resizable
+			delete(c.pendingWindowResizable, windowName)
+		}
 		c.Windows = append(c.Windows, wnd)
 		wnd.Id = windowName
 		c.windowCache.Add(windowName, wnd)
@@ -325,39 +345,45 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 
 	// logic
 	{
-		//Прямоугольник справа
-		vResizeRect := utils.NewRect(wnd.x+wnd.w-scrollChange, wnd.y, scrollChange+5, wnd.h)
-		hResizeRect := utils.NewRect(wnd.x, wnd.y+wnd.h-scrollChange, wnd.w, scrollChange+5)
-		if utils.PointInRect(c.io.MousePos, hResizeRect) && c.ActiveWindow == wnd {
-			c.io.SetCursor(VResizeCursor)
-			wnd.wantResizeH = true
-		} else if utils.PointInRect(c.io.MousePos, vResizeRect) && c.ActiveWindow == wnd {
-			c.io.SetCursor(HResizeCursor)
-			wnd.wantResizeV = true
-		} else {
-			c.io.SetCursor(ArrowCursor)
-		}
-		c.dragBehavior(vResizeRect, &wnd.capturedV)
-		c.dragBehavior(hResizeRect, &wnd.capturedH)
-		// Изменение размеров окна
-		if wnd.wantResizeH && c.ActiveWindow == wnd && wnd.capturedH {
-			n := newH
-			n += c.io.MouseDelta.Y
-			if n > wnd.minH {
-				newH = n
-				if wnd.mainWidgetSpace.scrlY != 0 {
-					wnd.mainWidgetSpace.scrlY -= c.io.MouseDelta.Y
-				}
+		if wnd.resizable {
+			//Прямоугольник справа
+			vResizeRect := utils.NewRect(wnd.x+wnd.w-scrollChange, wnd.y, scrollChange+5, wnd.h)
+			hResizeRect := utils.NewRect(wnd.x, wnd.y+wnd.h-scrollChange, wnd.w, scrollChange+5)
+			if utils.PointInRect(c.io.MousePos, hResizeRect) && c.ActiveWindow == wnd {
+				c.io.SetCursor(VResizeCursor)
+				wnd.wantResizeH = true
+			} else if utils.PointInRect(c.io.MousePos, vResizeRect) && c.ActiveWindow == wnd {
+				c.io.SetCursor(HResizeCursor)
+				wnd.wantResizeV = true
+			} else {
+				c.io.SetCursor(ArrowCursor)
 			}
-		} else if wnd.wantResizeV && c.ActiveWindow == wnd && wnd.capturedV {
-			n := newW
-			n += c.io.MouseDelta.X
-			if n > wnd.minW {
-				newW = n
+			c.dragBehavior(vResizeRect, &wnd.capturedV)
+			c.dragBehavior(hResizeRect, &wnd.capturedH)
+			// Изменение размеров окна
+			if wnd.wantResizeH && c.ActiveWindow == wnd && wnd.capturedH {
+				n := newH
+				n += c.io.MouseDelta.Y
+				if n > wnd.minH {
+					newH = n
+					if wnd.mainWidgetSpace.scrlY != 0 {
+						wnd.mainWidgetSpace.scrlY -= c.io.MouseDelta.Y
+					}
+				}
+			} else if wnd.wantResizeV && c.ActiveWindow == wnd && wnd.capturedV {
+				n := newW
+				n += c.io.MouseDelta.X
+				if n > wnd.minW {
+					newW = n
+				}
+			} else {
+				wnd.wantResizeH = false
+				wnd.wantResizeV = false
 			}
 		} else {
 			wnd.wantResizeH = false
 			wnd.wantResizeV = false
+			c.io.SetCursor(ArrowCursor)
 		}
 
 		c.dragBehavior(wnd.outerRect, &wnd.capturedWin)
@@ -657,6 +683,15 @@ func (c *UiContext) Slider(id string, i *float32, min, max float32) {
 func (c *UiContext) DrawRect(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]float32) *widgets.Rectangle {
 	return c.DrawRectEX(buff, id, x, y, w, h, clr, draw.StraightCorners, 0)
 }
+
+// OverlayRect draws a screen-space rectangle above all windows. It is used for
+// drop previews and other overlays that must not be clipped by a panel.
+func (c *UiContext) OverlayRect(id string, x, y, w, h float32, clr [4]float32) {
+	clip := draw.NewClip(draw.EmptyClip, [4]float32{0, 0, c.io.DisplaySize.X, c.io.DisplaySize.Y})
+	c.DrawRect(c.globalBuffer, c.resolveID(id), x, y, w, h, clr)
+	c.globalBuffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
+}
+
 func (c *UiContext) DrawRoundedRect(buff *draw.CmdBuffer, id string, x, y, w, h float32, clr [4]float32, shape draw.RoundedRectShape, radius int) *widgets.Rectangle {
 	return c.DrawRectEX(buff, id, x, y, w, h, clr, shape, radius)
 }
