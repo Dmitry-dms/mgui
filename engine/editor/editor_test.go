@@ -23,7 +23,9 @@ func newTestEditor(t *testing.T) *Editor {
 	world.Add(obj)
 
 	e := New(world, nil, nil, render2d.NewCamera(), nil)
-	e.ScenePath = filepath.Join(t.TempDir(), "scene.json")
+	dir := t.TempDir()
+	e.ScenePath = filepath.Join(dir, "scene.json")
+	e.SceneDir = dir
 	e.Select(obj)
 	return e
 }
@@ -401,6 +403,38 @@ func TestDockingDragSwapsZones(t *testing.T) {
 		if wx != want[0] || wy != want[1] || ww != want[2] || wh != want[3] {
 			t.Fatalf("docked rect = %v,%v %vx%v, want %v", wx, wy, ww, wh, want)
 		}
+	}
+}
+
+func TestEditorNewSceneKeepsBounds(t *testing.T) {
+	e := newTestEditor(t)
+	e.World.SetBounds(1024, 768)
+	e.NewScene()
+
+	if len(e.World.Objects()) != 0 || e.Selected != nil {
+		t.Fatalf("new scene is not empty: %d objects", len(e.World.Objects()))
+	}
+	if e.World.Bounds != (mgl32.Vec2{1024, 768}) {
+		t.Fatalf("bounds = %v", e.World.Bounds)
+	}
+	if e.Status != "new scene" {
+		t.Fatalf("status = %q", e.Status)
+	}
+}
+
+func TestEditorSaveRefreshesSceneList(t *testing.T) {
+	e := newTestEditor(t)
+	if err := e.SaveScene(); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, name := range e.sceneFiles {
+		if name == "scene.json" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("saved scene missing from the browser: %v", e.sceneFiles)
 	}
 }
 

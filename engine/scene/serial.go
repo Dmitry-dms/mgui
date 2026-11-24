@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
 )
@@ -100,6 +102,27 @@ func Load(path string) (*World, error) {
 		return nil, err
 	}
 	return Parse(data)
+}
+
+// ListFiles returns the scene file names in dir, sorted alphabetically. Both
+// the current .json format and legacy .txt saves are included.
+func ListFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		switch strings.ToLower(filepath.Ext(entry.Name())) {
+		case ".json", ".txt":
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+	return names, nil
 }
 
 // Parse builds a world from serialized scene data.

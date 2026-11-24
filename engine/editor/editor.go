@@ -5,6 +5,7 @@ package editor
 import (
 	"fmt"
 	"math"
+	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -42,6 +43,10 @@ type Editor struct {
 	ShowColliders bool
 	// ScenePath is the JSON file used by SaveScene/LoadScene.
 	ScenePath string
+	// SceneDir is scanned for the scene browser.
+	SceneDir   string
+	sceneFiles []string
+	scenesRead bool
 	// Status is a short message shown in the toolbar (saved, loaded, error).
 	Status string
 
@@ -131,6 +136,7 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		GridStep:      64,
 		ShowColliders: true,
 		ScenePath:     "engine/saves/first.txt",
+		SceneDir:      "engine/saves",
 		docks:         defaultDocks(),
 		openToolbar:   true,
 		openHierarchy: true,
@@ -259,6 +265,10 @@ func (e *Editor) step() {
 // DrawUI renders all editor panels for the current frame.
 func (e *Editor) DrawUI(c *ui.UiContext) {
 	e.updateDocking(c)
+	if !e.scenesRead {
+		e.RefreshScenes()
+		e.scenesRead = true
+	}
 	e.trackNameEdit(c)
 	e.beginMouseEdit(c)
 	e.handleHotkeys(c)
@@ -607,6 +617,11 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		if ctrl {
 			e.Redo()
 		}
+	case ui.GuiKey_N:
+		if ctrl {
+			e.captureUndo()
+			e.NewScene()
+		}
 	case ui.GuiKey_S:
 		if ctrl {
 			e.SaveScene()
@@ -796,6 +811,29 @@ func (e *Editor) nudgeSelected(dx, dy float32, big bool) {
 	e.Status = "moved"
 }
 
+// RefreshScenes reloads the scene file list from SceneDir.
+func (e *Editor) RefreshScenes() {
+	files, err := scene.ListFiles(e.SceneDir)
+	if err != nil {
+		e.Status = "scene list failed: " + err.Error()
+		e.sceneFiles = nil
+		return
+	}
+	e.sceneFiles = files
+}
+
+// NewScene replaces the world with an empty scene of the same bounds.
+func (e *Editor) NewScene() {
+	bounds := e.World.Bounds
+	e.stopPlay()
+	e.World = scene.NewWorld()
+	e.World.SetBounds(bounds.X(), bounds.Y())
+	e.setSelection()
+	e.Frames = 0
+	e.Status = "new scene"
+	e.RefreshScenes()
+}
+
 // SaveScene writes the editor world to ScenePath.
 func (e *Editor) SaveScene() error {
 	if err := e.World.Save(e.ScenePath); err != nil {
@@ -803,6 +841,10 @@ func (e *Editor) SaveScene() error {
 		return err
 	}
 	e.Status = "saved"
+	if dir := filepath.Dir(e.ScenePath); dir != "" && dir != "." {
+		e.SceneDir = dir
+	}
+	e.RefreshScenes()
 	return nil
 }
 
@@ -1380,6 +1422,34 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	}
 	if len(keys) == 0 {
 		c.Text("assets-empty", "No assets", ui.DefaultTextFlag)
+	}
+
+	c.VSpace("assets-scenes-gap", 8)
+	c.Text("scenes-title", "Scenes", ui.DefaultTextFlag)
+	c.Row("scene-tools", widgets.NoAlign, func() {
+		if c.Button("scene-new", ui.Label("New"), ui.Size(64, 30)) {
+			e.NewScene()
+		}
+		if c.Button("scene-save", ui.Label("Save"), ui.Size(64, 30)) {
+			e.SaveScene()
+		}
+		if c.Button("scene-load", ui.Label("Load"), ui.Size(64, 30)) {
+			e.LoadScene()
+		}
+		if c.Button("scene-find", ui.Label("Find"), ui.Size(64, 30)) {
+			e.RefreshScenes()
+		}
+	}, ui.RowGap(6))
+	c.TextInput("scene-path", 260, 30, &e.ScenePath)
+	for _, name := range e.sceneFiles {
+		name := name
+		if c.Button("scene-file-"+name, ui.Label(name), ui.Size(260, 28)) {
+			e.ScenePath = filepath.Join(e.SceneDir, name)
+			e.LoadScene()
+		}
+	}
+	if len(e.sceneFiles) == 0 {
+		c.Text("scenes-empty", "No scene files", ui.DefaultTextFlag)
 	}
 
 	io := c.GetIo()
