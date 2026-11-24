@@ -283,7 +283,7 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 	var batches []batch
 
 	for _, obj := range objects {
-		if obj.Sprite == nil {
+		if obj.Sprite == nil || obj.Hidden {
 			continue
 		}
 		texture := r.whiteHandle

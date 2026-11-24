@@ -164,7 +164,7 @@ func (e *Editor) RenderGame() {
 	}
 	if e.ShowColliders {
 		for _, obj := range world.Objects() {
-			if obj.Solid {
+			if obj.Solid && !obj.Hidden {
 				e.Renderer.DrawOutline(obj.Transform.Position, obj.Transform.Scale,
 					1/zoom, colliderColor)
 			}
@@ -172,13 +172,18 @@ func (e *Editor) RenderGame() {
 	}
 	if e.Runtime == nil {
 		for i, obj := range e.selectionList() {
+			if obj.Hidden {
+				continue
+			}
 			clr := secondarySelectionColor
-			if i == 0 {
+			if obj.Locked {
+				clr = lockedColor
+			} else if i == 0 {
 				clr = selectionColor
 			}
 			e.drawTransformOutline(obj, 2/zoom, clr)
 		}
-		if len(e.selectionList()) == 1 && e.Selected != nil {
+		if len(e.selectionList()) == 1 && e.Selected != nil && !e.Selected.Hidden && !e.Selected.Locked {
 			hs := 8 / zoom
 			for _, corner := range e.Selected.Transform.Corners() {
 				e.Renderer.DrawFill(corner.Sub(mgl32.Vec2{hs / 2, hs / 2}),
@@ -519,7 +524,9 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 	case ui.GuiKey_Delete:
 		if e.Runtime == nil && e.Selected != nil {
 			e.captureUndo()
-			e.DeleteSelected()
+			if !e.DeleteSelected() {
+				e.dropUndo()
+			}
 		}
 	case ui.GuiKey_LeftArrow:
 		e.nudgeSelected(-1, 0, shift)
@@ -544,6 +551,20 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 			e.CopySelection()
 		} else {
 			e.ShowColliders = !e.ShowColliders
+		}
+	case ui.GuiKey_H:
+		if !ctrl {
+			e.captureUndo()
+			if !e.ToggleHidden() {
+				e.dropUndo()
+			}
+		}
+	case ui.GuiKey_L:
+		if !ctrl {
+			e.captureUndo()
+			if !e.ToggleLocked() {
+				e.dropUndo()
+			}
 		}
 	case ui.GuiKey_V:
 		if ctrl {
@@ -604,11 +625,23 @@ func (e *Editor) DeleteSelected() bool {
 	if e.Runtime != nil || len(selected) == 0 {
 		return false
 	}
+	remaining := make([]*scene.GameObject, 0, len(selected))
+	removed := 0
 	for _, obj := range selected {
-		e.World.Remove(obj)
+		if obj.Locked {
+			remaining = append(remaining, obj)
+			continue
+		}
+		if e.World.Remove(obj) {
+			removed++
+		}
 	}
-	e.setSelection()
-	e.Status = fmt.Sprintf("deleted %d", len(selected))
+	if removed == 0 {
+		e.Status = "selection is locked"
+		return false
+	}
+	e.setSelection(remaining...)
+	e.Status = fmt.Sprintf("deleted %d", removed)
 	return true
 }
 
@@ -620,11 +653,18 @@ func (e *Editor) DuplicateSelected() bool {
 	}
 	copies := make([]*scene.GameObject, 0, len(selected))
 	for _, obj := range selected {
+		if obj.Locked {
+			continue
+		}
 		cp := obj.Clone()
 		cp.Name = obj.Name + " copy"
 		cp.Transform.Position = cp.Transform.Position.Add(mgl32.Vec2{16, 16})
 		cp.ID = 0
 		copies = append(copies, e.World.Add(cp))
+	}
+	if len(copies) == 0 {
+		e.Status = "selection is locked"
+		return false
 	}
 	e.setSelection(copies...)
 	e.Status = fmt.Sprintf("duplicated %d", len(copies))
@@ -659,10 +699,53 @@ func (e *Editor) PasteClipboard() bool {
 		cp.Name = src.Name + " copy"
 		cp.Transform.Position = cp.Transform.Position.Add(mgl32.Vec2{offset, offset})
 		cp.ID = 0
+		cp.Locked = false
 		copies = append(copies, e.World.Add(cp))
 	}
 	e.setSelection(copies...)
 	e.Status = fmt.Sprintf("pasted %d", len(copies))
+	return true
+}
+
+// ToggleHidden flips visibility for the whole selection.
+func (e *Editor) ToggleHidden() bool {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
+		return false
+	}
+	hidden := !selected[0].Hidden
+	for _, obj := range selected {
+		obj.Hidden = hidden
+	}
+	e.Status = "visibility changed"
+	return true
+}
+
+// ToggleSolid flips the collision flag for the whole selection.
+func (e *Editor) ToggleSolid() bool {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
+		return false
+	}
+	solid := !selected[0].Solid
+	for _, obj := range selected {
+		obj.Solid = solid
+	}
+	e.Status = "solid changed"
+	return true
+}
+
+// ToggleLocked flips the lock flag for the whole selection.
+func (e *Editor) ToggleLocked() bool {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
+		return false
+	}
+	locked := !selected[0].Locked
+	for _, obj := range selected {
+		obj.Locked = locked
+	}
+	e.Status = "lock changed"
 	return true
 }
 
@@ -674,6 +757,9 @@ func (e *Editor) rotateSelected(delta float32) {
 	}
 	e.captureUndo()
 	for _, obj := range selected {
+		if obj.Locked {
+			continue
+		}
 		obj.Transform.Rotation = normalizeAngle(obj.Transform.Rotation + delta)
 	}
 	e.Status = "rotated"
@@ -691,6 +777,9 @@ func (e *Editor) nudgeSelected(dx, dy float32, big bool) {
 	}
 	e.captureUndo()
 	for _, obj := range selected {
+		if obj.Locked {
+			continue
+		}
 		obj.Transform.Position = obj.Transform.Position.Add(mgl32.Vec2{dx * step, dy * step})
 	}
 	e.Status = "moved"
@@ -747,11 +836,14 @@ var (
 	axisYColor              = mgl32.Vec4{0.18, 0.60, 0.28, 1}
 	selectionColor          = mgl32.Vec4{1, 0.72, 0.18, 1}
 	secondarySelectionColor = mgl32.Vec4{0.40, 0.72, 1, 1}
+	lockedColor             = mgl32.Vec4{1, 0.35, 0.30, 1}
 	handleColor             = mgl32.Vec4{1, 0.88, 0.42, 1}
 	colliderColor           = mgl32.Vec4{0.20, 0.80, 0.45, 0.9}
 	marqueeColor            = mgl32.Vec4{0.75, 0.85, 1, 1}
 	marqueeFillColor        = mgl32.Vec4{0.35, 0.55, 0.95, 0.18}
 	hierarchySelectedColor  = mgl32.Vec4{210, 140, 50, 1}
+	hierarchyHiddenColor    = mgl32.Vec4{90, 90, 96, 1}
+	hierarchyLockedColor    = mgl32.Vec4{160, 80, 80, 1}
 )
 
 func (e *Editor) drawHierarchy(c *ui.UiContext) {
@@ -760,18 +852,50 @@ func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	io := c.GetIo()
 	additive := io.IsKeyModPressed(ui.ModShift) || io.IsKeyModPressed(ui.ModCtrl)
 	for _, obj := range e.World.Objects() {
-		label := fmt.Sprintf("%s #%d", obj.Name, obj.ID)
-		opts := []ui.WidgetOption{ui.Label(label), ui.Size(260, 30)}
-		if e.isSelected(obj) {
-			opts = append(opts, ui.Color(hierarchySelectedColor))
-		}
-		if c.Button(fmt.Sprintf("hierarchy-%d", obj.ID), opts...) {
-			if additive {
-				e.toggleSelection(obj)
-			} else {
-				e.setSelection(obj)
+		obj := obj
+		c.Row(fmt.Sprintf("hierarchy-row-%d", obj.ID), widgets.NoAlign, func() {
+			visible := "V"
+			if obj.Hidden {
+				visible = "H"
 			}
-		}
+			visOpts := []ui.WidgetOption{ui.Label(visible), ui.Size(28, 30)}
+			if obj.Hidden {
+				visOpts = append(visOpts, ui.Color(hierarchyHiddenColor))
+			}
+			if c.Button(fmt.Sprintf("hierarchy-vis-%d", obj.ID), visOpts...) {
+				obj.Hidden = !obj.Hidden
+			}
+
+			locked := "U"
+			lockOpts := []ui.WidgetOption{ui.Label(locked), ui.Size(28, 30)}
+			if obj.Locked {
+				locked = "L"
+				lockOpts[0] = ui.Label(locked)
+				lockOpts = append(lockOpts, ui.Color(hierarchyLockedColor))
+			}
+			if c.Button(fmt.Sprintf("hierarchy-lock-%d", obj.ID), lockOpts...) {
+				obj.Locked = !obj.Locked
+			}
+
+			label := fmt.Sprintf("%s #%d", obj.Name, obj.ID)
+			opts := []ui.WidgetOption{ui.Label(label), ui.Size(196, 30)}
+			switch {
+			case e.isSelected(obj):
+				opts = append(opts, ui.Color(hierarchySelectedColor))
+			case obj.Hidden:
+				opts = append(opts, ui.Color(hierarchyHiddenColor))
+			case obj.Locked:
+				opts = append(opts, ui.Color(hierarchyLockedColor))
+			}
+			if c.Button(fmt.Sprintf("hierarchy-%d", obj.ID), opts...) {
+				if additive {
+					e.toggleSelection(obj)
+				} else {
+					e.setSelection(obj)
+				}
+			}
+		}, ui.RowGap(4))
+		c.VSpace(fmt.Sprintf("hierarchy-gap-%d", obj.ID), 2)
 	}
 	c.EndWindow()
 }
@@ -839,7 +963,7 @@ func (e *Editor) handleViewportMouse(io *ui.Io, clicked bool) {
 		}
 
 		world := e.worldAt(io.MousePos.X, io.MousePos.Y)
-		if len(e.selectionList()) == 1 && e.Selected != nil {
+		if len(e.selectionList()) == 1 && e.Selected != nil && !e.Selected.Hidden && !e.Selected.Locked {
 			center := e.Selected.Transform.Center()
 			if e.rotationHandlePos(e.Selected).Sub(world).Len() <= 10/e.zoom() {
 				e.drag = gizmoDrag{
@@ -934,6 +1058,9 @@ func (e *Editor) dragStarts() []objectStart {
 	list := e.selectionList()
 	starts := make([]objectStart, 0, len(list))
 	for _, obj := range list {
+		if obj.Locked {
+			continue
+		}
 		starts = append(starts, objectStart{
 			object:   obj,
 			pos:      obj.Transform.Position,
@@ -1035,7 +1162,7 @@ func (e *Editor) finishMarquee() {
 	min, size := marqueeRect(e.marquee.start, e.marquee.current)
 	var hits []*scene.GameObject
 	for _, obj := range e.World.Objects() {
-		if objectIntersects(obj, min, size) {
+		if !obj.Hidden && !obj.Locked && objectIntersects(obj, min, size) {
 			hits = append(hits, obj)
 		}
 	}
@@ -1169,7 +1296,7 @@ func (e *Editor) pickAt(world mgl32.Vec2) *scene.GameObject {
 	var best *scene.GameObject
 	bestZ := -1 << 31
 	for _, obj := range e.World.Objects() {
-		if !pointInObject(obj, world) {
+		if obj.Hidden || obj.Locked || !pointInObject(obj, world) {
 			continue
 		}
 		z := 0
@@ -1260,13 +1387,29 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		}
 	}, ui.RowGap(8))
 
-	solid := "Solid: no"
+	visible := "Vis on"
+	if obj.Hidden {
+		visible = "Vis off"
+	}
+	locked := "Lock off"
+	if obj.Locked {
+		locked = "Lock on"
+	}
+	solid := "Solid off"
 	if obj.Solid {
-		solid = "Solid: yes"
+		solid = "Solid on"
 	}
-	if c.Button("solid-toggle", ui.Label(solid), ui.Size(200, 30)) {
-		obj.Solid = !obj.Solid
-	}
+	c.Row("inspector-flags", widgets.NoAlign, func() {
+		if c.Button("hidden-toggle", ui.Label(visible), ui.Size(108, 30)) {
+			e.ToggleHidden()
+		}
+		if c.Button("locked-toggle", ui.Label(locked), ui.Size(116, 30)) {
+			e.ToggleLocked()
+		}
+		if c.Button("solid-toggle", ui.Label(solid), ui.Size(124, 30)) {
+			e.ToggleSolid()
+		}
+	}, ui.RowGap(8))
 	c.Text("inspector-pos", "Position", ui.DefaultTextFlag)
 	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, 0, 800)
 	c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)

@@ -31,6 +31,8 @@ type ObjectData struct {
 	Rotation float32     `json:"rotation,omitempty"`
 	Velocity [2]float32  `json:"velocity,omitempty"`
 	Solid    bool        `json:"solid,omitempty"`
+	Hidden   bool        `json:"hidden,omitempty"`
+	Locked   bool        `json:"locked,omitempty"`
 	Sprite   *SpriteData `json:"sprite,omitempty"`
 }
 
@@ -59,6 +61,8 @@ func (w *World) Document() Document {
 			Rotation: obj.Transform.Rotation,
 			Velocity: [2]float32{obj.Velocity.X(), obj.Velocity.Y()},
 			Solid:    obj.Solid,
+			Hidden:   obj.Hidden,
+			Locked:   obj.Locked,
 		}
 		if obj.Sprite != nil {
 			od.Sprite = &SpriteData{
@@ -136,6 +140,8 @@ func (d Document) World() *World {
 		obj.Transform.Rotation = od.Rotation
 		obj.Velocity = mgl32.Vec2{od.Velocity[0], od.Velocity[1]}
 		obj.Solid = od.Solid
+		obj.Hidden = od.Hidden
+		obj.Locked = od.Locked
 		if od.Sprite != nil {
 			obj.Sprite = &Sprite{
 				Texture: od.Sprite.Texture,

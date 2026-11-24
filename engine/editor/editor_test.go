@@ -199,6 +199,67 @@ func TestObjectBoundsUnion(t *testing.T) {
 	}
 }
 
+func TestEditorToggleHiddenAndLocked(t *testing.T) {
+	e := newTestEditor(t)
+	if !e.ToggleHidden() {
+		t.Fatal("hide returned false")
+	}
+	if !e.Selected.Hidden {
+		t.Fatal("object was not hidden")
+	}
+	if !e.ToggleLocked() {
+		t.Fatal("lock returned false")
+	}
+	if !e.Selected.Locked {
+		t.Fatal("object was not locked")
+	}
+	e.ToggleHidden()
+	e.ToggleLocked()
+	if e.Selected.Hidden || e.Selected.Locked {
+		t.Fatal("flags were not toggled back")
+	}
+}
+
+func TestEditorLockedObjectsIgnoreEdits(t *testing.T) {
+	e := newTestEditor(t)
+	first := e.Selected
+	second := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	first.Locked = true
+	e.setSelection(first, second)
+
+	before := first.Transform.Position
+	e.nudgeSelected(10, 0, false)
+
+	if first.Transform.Position != before {
+		t.Fatalf("locked object moved: %v -> %v", before, first.Transform.Position)
+	}
+	if second.Transform.Position == (mgl32.Vec2{300, 100}) {
+		t.Fatal("unlocked object did not move")
+	}
+
+	if !e.DeleteSelected() {
+		t.Fatal("delete returned false")
+	}
+	if len(e.World.Objects()) != 1 || e.World.Objects()[0] != first {
+		t.Fatalf("locked object must survive delete: %d", len(e.World.Objects()))
+	}
+	if len(e.Selection()) != 1 || e.Selected != first {
+		t.Fatal("locked object must stay selected after delete")
+	}
+}
+
+func TestEditorPasteUnlocksCopies(t *testing.T) {
+	e := newTestEditor(t)
+	e.Selected.Locked = true
+	e.CopySelection()
+	if !e.PasteClipboard() {
+		t.Fatal("paste returned false")
+	}
+	if e.Selected.Locked {
+		t.Fatal("pasted copy must not keep the lock flag")
+	}
+}
+
 func TestEditorUndoRedo(t *testing.T) {
 	e := newTestEditor(t)
 	obj := e.Selected

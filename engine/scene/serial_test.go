@@ -19,6 +19,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.Transform.Rotation = 45
 	obj.Velocity = mgl32.Vec2{80, 60}
 	obj.Solid = true
+	obj.Hidden = true
+	obj.Locked = true
 	w.Add(obj)
 
 	path := filepath.Join(t.TempDir(), "scene.json")
@@ -45,8 +47,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		o.Transform.Rotation != obj.Transform.Rotation {
 		t.Fatalf("transform = %+v", o.Transform)
 	}
-	if o.Velocity != obj.Velocity || o.Solid != obj.Solid {
-		t.Fatalf("velocity/solid = %v/%v", o.Velocity, o.Solid)
+	if o.Velocity != obj.Velocity || o.Solid != obj.Solid || o.Hidden != obj.Hidden || o.Locked != obj.Locked {
+		t.Fatalf("flags = velocity %v solid %v hidden %v locked %v",
+			o.Velocity, o.Solid, o.Hidden, o.Locked)
 	}
 	if o.Sprite == nil || o.Sprite.Texture != "mario" || o.Sprite.Z != 3 || o.Sprite.Color != obj.Sprite.Color {
 		t.Fatalf("sprite = %+v", o.Sprite)

@@ -114,6 +114,9 @@ type GameObject struct {
 	Velocity  mgl32.Vec2
 	// Solid makes the object collide with other solid objects during Update.
 	Solid bool
+	// Hidden objects are not rendered. Locked objects cannot be edit-dragged.
+	Hidden bool
+	Locked bool
 }
 
 // NewGameObject builds an object with a default white color and a full UV.
