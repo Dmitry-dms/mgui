@@ -1,7 +1,7 @@
 package primitives
 
 import (
-	"github.com/Dmitry-dms/mgui/engine/internal/physics2d/rigidbody"
+	"github.com/Dmitry-dms/mgui/engine/physics2d/rigidbody"
 	"github.com/Dmitry-dms/mgui/engine/pkg/math"
 	mgl "github.com/go-gl/mathgl/mgl32"
 )

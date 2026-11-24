@@ -225,8 +225,8 @@ platform.PollEvents
 - [x] `engine/scene`: базовые `GameObject`, `Transform`, `Sprite`, `World`; ID, добавление, порядок. DTO и `Save/Load` — на этапе 3.
 - [x] `engine/assets`: `Store` с настраиваемым корнем и внешним `TextureLoader`; без глобального `init()`.
 - [x] `engine/render2d`: камера, FBO `Target` (sRGB8), батчи спрайтов по текстуре, шейдер, `render.Texture` для UI. Debug/grid ещё не перенесены.
-- [ ] `engine/physics2d`: перенести примитивы и тесты; отвязать от `internal` (пока остаются в `engine/internal/physics2d`).
-- [ ] `engine/app`: явный `App` вместо синглтона `core.Window`; `platform.Window` + `ui.UiContext`.
+- [x] `engine/physics2d`: примитивы и тесты перенесены из `internal`, публичный путь `engine/physics2d/...`.
+- [x] `engine/app`: явный `App` с `platform.Window` + `ui.UiContext`, колбэки `OnFrame`/`OnUI`/`AfterFrame`; синглтона `core.Window` больше нет.
 - [x] `cmd/editor`: окно, один спрайт в FBO, `c.Image` с этим FBO, текст MGUI, скриншот-режим.
 
 **Готово, когда:** редактор запускается, показывает спрайт во вьюпорте, `go test ./engine/...` покрывает сцену/физику, imgui нет.
@@ -235,7 +235,8 @@ platform.PollEvents
 
 - `go run ./cmd/editor` открывает окно: панель MGUI «Scene», текст и Mario из FBO;
 - `go run ./cmd/editor -screenshot docs/editor.png -frames 5` сохраняет кадр;
-- `go build ./engine/... ./cmd/editor` и `go test ./engine/scene ./engine/assets` проходят;
+- цикл вынесен в `engine/app`; физика — в `engine/physics2d`;
+- `go build ./engine/... ./cmd/editor` и `go test ./engine/scene ./engine/assets ./engine/physics2d/...` проходят;
 - старые `engine/internal/...` и `engine/pkg/gogl` пока остаются как источник для следующих шагов.
 
 ### Этап 2. Редактор на MGUI (3–5 дней)

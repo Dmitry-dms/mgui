@@ -7,7 +7,6 @@ import (
 	mgl "github.com/go-gl/mathgl/mgl32"
 )
 
-
 func TestPointOnLine(t *testing.T) {
 	testCases := []struct {
 		desc  string
@@ -19,25 +18,25 @@ func TestPointOnLine(t *testing.T) {
 			desc:  "Shoud return true",
 			line:  gogl.NewLine2Df(mgl.Vec2{0, 0}, mgl.Vec2{12, 4}),
 			point: mgl.Vec2{0, 0},
-			res: true,
+			res:   true,
 		},
 		{
 			desc:  "Shoud return true",
 			line:  gogl.NewLine2Df(mgl.Vec2{0, 0}, mgl.Vec2{0, 10}),
 			point: mgl.Vec2{0, 5},
-			res: true,
+			res:   true,
 		},
 		{
 			desc:  "Shoud return true",
 			line:  gogl.NewLine2Df(mgl.Vec2{0, 0}, mgl.Vec2{12, 4}),
 			point: mgl.Vec2{12, 4},
-			res: true,
+			res:   true,
 		},
 		{
 			desc:  "Shoud return false",
 			line:  gogl.NewLine2Df(mgl.Vec2{5, 10}, mgl.Vec2{12, 4}),
 			point: mgl.Vec2{3, 3},
-			res: false,
+			res:   false,
 		},
 	}
 	for _, tC := range testCases {

@@ -10,9 +10,12 @@ Phase 0 status:
 - remaining engine packages build as part of the main module;
 - imgui, SDL2 and the imgui demo/platform layers are gone.
 
-The tree is transitional. The next step is to move the game core into public
-`engine/...` packages (`scene`, `render2d`, `assets`, `app`, `editor`) and add a
-new MGUI-based editor entry point.
+Phase 1 progress:
+
+- `engine/scene`, `engine/assets`, `engine/render2d` and `engine/app` exist;
+- `engine/physics2d` is public;
+- `cmd/editor` shows one sprite rendered into an sRGB FBO via `c.Image`;
+- old `engine/internal/...` and `engine/pkg/gogl` remain transitional.
 
 See [`../docs/ENGINE_MERGE_PLAN.md`](../docs/ENGINE_MERGE_PLAN.md) for the full
 plan and phase checklist.

@@ -1,7 +1,7 @@
 package primitives
 
 import (
-	"github.com/Dmitry-dms/mgui/engine/internal/physics2d/rigidbody"
+	"github.com/Dmitry-dms/mgui/engine/physics2d/rigidbody"
 	"github.com/go-gl/mathgl/mgl32"
 )
 
@@ -13,7 +13,7 @@ type Circle struct {
 func DefCircle() *Circle {
 	return &Circle{
 		radius: 1,
-		body: &rigidbody.RigidBody2D{},
+		body:   &rigidbody.RigidBody2D{},
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	ui "github.com/Dmitry-dms/mgui"
 	backendgl "github.com/Dmitry-dms/mgui/backend/gl"
 	platformglfw "github.com/Dmitry-dms/mgui/backend/glfw"
+	"github.com/Dmitry-dms/mgui/engine/app"
 	"github.com/Dmitry-dms/mgui/engine/assets"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
@@ -115,37 +116,35 @@ func main() {
 
 	open := true
 	rendered := 0
-	for !win.ShouldClose() {
-		win.PollEvents()
-
+	application := &app.App{Window: win, UI: uiCtx}
+	application.OnFrame = func(dt float32) {
 		gl.ClearColor(0.05, 0.06, 0.08, 1)
 		gl.Clear(gl.COLOR_BUFFER_BIT)
 
-		world.Update(0)
+		world.Update(dt)
 		gfx.Begin(target)
 		gfx.Draw(world, camera, store)
 		gfx.End()
-
-		w, h := win.Size()
-		uiCtx.NewFrame([2]float32{float32(w), float32(h)})
-		uiCtx.BeginWindow("Scene", &open)
-		uiCtx.Text("title", "Moon + MGUI", ui.DefaultTextFlag)
-		uiCtx.Image("scene-view", 800, 450, target.Texture())
-		uiCtx.EndWindow()
-		uiCtx.EndFrame([2]float32{float32(w), float32(h)})
-
-		win.SwapBuffers()
-
-		if *screenshot != "" {
-			rendered++
-			if rendered >= *frames {
-				if err := saveScreenshot(*screenshot, win); err != nil {
-					panic(err)
-				}
-				win.SetShouldClose(true)
+	}
+	application.OnUI = func(c *ui.UiContext) {
+		c.BeginWindow("Scene", &open)
+		c.Text("title", "Moon + MGUI", ui.DefaultTextFlag)
+		c.Image("scene-view", 800, 450, target.Texture())
+		c.EndWindow()
+	}
+	application.AfterFrame = func() {
+		if *screenshot == "" {
+			return
+		}
+		rendered++
+		if rendered >= *frames {
+			if err := saveScreenshot(*screenshot, win); err != nil {
+				panic(err)
 			}
+			win.SetShouldClose(true)
 		}
 	}
+	application.Run()
 }
 
 func loadFont() (*fonts.Font, error) {
