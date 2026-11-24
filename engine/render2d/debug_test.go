@@ -44,6 +44,19 @@ func TestAppendLineBuildsQuad(t *testing.T) {
 	}
 }
 
+func TestAppendQuadBuildsRect(t *testing.T) {
+	var verts []float32
+	var indices []uint32
+	appendQuad(&verts, &indices, 10, 20, 30, 50, mgl32.Vec4{1, 0, 0, 1})
+
+	if len(verts) != 4*8 || len(indices) != 6 {
+		t.Fatalf("verts=%d indices=%d", len(verts), len(indices))
+	}
+	if verts[0] != 10 || verts[1] != 20 || verts[16] != 30 || verts[17] != 50 {
+		t.Fatalf("corners = %v", verts)
+	}
+}
+
 func TestCameraViewBounds(t *testing.T) {
 	c := NewCamera()
 	c.Position = mgl32.Vec2{100, 50}

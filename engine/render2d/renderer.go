@@ -195,6 +195,7 @@ type SceneRenderer interface {
 	DrawGrid(camera *Camera, step float32, clr mgl32.Vec4)
 	DrawAxes(camera *Camera, xColor, yColor mgl32.Vec4)
 	DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl32.Vec4)
+	DrawFill(min, size mgl32.Vec2, clr mgl32.Vec4)
 	Flush(camera *Camera)
 	End()
 }

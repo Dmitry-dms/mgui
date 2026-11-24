@@ -43,6 +43,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
 - `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
 - `docs/MODULE_SPLIT.md` — целевые модули и порядок выноса через `replace`.
+- `docs/EDITOR.md` — управление редактором, горячие клавиши, undo/redo.
 
 ## Правила
 

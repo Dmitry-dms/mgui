@@ -68,7 +68,16 @@ func (r *Renderer) DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl3
 	appendLine(&r.scratchVerts, &r.scratchIndices, d, a, thickness, clr)
 }
 
-// Flush draws geometry queued by DrawOutline or other immediate helpers.
+// DrawFill queues a filled world-space rectangle, for example a gizmo handle.
+func (r *Renderer) DrawFill(min, size mgl32.Vec2, clr mgl32.Vec4) {
+	if size.X() <= 0 || size.Y() <= 0 {
+		return
+	}
+	appendQuad(&r.scratchVerts, &r.scratchIndices,
+		min.X(), min.Y(), min.X()+size.X(), min.Y()+size.Y(), clr)
+}
+
+// Flush draws geometry queued by DrawOutline/DrawFill or other immediate helpers.
 func (r *Renderer) Flush(camera *Camera) {
 	r.drawSolid(camera)
 }
@@ -120,5 +129,20 @@ func appendLine(vertices *[]float32, indices *[]uint32, a, b mgl32.Vec2, thickne
 	add(b.Add(n))
 	add(b.Sub(n))
 	add(a.Sub(n))
+	*indices = append(*indices, base, base+1, base+2, base, base+2, base+3)
+}
+
+func appendQuad(vertices *[]float32, indices *[]uint32, x0, y0, x1, y1 float32, clr mgl32.Vec4) {
+	base := uint32(len(*vertices) / 8)
+	add := func(x, y float32) {
+		*vertices = append(*vertices,
+			x, y,
+			clr.X(), clr.Y(), clr.Z(), clr.W(),
+			0, 0)
+	}
+	add(x0, y0)
+	add(x1, y0)
+	add(x1, y1)
+	add(x0, y1)
 	*indices = append(*indices, base, base+1, base+2, base, base+2, base+3)
 }
