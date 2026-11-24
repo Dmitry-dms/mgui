@@ -1,6 +1,6 @@
 # План объединения MGUI и Moon
 
-> **Статус:** этап 0 выполнен; этап 1 в работе (есть первый вертикальный срез редактора)
+> **Статус:** этапы 0 и 1 (MVP) выполнены; следующий — этап 2 (редактор на MGUI)
 > **Дата:** 2026-11-24
 > **Ветка:** `refactor/render` (импорт выполнен прямо в неё)
 > **Источник движка:** `D:\бэкап с флэшки\Dmitry-dms\moon` (ветка `ui`, коммит `a584c84`)
@@ -220,7 +220,7 @@ platform.PollEvents
 - остались только комментарии, упоминающие imgui; кода и зависимостей нет.
 
 
-### Этап 1. Игровое ядро без UI (2–3 дня)
+### Этап 1. Игровое ядро без UI (2–3 дня) — MVP выполнен
 
 - [x] `engine/scene`: базовые `GameObject`, `Transform`, `Sprite`, `World`; ID, добавление, порядок. DTO и `Save/Load` — на этапе 3.
 - [x] `engine/assets`: `Store` с настраиваемым корнем и внешним `TextureLoader`; без глобального `init()`.
@@ -238,6 +238,12 @@ platform.PollEvents
 - цикл вынесен в `engine/app`; физика — в `engine/physics2d`;
 - `go build ./engine/... ./cmd/editor` и `go test ./engine/scene ./engine/assets ./engine/physics2d/...` проходят;
 - старые `engine/internal/...` и `engine/pkg/gogl` пока остаются как источник для следующих шагов.
+
+**Осталось на потом (не блокирует этап 2):**
+
+- перенести `debug_draw`/`grid_lines` в `engine/render2d`;
+- заменить `engine/pkg/gogl` спрайтшитами/assets внутри `engine/assets`;
+- удалить переходные `engine/internal/{components,renderers,scenes}` после переноса нужных частей.
 
 ### Этап 2. Редактор на MGUI (3–5 дней)
 
