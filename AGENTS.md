@@ -35,6 +35,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `platform/` — контракт окна (`platform.Window`), независимый от GLFW и GL.
 - `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
 - `examples/` — демо; ассеты в `examples/assets`.
+- `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
 
 ## Правила
 

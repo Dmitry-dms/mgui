@@ -1,0 +1,1220 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MGUI — OpenGL изнутри</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --panel:#ffffff; --ink:#1d2430; --muted:#5c6777;
+    --line:#dde3ea; --accent:#2f6fed; --accent-soft:#eaf1ff;
+    --code-bg:#0f1723; --code-ink:#dbe7f5; --warn:#b45309; --warn-bg:#fff7e6;
+    --ok:#0f7b4f; --ok-bg:#e9f8f1;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  header{
+    background:linear-gradient(135deg,#101a2b,#1d3557 55%,#2f6fed);
+    color:#fff; padding:42px 28px 30px;
+  }
+  header h1{margin:0 0 8px; font-size:34px; line-height:1.2}
+  header p{margin:0; max-width:980px; color:#dbe7f5}
+  .badges{display:flex; gap:8px; flex-wrap:wrap; margin-top:18px}
+  .badge{background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25);
+    padding:4px 10px; border-radius:999px; font-size:13px}
+  .searchwrap{margin-top:22px; max-width:620px}
+  #search{
+    width:100%; padding:12px 14px; border-radius:10px; border:1px solid #9fb6e6;
+    background:#fff; color:#1d2430; font-size:15px; outline:none;
+  }
+  #search:focus{box-shadow:0 0 0 3px rgba(255,255,255,.25)}
+  #searchinfo{font-size:13px; color:#cfe0ff; margin-top:6px}
+  .layout{display:grid; grid-template-columns:280px minmax(0,1fr); gap:28px;
+    max-width:1380px; margin:0 auto; padding:28px}
+  nav{
+    position:sticky; top:18px; align-self:start; max-height:calc(100vh - 36px);
+    overflow:auto; background:var(--panel); border:1px solid var(--line);
+    border-radius:14px; padding:16px;
+  }
+  nav h2{font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 10px}
+  nav a{display:block; color:var(--ink); text-decoration:none; padding:5px 8px;
+    border-radius:8px; font-size:14px}
+  nav a:hover{background:var(--accent-soft); color:var(--accent)}
+  nav .sub{padding-left:18px; font-size:13px; color:var(--muted)}
+  main{min-width:0}
+  section{
+    background:var(--panel); border:1px solid var(--line); border-radius:16px;
+    padding:26px 30px; margin-bottom:22px;
+  }
+  h2{font-size:25px; margin:0 0 14px; letter-spacing:-.01em}
+  h3{font-size:19px; margin:26px 0 8px}
+  h4{font-size:15px; margin:0 0 6px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0 8px 22px; padding:0}
+  li{margin:4px 0}
+  code{font-family:"Cascadia Code", Consolas, "SF Mono", monospace; font-size:.92em;
+    background:#eef2f7; color:#1c3f6e; padding:1px 5px; border-radius:5px}
+  pre{
+    background:var(--code-bg); color:var(--code-ink); padding:16px 18px;
+    border-radius:12px; overflow:auto; font-size:13.5px; line-height:1.55;
+    border:1px solid #1d2a3d;
+  }
+  pre code{background:none; color:inherit; padding:0; font-size:inherit}
+  .diagram{
+    background:#0d1520; color:#cfe0ff; border-radius:12px; padding:18px;
+    overflow:auto; font-size:13px; line-height:1.5; border:1px solid #1d2a3d;
+  }
+  table{width:100%; border-collapse:collapse; margin:12px 0; font-size:14px}
+  th,td{text-align:left; vertical-align:top; border-bottom:1px solid var(--line); padding:9px 10px}
+  th{background:#f1f4f8; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em}
+  tr:last-child td{border-bottom:none}
+  .callout{border-left:4px solid var(--accent); background:var(--accent-soft);
+    padding:12px 16px; border-radius:0 10px 10px 0; margin:14px 0}
+  .warn{border-left-color:var(--warn); background:var(--warn-bg)}
+  .ok{border-left-color:var(--ok); background:var(--ok-bg)}
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px}
+  .fn{
+    border:1px solid var(--line); border-radius:12px; padding:14px 16px;
+    background:#fcfdff; margin:10px 0;
+  }
+  .fn h4{font-family:"Cascadia Code", Consolas, monospace; color:var(--accent)}
+  .fn .sig{font-family:Consolas, monospace; font-size:12.5px; color:#3b4a5f;
+    background:#eef2f7; padding:6px 8px; border-radius:8px; overflow:auto; white-space:pre-wrap}
+  .fn .where{font-size:12.5px; color:var(--muted); margin-top:6px}
+  .fn p{font-size:14.5px}
+  .pill{display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:999px;
+    background:#eef2f7; color:#3b4a5f; border:1px solid var(--line); margin-right:4px}
+  .muted{color:var(--muted)}
+  .num{font-weight:700; color:var(--accent)}
+  .kbd{font-family:Consolas, monospace; font-size:12px; background:#eef2f7; border:1px solid #cfd8e3;
+    border-bottom-width:2px; border-radius:5px; padding:1px 6px}
+  .flow{display:flex; gap:10px; flex-wrap:wrap; align-items:stretch; margin:14px 0}
+  .flow .box{flex:1 1 180px; border:1px solid var(--line); border-radius:12px; padding:12px;
+    background:#fcfdff; font-size:14px}
+  .flow .box b{display:block; color:var(--accent); margin-bottom:4px}
+  .flow .arrow{align-self:center; color:var(--muted); font-size:22px}
+  @media (max-width: 980px){
+    .layout{grid-template-columns:1fr; padding:16px}
+    nav{position:static; max-height:none}
+    header{padding:28px 18px}
+    section{padding:20px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>OpenGL в MGUI: от DrawList до пикселя</h1>
+  <p>Справочник по графике на основе реального кода проекта: <code>backend/gl/gl.go</code>,
+     <code>backend/gl/gui.glsl</code>, <code>backend/gl/resolve.glsl</code>, <code>draw/draw.go</code>,
+     <code>render/</code> и <code>examples/main.go</code>. Только те вызовы OpenGL, которые
+     действительно используются в MGUI.</p>
+  <div class="badges">
+    <span class="badge">OpenGL 4.2 core</span>
+    <span class="badge">go-gl / cgo</span>
+    <span class="badge">VAO · VBO · EBO</span>
+    <span class="badge">FBO RGBA16F</span>
+    <span class="badge">sRGB resolve</span>
+    <span class="badge">один upload на кадр</span>
+  </div>
+  <div class="searchwrap">
+    <input id="search" type="search" placeholder="Поиск по функциям OpenGL (например: TexImage2D, Scissor, Blend…)">
+    <div id="searchinfo">Фильтрует карточки в разделе «Справочник функций».</div>
+  </div>
+</header>
+
+<div class="layout">
+<nav>
+  <h2>Содержание</h2>
+  <a href="#mental">1. Модель OpenGL</a>
+  <a href="#glossary">2. Словарь</a>
+  <a href="#frame">3. Кадр целиком</a>
+  <a href="#init">4. Инициализация</a>
+  <a href="#geometry">5. Вершины и индексы</a>
+  <a href="#shaders">6. Шейдеры</a>
+  <a href="#textures">7. Текстуры</a>
+  <a href="#fbo">8. Framebuffer / FBO</a>
+  <a href="#draw">9. Draw path по шагам</a>
+  <a href="#batching">10. Батчи и draw calls</a>
+  <a href="#coords">11. Координаты и клип</a>
+  <a href="#color">12. Alpha, blending, sRGB</a>
+  <a href="#screenshot">13. Скриншот</a>
+  <a href="#functions">14. Справочник функций</a>
+  <a href="#pitfalls">15. Чеклист ошибок</a>
+  <a href="#map">16. Карта кода</a>
+</nav>
+
+<main>
+
+<section id="mental">
+  <h2>1. Модель OpenGL: состояние и объекты</h2>
+  <p>OpenGL — это <b>глобальная машина состояний</b> плюс <b>объекты</b>, на которые ссылаются
+     целыми числами (<code>uint32</code>). Вы не «создаёте окно и рисуете»; вы:</p>
+  <ol>
+    <li>создаёте объекты (<code>glGenBuffers</code>, <code>glGenTextures</code>, …);</li>
+    <li>привязываете нужный объект к текущей «розетке» (<code>glBindBuffer</code>, <code>glBindTexture</code>);</li>
+    <li>меняете состояние (<code>glEnable</code>, <code>glBlendFuncSeparate</code>, <code>glScissor</code>);</li>
+    <li>отдаёте команду рисования (<code>glDrawElements…</code>).</li>
+  </ol>
+  <div class="callout">
+    <b>Главная мысль:</b> draw call не хранит геометрию. Он берёт то, что <i>сейчас привязано</i>
+    (VAO, EBO, текстура, шейдер), применяет текущее состояние (blend, scissor, viewport) и
+    пишет в <i>сейчас привязанный</i> framebuffer.
+  </div>
+  <p>В MGUI этот поток выглядит так:</p>
+  <div class="diagram">UI (Go) → render.DrawList → draw.CmdBuffer → backend/gl → GPU
+             вершины, индексы, батчи          glDrawElements…
+
+Кадр:
+  NewFrame → BeginWindow → виджеты → EndWindow → EndFrame
+     → gl.Renderer.Draw(list)
+        → FBO RGBA16F (linear blending)
+        → resolve pass (linear → sRGB, alpha-композит)
+        → default framebuffer 0 → окно</div>
+</section>
+
+<section id="glossary">
+  <h2>2. Словарь</h2>
+  <table>
+    <tr><th>Термин</th><th>Что это в MGUI</th></tr>
+    <tr><td><b>Context</b></td><td>Контекст OpenGL, созданный GLFW. Все GL-вызовы работают только при текущем контексте.</td></tr>
+    <tr><td><b>Object / name</b></td><td>Число <code>uint32</code>, идентификатор буфера, текстуры, FBO, шейдера. Ноль обычно означает «нет объекта».</td></tr>
+    <tr><td><b>VAO</b></td><td>Vertex Array Object. Помнит раскладку вершин (какие атрибуты, где, с каким stride) и привязанный EBO.</td></tr>
+    <tr><td><b>VBO</b></td><td>Vertex Buffer Object. Байты вершин в видеопамяти. В MGUI один общий VBO на кадр.</td></tr>
+    <tr><td><b>EBO / IBO</b></td><td>Element Buffer Object. Индексы вершин (три индекса на треугольник).</td></tr>
+    <tr><td><b>Shader</b></td><td>Программа на GLSL: vertex stage + fragment stage.</td></tr>
+    <tr><td><b>Program</b></td><td>Слинкованная пара шейдеров. В MGUI их два: UI-пайплайн и resolve.</td></tr>
+    <tr><td><b>Uniform</b></td><td>Параметр шейдера, постоянный на весь draw call: матрица, текстура, флаги.</td></tr>
+    <tr><td><b>Texture</b></td><td>Изображение/атлас в видеопамяти. В MGUI цветные текстуры — sRGB, атласы MSDF/coverage — линейные.</td></tr>
+    <tr><td><b>Texture unit</b></td><td>«Гнездо», к которому привязывается текстура. Сэмплер в шейдере ссылается на номер гнезда.</td></tr>
+    <tr><td><b>FBO</b></td><td>Framebuffer Object. Куда рисуем: набор прикреплённых текстур/буферов. В MGUI — RGBA16F color texture.</td></tr>
+    <tr><td><b>Default framebuffer</b></td><td>FBO с номером 0 — то, что видно в окне после SwapBuffers.</td></tr>
+    <tr><td><b>Draw call</b></td><td>Один <code>glDrawElements…</code> / <code>glDrawArrays</code>. В MGUI — один на батч.</td></tr>
+    <tr><td><b>Batch</b></td><td>Непрерывный диапазон индексов с одинаковыми texture + pipeline + clip (+ screenPxRange).</td></tr>
+    <tr><td><b>Clip</b></td><td>Прямоугольник отсечения. В GL превращается в <code>glScissor</code>.</td></tr>
+    <tr><td><b>Viewport</b></td><td>Отображение NDC (-1..1) на пиксели окна/FBO.</td></tr>
+    <tr><td><b>Scissor</b></td><td>Аппаратное отсечение фрагментов прямоугольником в координатах окна.</td></tr>
+    <tr><td><b>Blending</b></td><td>Смешивание нового фрагмента с уже нарисованным: <code>src*a + dst*(1-a)</code>.</td></tr>
+    <tr><td><b>sRGB</b></td><td>Нелинейное кодирование цвета. MGUI смешивает в линейном пространстве, затем кодирует в sRGB.</td></tr>
+  </table>
+</section>
+
+<section id="frame">
+  <h2>3. Один кадр целиком</h2>
+  <div class="diagram">┌─────────────┐   ┌──────────────────┐   ┌───────────────────┐   ┌──────────────┐
+│ UI / widgets│ → │ render.DrawList  │ → │ backend/gl.Draw    │ → │ default FB 0 │
+│ CPU         │   │ verts+idx+batches│   │ upload + draw calls│   │ → SwapBuffers│
+└─────────────┘   └──────────────────┘   └─────────┬─────────┘   └──────────────┘
+                                                   │
+                                      ┌────────────▼────────────┐
+                                      │ FBO RGBA16F (linear)    │
+                                      │ blend в линейном space  │
+                                      └────────────┬────────────┘
+                                                   │ resolve
+                                      ┌────────────▼────────────┐
+                                      │ encode linear → sRGB    │
+                                      │ alpha-композит на FB 0  │
+                                      └─────────────────────────┘</div>
+
+  <h3>Порядок вызовов</h3>
+  <ol>
+    <li><code>window.PollEvents()</code> → колбэки ввода заполняют <code>ui.Io</code>.</li>
+    <li><code>c.NewFrame(w,h)</code> — обновление ввода, DeltaTime, кэша виджетов.</li>
+    <li><code>c.BeginWindow</code> / виджеты / <code>c.EndWindow</code> — CPU строит <code>DrawList</code>.</li>
+    <li><code>c.EndFrame(w,h)</code> — склеивает окна и вызывает <code>renderer.Draw(size, list)</code>.</li>
+    <li><code>gl.Renderer.Draw</code>:
+      <ul>
+        <li><code>ensureTarget</code> — при необходимости пересоздать текстуру FBO;</li>
+        <li><code>BindFramebuffer(fbo)</code>, <code>Viewport</code>, <code>ClearColor/Clear</code>;</li>
+        <li><code>renderList</code> — один upload вершин/индексов, затем draw call на батч;</li>
+        <li><code>BindFramebuffer(0)</code>, resolve-шейдер, <code>DrawArrays(3)</code>.</li>
+      </ul>
+    </li>
+    <li><code>window.SwapBuffers()</code> — показать готовый кадр.</li>
+  </ol>
+</section>
+
+<section id="init">
+  <h2>4. Инициализация: <code>NewRenderer</code></h2>
+  <p>Этот код выполняется один раз. Контекст OpenGL уже должен быть создан платформой
+     (<code>platformglfw</code>).</p>
+
+  <h3>4.1. Шейдерные программы</h3>
+  <pre><code>s, _       := NewShaderProgramFromSource(guiShaderSource)
+resolve, _ := NewShaderProgramFromSource(resolveShaderSource)</code></pre>
+  <p>Внутри — <code>glCreateShader</code>, <code>glShaderSource</code>, <code>glCompileShader</code>,
+     проверка лога, <code>glCreateProgram</code>, <code>glAttachShader</code>, <code>glLinkProgram</code>
+     и <code>glDeleteShader</code>. Подробно — в разделе 6.</p>
+
+  <h3>4.2. VAO, VBO, EBO</h3>
+  <pre><code>glGenVertexArrays(1, &amp;r.vaoId)
+glBindVertexArray(r.vaoId)
+glGenBuffers(1, &amp;r.vboId)
+glGenBuffers(1, &amp;r.ebo)
+
+glBindBuffer(gl.ARRAY_BUFFER, r.vboId)
+setVertexAttribPointer(0, 2, gl.FLOAT, 8*4, 0)   // позиция
+setVertexAttribPointer(1, 4, gl.FLOAT, 8*4, 2)   // цвет
+setVertexAttribPointer(2, 2, gl.FLOAT, 8*4, 6)   // UV
+
+glBindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.ebo)
+glBindVertexArray(0)</code></pre>
+  <ul>
+    <li><b>VAO</b> запоминает, что атрибут 0 — это 2 float по смещению 0, атрибут 1 — 4 float
+        по смещению 2, атрибут 2 — 2 float по смещению 6, stride = 8 float = 32 байта.</li>
+    <li>EBO привязывается <i>внутри</i> VAO и запоминается вместе с ним. VBO — нет:
+        <code>glVertexAttribPointer</code> запоминает, из какого VBO брать данные на момент вызова.</li>
+    <li><code>glBindVertexArray(0)</code> отвязывает VAO, чтобы случайно не менять его состояние.</li>
+    <li>Отдельный пустой <code>resolveVAO</code> нужен для второго прохода: в core profile
+        нельзя рисовать без привязанного VAO, даже если вершинный буфер не нужен.</li>
+  </ul>
+
+  <h3>4.3. Offscreen-таргет</h3>
+  <pre><code>glGenFramebuffers(1, &amp;r.fbo)
+glGenTextures(1, &amp;r.colorTex)
+glBindTexture(gl.TEXTURE_2D, r.colorTex)
+glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+glTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 1, 1, 0, gl.RGBA, gl.FLOAT, nil)
+glBindTexture(gl.TEXTURE_2D, 0)
+
+glBindFramebuffer(gl.FRAMEBUFFER, r.fbo)
+glFramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, r.colorTex, 0)
+status := glCheckFramebufferStatus(gl.FRAMEBUFFER)
+glBindFramebuffer(gl.FRAMEBUFFER, 0)</code></pre>
+  <p>Почему <code>RGBA16F</code>: blending должен происходить в линейном пространстве и без
+     8-битных артефактов. <code>RGBA16F</code> — half-float на канал, color-renderable.
+     Если FBO не complete, <code>r.srgb = false</code>, и рендерер откатывается к прямому выводу.</p>
+  <p>Размер текстуры изначально 1×1; при первом <code>Draw</code> и при resize
+     <code>ensureTarget</code> вызывает <code>glTexImage2D</code> с реальными <code>width/height</code>.</p>
+
+  <h3>4.4. Цвет очистки</h3>
+  <p><code>SetClearColor</code> переводит RGB из sRGB в линейное значение, если sRGB-путь активен.
+     По умолчанию — прозрачный <code>(0,0,0,0)</code>, чтобы UI ложился поверх сцены приложения.</p>
+</section>
+
+<section id="geometry">
+  <h2>5. Вершины, индексы и атрибуты</h2>
+  <p>Одна вершина в <code>render.Vertex</code> — это 2 float позиции, 2 float UV и упакованный
+     <code>uint32</code> цвет. Перед загрузкой в VBO цвет распаковывается в 4 float:</p>
+  <pre><code>for _, v := range list.Vertices {
+    b.vertexData = append(b.vertexData,
+        v.Pos[0], v.Pos[1],                       // location 0
+        float32(v.Color&amp;0xff)/255,                // R
+        float32((v.Color&gt;&gt;8)&amp;0xff)/255,         // G
+        float32((v.Color&gt;&gt;16)&amp;0xff)/255,        // B
+        float32((v.Color&gt;&gt;24)&amp;0xff)/255,        // A
+        v.UV[0], v.UV[1],                         // location 2
+    )
+}</code></pre>
+
+  <table>
+    <tr><th>location</th><th>атрибут</th><th>компоненты</th><th>смещение, байт</th><th>размер, байт</th></tr>
+    <tr><td>0</td><td><code>aPos</code></td><td>2 × float32</td><td>0</td><td>8</td></tr>
+    <tr><td>1</td><td><code>aColor</code></td><td>4 × float32</td><td>8</td><td>16</td></tr>
+    <tr><td>2</td><td><code>aTexCoords</code></td><td>2 × float32</td><td>24</td><td>8</td></tr>
+    <tr><td></td><td><b>stride</b></td><td></td><td></td><td><b>32</b></td></tr>
+  </table>
+
+  <p>В GLSL позиция объявлена как <code>vec3 aPos</code>, но из VBO приходит только 2 компоненты.
+     Третья (z) берётся по умолчанию <code>0.0</code> — это нормально для 2D.</p>
+
+  <h3>Индексы</h3>
+  <p>Каждый прямоугольник — 4 вершины и 6 индексов (два треугольника):
+     <code>(0,1,2, 0,2,3)</code>. Индексы позволяют не дублировать вершины и рисовать
+     <code>glDrawElements</code> вместо <code>glDrawArrays</code>.</p>
+  <pre><code>// draw.CmdBuffer.CreateRect создаёт вершины и индексы,
+// затем SendToBuffer добавляет базу текущего списка:
+c.List.Indices = append(c.List.Indices, uint32(idx)+base)</code></pre>
+  <p><b>Индексы в <code>DrawList</code> абсолютные для своего списка.</b> Когда несколько окон
+     сливаются в кадр, <code>DrawList.Append</code> прибавляет <code>vertexBase</code> к каждому
+     индексу и <code>indexBase</code> к каждому <code>IndexOffset</code> батча.</p>
+
+  <h3>Один VBO на кадр</h3>
+  <p>В <code>renderList</code> весь кадр упаковывается в один <code>[]float32</code> и загружается
+     один раз:</p>
+  <pre><code>glBindBuffer(gl.ARRAY_BUFFER, b.vboId)
+glBufferData(gl.ARRAY_BUFFER, len(b.vertexData)*4, gl.Ptr(b.vertexData), gl.STREAM_DRAW)
+
+glBindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.ebo)
+glBufferData(gl.ELEMENT_ARRAY_BUFFER, len(list.Indices)*4, gl.Ptr(list.Indices), gl.STREAM_DRAW)</code></pre>
+  <p><code>STREAM_DRAW</code> — подсказка драйверу: данные меняются каждый кадр.
+     VBO/EBO переиспользуются, <code>glGenBuffers</code> не вызывается в цикле.</p>
+</section>
+
+<section id="shaders">
+  <h2>6. Шейдеры и uniforms</h2>
+  <h3>6.1. Компиляция и линковка</h3>
+  <pre><code>id := glCreateShader(gl.VERTEX_SHADER)
+src, free := gl.Strs(source, "\x00")
+glShaderSource(id, 1, src, nil)
+free()
+glCompileShader(id)
+
+var status int32
+glGetShaderiv(id, gl.COMPILE_STATUS, &amp;status)
+if status == gl.FALSE {
+    var n int32
+    glGetShaderiv(id, gl.INFO_LOG_LENGTH, &amp;n)
+    log := strings.Repeat("\x00", int(n)+1)
+    glGetShaderInfoLog(id, n, nil, gl.Str(log))
+    // вернуть ошибку
+}</code></pre>
+  <p>То же для fragment. Затем:</p>
+  <pre><code>p := glCreateProgram()
+glAttachShader(p, vert)
+glAttachShader(p, frag)
+glLinkProgram(p)
+glGetProgramiv(p, gl.LINK_STATUS, &amp;status)
+if status == gl.FALSE { /* glGetProgramInfoLog */ }
+
+glDeleteShader(vert)
+glDeleteShader(frag)</code></pre>
+  <p><code>glDeleteShader</code> после линковки безопасен: программа уже содержит скомпилированный код.</p>
+
+  <h3>6.2. Активация программы и uniforms</h3>
+  <pre><code>glUseProgram(programId)          // сделать программу текущей
+loc := glGetUniformLocation(programId, gl.Str("uProjection\x00"))
+glUniformMatrix4fv(loc, 1, false, &amp;mat[0][0])
+glUniform1i(locTexture, unit)    // сэмплер
+glUniform1f(loc, value)
+glUseProgram(0)                  // отвязать</code></pre>
+  <p>Локации uniform'ов кэшируются в <code>map[string]int32</code>, потому что
+     <code>glGetUniformLocation</code> — не бесплатный вызов. Если uniform оптимизирован
+     компилятором, локация будет <code>-1</code>; установка в <code>-1</code> — no-op.</p>
+
+  <h3>6.3. UI-шейдер (<code>gui.glsl</code>)</h3>
+  <pre><code>// vertex
+layout (location=0) in vec3 aPos;
+layout (location=1) in vec4 aColor;
+layout (location=2) in vec2 aTexCoords;
+uniform mat4 uProjection;
+out vec4 fColor;
+out vec2 fTexCoords;
+void main() {
+    fColor = aColor;
+    fTexCoords = aTexCoords;
+    gl_Position = uProjection * vec4(aPos, 1.0);
+}</code></pre>
+  <p>Fragment выбирает режим по <code>uniform int textureType</code>:</p>
+  <table>
+    <tr><th>textureType</th><th>Что рисуем</th><th>Формула</th></tr>
+    <tr><td>0</td><td>сплошной цвет (rect)</td><td><code>tint</code></td></tr>
+    <tr><td>1</td><td>MSDF-текст</td><td><code>median(rgb)</code> → opacity → <code>tint * opacity</code></td></tr>
+    <tr><td>2</td><td>bitmap-текст / изображение</td><td><code>tint * texture(Texture, uv)</code></td></tr>
+  </table>
+  <p>Если <code>uSRGB == 1</code>, <code>tint.rgb</code> один раз переводится из sRGB в linear.
+     Для sRGB-текстур аппаратный сэмплер уже вернул linear, поэтому повторно декодировать нельзя.</p>
+
+  <h3>6.4. Проекционная матрица</h3>
+  <p>Нужно перевести пиксели в NDC (-1..1). Для координат с началом в левом нижнем углу:</p>
+  <pre><code>x_ndc = 2*x/W - 1
+y_ndc = 2*y/H - 1</code></pre>
+  <p>В коде матрица записана «по столбцам» так, как её ожидает OpenGL
+     (<code>transpose=false</code>, column-major):</p>
+  <pre><code>[2/W, 0,   0,   0 ]   columns
+[0,   2/H, 0,   0 ]
+[0,   0,  -2,   0 ]
+[-1,  -1,  -1,  1 ]</code></pre>
+  <p>В памяти Go-массив <code>[4][4]float32</code> лежит row-major, но GL читает его как
+     column-major; поэтому литерал в коде выглядит «транспонированным». Главное:
+     <code>&amp;mat[0][0]</code> + <code>false</code> даёт правильное преобразование.</p>
+
+  <h3>6.5. Resolve-шейдер (<code>resolve.glsl</code>)</h3>
+  <pre><code>// vertex: fullscreen triangle без VBO
+vec2 p = vec2(float((gl_VertexID &lt;&lt; 1) &amp; 2), float(gl_VertexID &amp; 2));
+vUV = p;
+gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+
+// fragment
+vec4 ui = texture(uScene, vUV);
+vec3 linear = ui.a &gt; 0.0001 ? clamp(ui.rgb / ui.a, 0.0, 1.0) : vec3(0.0);
+color = vec4(linearToSRGB(linear), ui.a);</code></pre>
+  <p>Треугольник из трёх вершин покрывает весь экран. Отдельный VAO нужен только потому,
+     что core profile требует привязанный VAO даже без атрибутов.</p>
+</section>
+
+<section id="textures">
+  <h2>7. Текстуры</h2>
+  <h3>7.1. Создание из <code>image.Image</code></h3>
+  <pre><code>id := genBindTexture()              // glGenTextures + glBindTexture
+applyTextureParams(FilterLinear, WrapClamp)
+glTexImage2D(gl.TEXTURE_2D, 0,
+    internalFormat,                 // GL_RGBA8 или GL_SRGB8_ALPHA8
+    int32(w), int32(h), 0,
+    gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))
+glBindTexture(gl.TEXTURE_2D, 0)</code></pre>
+  <p>Различайте три параметра:</p>
+  <ul>
+    <li><b>internalFormat</b> — как GPU хранит тексели: <code>GL_RGBA8</code> (линейно)
+        или <code>GL_SRGB8_ALPHA8</code> (sRGB, аппаратное декодирование при сэмплинге);</li>
+    <li><b>format</b> — формат входных данных: <code>GL_RGBA</code>;</li>
+    <li><b>type</b> — тип компонент: <code>GL_UNSIGNED_BYTE</code>.</li>
+  </ul>
+
+  <h3>7.2. Цветовое пространство текстуры</h3>
+  <table>
+    <tr><th>Что</th><th>ColorSpace</th><th>internalFormat</th><th>Почему</th></tr>
+    <tr><td>Спрайты, PNG</td><td><code>ColorSpaceSRGB</code></td><td><code>GL_SRGB8_ALPHA8</code></td>
+        <td>цвета авторизованы в sRGB; сэмплер вернёт linear</td></tr>
+    <tr><td>MSDF-атлас</td><td><code>ColorSpaceLinear</code></td><td><code>GL_RGBA8</code></td>
+        <td>RGB — это расстояния, а не цвет; декодировать нельзя</td></tr>
+    <tr><td>Coverage-атлас шрифта</td><td><code>ColorSpaceLinear</code></td><td><code>GL_RGBA8</code></td>
+        <td>важен alpha; RGB обычно белый</td></tr>
+    <tr><td>FBO color</td><td>—</td><td><code>GL_RGBA16F</code></td>
+        <td>линейный float-таргет для blending</td></tr>
+  </table>
+
+  <h3>7.3. Фильтрация и wrap</h3>
+  <pre><code>glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+glTexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)</code></pre>
+  <p><code>LINEAR</code> — билинейная интерполяция (сглаживание), <code>NEAREST</code> — пиксель
+     в пиксель (пиксель-арт). <code>CLAMP_TO_EDGE</code> не даёт «заворачивать» атлас,
+     <code>REPEAT</code> — тайлинг.</p>
+
+  <h3>7.4. Обновление и удаление</h3>
+  <pre><code>glBindTexture(gl.TEXTURE_2D, id)
+glTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h,
+    gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))
+glBindTexture(gl.TEXTURE_2D, 0)
+
+glDeleteTextures(1, &amp;id)</code></pre>
+  <p><code>glTexSubImage2D</code> обновляет пиксели, сохраняя internal format (и sRGB-декодирование).
+     <code>glTexImage2D</code> пересоздаёт хранилище и может сменить формат.</p>
+
+  <h3>7.5. Texture units</h3>
+  <p>В <code>renderList</code> текстура привязывается так:</p>
+  <pre><code>tex := uint32(batch.Texture)
+glActiveTexture(gl.TEXTURE0 + tex)
+glBindTexture(gl.TEXTURE_2D, tex)
+program.UploadTexture("Texture", int32(tex))</code></pre>
+  <div class="callout warn">
+    <b>Особенность проекта:</b> номер texture unit равен GL-имени текстуры
+    (<code>TextureID</code>), а не отдельному счётчику 0,1,2… Это работает, пока текстов
+    мало (лимит — число texture units, обычно ≥16). Для редактора с сотнями текстур это
+    стоит заменить на нормальное распределение юнитов. В resolve-проходе используется
+    честный <code>TEXTURE0</code>.
+  </div>
+</section>
+
+<section id="fbo">
+  <h2>8. Framebuffer Object (FBO)</h2>
+  <p>FBO — это не «текстура», а <b>набор точек прикрепления</b> (attachments). В MGUI:</p>
+  <div class="diagram">FBO r.fbo
+ ├── COLOR_ATTACHMENT0 → r.colorTex (RGBA16F)
+ └── (depth/stencil не нужны для 2D UI)
+
+Default framebuffer 0
+ └── то, что GLFW показывает в окне</div>
+
+  <pre><code>glBindFramebuffer(gl.FRAMEBUFFER, r.fbo)   // рисуем в FBO
+// … draw calls …
+glBindFramebuffer(gl.FRAMEBUFFER, 0)      // рисуем в окно
+// … resolve …</code></pre>
+  <p><code>glCheckFramebufferStatus</code> возвращает <code>GL_FRAMEBUFFER_COMPLETE</code>,
+     если комбинация форматов поддерживается. Если нет — FBO бесполезен, и рендерер
+     переключается на прямой вывод.</p>
+  <p>При resize <code>ensureTarget</code> заново вызывает <code>glTexImage2D</code> для
+     color-текстуры. FBO при этом остаётся тем же объектом; attachment указывает на ту же
+     текстуру, у которой изменился размер.</p>
+</section>
+
+<section id="draw">
+  <h2>9. Draw path по шагам</h2>
+  <h3>9.1. Начало кадра в FBO</h3>
+  <pre><code>ensureTarget(width, height)
+
+glBindFramebuffer(gl.FRAMEBUFFER, b.fbo)
+glViewport(0, 0, int32(width), int32(height))
+glDisable(gl.SCISSOR_TEST)
+glClearColor(r,g,b,a)
+glClear(gl.COLOR_BUFFER_BIT)</code></pre>
+  <p><code>glViewport</code> задаёт отображение NDC в пиксели таргета.
+     <code>glClearColor</code> + <code>glClear</code> заливают color attachment.
+     Depth/stencil в UI-таргете не нужны.</p>
+
+  <h3>9.2. Состояние и загрузка геометрии</h3>
+  <pre><code>glEnable(gl.BLEND)
+glBlendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA,
+                    gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+
+program.Use()                       // glUseProgram
+program.UploadInt("uSRGB", 1)
+glBindVertexArray(b.vaoId)
+glBindBuffer(gl.ARRAY_BUFFER, b.vboId)
+glEnable(gl.SCISSOR_TEST)
+
+// упаковка вершин и индексов
+glBufferData(gl.ARRAY_BUFFER, ..., gl.STREAM_DRAW)
+glBufferData(gl.ELEMENT_ARRAY_BUFFER, ..., gl.STREAM_DRAW)
+
+glUniformMatrix4fv(uProjection, 1, false, &amp;mat[0][0])</code></pre>
+  <p>Порядок важен: <code>glBindVertexArray</code> восстанавливает раскладку атрибутов,
+     затем <code>BufferData</code> заливает данные в привязанные VBO/EBO.</p>
+
+  <h3>9.3. Цикл по батчам</h3>
+  <pre><code>for _, batch := range list.Batches {
+    if batch.Clip.W &lt;= 0 || batch.Clip.H &lt;= 0 { continue }
+
+    // scissor в координатах снизу-слева
+    x, y, w, h := clip.X, clip.Y, clip.W, clip.H
+    y = displayHeight - (y + h)
+    glScissor(x, y, w, h)
+
+    if batch.Texture != NoTexture {
+        glActiveTexture(gl.TEXTURE0 + tex)
+        glBindTexture(gl.TEXTURE_2D, tex)
+        program.UploadTexture("Texture", tex)
+        program.UploadInt("textureType", 1 или 2)
+        // для MSDF: program.UploadFloat("uScreenPxRange", …)
+    } else {
+        program.UploadInt("textureType", 0)
+    }
+
+    if batch.Pipeline == PipelineLine {
+        glLineWidth(3)
+        glDrawElementsBaseVertex(gl.LINES, count, gl.UNSIGNED_INT,
+            offset = batch.IndexOffset*4, base = 0)
+    } else {
+        glDrawElementsBaseVertex(gl.TRIANGLES, count, gl.UNSIGNED_INT,
+            offset = batch.IndexOffset*4, base = 0)
+    }
+}</code></pre>
+  <div class="callout">
+    <b>Один upload — много draw calls.</b> Вершины и индексы загружаются один раз на кадр.
+    Каждый батч — отдельный <code>glDrawElements…</code>, потому что меняются texture,
+    pipeline или scissor. Чем лучше склеены батчи, тем меньше draw calls.
+  </div>
+  <p><code>base = 0</code>, потому что индексы уже перебазированы в абсолютные индексы
+     общего списка. <code>IndexOffset*4</code> — смещение в байтах внутри EBO
+     (индекс = <code>uint32</code>, 4 байта).</p>
+
+  <h3>9.4. Resolve и вывод в окно</h3>
+  <pre><code>glBindFramebuffer(gl.FRAMEBUFFER, 0)
+glViewport(0, 0, width, height)
+glDisable(gl.SCISSOR_TEST)
+glEnable(gl.BLEND)
+glBlendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA,
+                    gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+
+resolve.Use()
+glActiveTexture(gl.TEXTURE0)
+glBindTexture(gl.TEXTURE_2D, b.colorTex)
+resolve.UploadTexture("uScene", 0)
+
+glBindVertexArray(b.resolveVAO)
+glDrawArrays(gl.TRIANGLES, 0, 3)
+resolve.Detach()
+glBindVertexArray(0)</code></pre>
+  <p>Один fullscreen-треугольник читает FBO-текстуру, кодирует linear → sRGB и
+     альфа-смешивает результат поверх того, что уже нарисовано в default framebuffer.</p>
+</section>
+
+<section id="batching">
+  <h2>10. Батчи и draw calls</h2>
+  <p><code>render.DrawList</code> — это три среза:</p>
+  <pre><code>type DrawList struct {
+    Frame    FrameInfo
+    Vertices []Vertex
+    Indices  []uint32
+    Batches  []Batch
+}
+
+type Batch struct {
+    Texture       TextureID
+    Pipeline      PipelineID
+    Clip          Rect
+    ScreenPxRange float32
+    IndexOffset   int   // начало в Indices
+    IndexCount    int   // сколько индексов
+}</code></pre>
+
+  <h3>10.1. Как создаётся батч</h3>
+  <pre><code>func (c *CmdBuffer) SeparateBufferWith(tex, clip, pipeline, opts) {
+    clipRect := composeClipRect(clip)     // пересечение клипов
+    if clipRect.Empty() { return }
+
+    last := c.lastBatch()
+    if last != nil &amp;&amp; last.Texture == tex.ID &amp;&amp;
+        last.Pipeline == pipeline &amp;&amp; last.Clip == clipRect &amp;&amp;
+        last.ScreenPxRange == opts.ScreenPxRange {
+        return                             // продолжаем текущий батч
+    }
+
+    idx := c.List.AddBatch(Batch{Texture: tex.ID, Pipeline: pipeline,
+        Clip: clipRect, ScreenPxRange: opts.ScreenPxRange})
+    c.pendingBatch = idx
+}</code></pre>
+  <p>Ключ склейки: <b>(texture, pipeline, clip, screenPxRange)</b>. Если хотя бы одно
+     отличается — нужен новый draw call, потому что в GL это состояние меняется между вызовами.</p>
+
+  <h3>10.2. Закрытие и слияние</h3>
+  <pre><code>// AddBatch запоминает текущую длину Indices:
+b.IndexOffset = len(l.Indices)
+b.IndexCount = 0
+
+// CloseBatch считает, сколько индексов добавилось:
+b.IndexCount = len(l.Indices) - b.IndexOffset
+
+// Append другого списка перебазирует индексы и смещения батчей:
+for _, idx := range other.Indices { l.Indices = append(l.Indices, idx+vertexBase) }
+for _, b := range other.Batches  { b.IndexOffset += indexBase; l.Batches = append(l.Batches, b) }</code></pre>
+  <p>Именно поэтому индексы в <code>DrawList</code> абсолютные, а backend может рисовать
+     любой батч с <code>base = 0</code> и байтовым смещением в EBO.</p>
+
+  <h3>10.3. Сколько это даёт</h3>
+  <table>
+    <tr><th>Сцена</th><th>Батчей / draw calls</th><th>Комментарий</th></tr>
+    <tr><td>10 000 одинаковых прямоугольников</td><td>1</td><td>текстура нет, pipeline/clip общие</td></tr>
+    <tr><td>5 000 глифов одного атласа</td><td>1–2</td><td>зависит от клипов и MSDF-диапазона</td></tr>
+    <tr><td>Разные окна с разным clip</td><td>по батчу на clip-группу</td><td>scissor — разное состояние</td></tr>
+    <tr><td>Спрайт + текст + rect</td><td>3+</td><td>меняются texture/pipeline</td></tr>
+  </table>
+</section>
+
+<section id="coords">
+  <h2>11. Координаты, клип и scissor</h2>
+  <p>MGUI живёт в координатах <b>сверху-слева</b>, а OpenGL — <b>снизу-слева</b>.
+     Переходы происходят в трёх местах:</p>
+  <ol>
+    <li><b>Геометрия.</b> <code>draw.CreateRect</code> вызывает
+        <code>rectangle(x, displaySize.Y-y, …)</code>, а текст использует
+        <code>yFlipped := DisplaySize.Y - y</code>.</li>
+    <li><b>Проекция.</b> <code>y_ndc = 2*y/H - 1</code> для уже перевёрнутой геометрии.</li>
+    <li><b>Scissor.</b> <code>y = H - (clip.Y + clip.H)</code>.</li>
+  </ol>
+
+  <h3>Полуоткрытый прямоугольник</h3>
+  <p><code>render.Rect</code> полуоткрытый: <code>X+W</code> и <code>Y+H</code> не входят.
+     Поэтому пересечение и проверка пустоты — простые:</p>
+  <pre><code>if clip.W &lt;= 0 || clip.H &lt;= 0 { continue }
+x1 := max(a.X, b.X)
+y1 := max(a.Y, b.Y)
+x2 := min(a.X+a.W, b.X+b.W)
+y2 := min(a.Y+a.H, b.Y+b.H)</code></pre>
+
+  <h3>Viewport vs Scissor</h3>
+  <table>
+    <tr><th></th><th>Viewport</th><th>Scissor</th></tr>
+    <tr><td>Что делает</td><td>растягивает NDC на прямоугольник</td><td>отбрасывает фрагменты вне прямоугольника</td></tr>
+    <tr><td>Когда меняется</td><td>на весь проход (FBO/окно)</td><td>на каждый батч</td></tr>
+    <tr><td>Координаты</td><td>пиксели таргета</td><td>пиксели таргета, снизу-слева</td></tr>
+    <tr><td>В проекте</td><td><code>glViewport(0,0,w,h)</code></td><td><code>glScissor(...)</code></td></tr>
+  </table>
+</section>
+
+<section id="color">
+  <h2>12. Alpha, blending и sRGB</h2>
+  <h3>12.1. Формула смешивания</h3>
+  <p>Для RGB:</p>
+  <pre><code>result = src.rgb * src.a + dst.rgb * (1 - src.a)</code></pre>
+  <p>Для alpha-канала в MGUI используется отдельная формула, чтобы не портить альфу таргета:</p>
+  <pre><code>glBlendFuncSeparate(
+    gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA,   // RGB
+    gl.ONE,       gl.ONE_MINUS_SRC_ALPHA,   // Alpha
+)</code></pre>
+  <div class="callout warn">
+    Если использовать обычный <code>glBlendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)</code>,
+    альфа тоже умножится на <code>src.a</code>. В прозрачном FBO это приводило к
+    «дырам» на краях текста и спрайтов. Отдельные факторы это чинят.
+  </div>
+
+  <h3>12.2. Два прохода и sRGB</h3>
+  <ol>
+    <li><b>UI-проход в FBO RGBA16F.</b> Вершинные цвета декодируются из sRGB в linear
+        (<code>uSRGB</code>). Цветные текстуры сэмплируются как <code>GL_SRGB8_ALPHA8</code>
+        (тоже linear). Blending идёт в linear.</li>
+    <li><b>Resolve в default framebuffer.</b> FBO хранит <b>premultiplied</b> linear RGB
+        (смешивание в прозрачный таргет с <code>SRC_ALPHA</code> даёт <code>color*alpha</code>).
+        Resolve делит на alpha, кодирует linear → sRGB и смешивает поверх сцены с
+        <code>SRC_ALPHA, ONE_MINUS_SRC_ALPHA</code>.</li>
+  </ol>
+  <pre><code>// sRGB → linear
+c &lt;= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+
+// linear → sRGB
+c &lt;= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0/2.4) - 0.055</code></pre>
+
+  <h3>12.3. Почему это важно</h3>
+  <p>Если смешивать sRGB-значения напрямую, края текста и полупрозрачные поверхности
+     выглядят темнее/грязнее, чем должны. Линейное смешивание + финальное кодирование даёт
+     физически корректный результат отрисовки.</p>
+  <div class="callout ok">
+    <b>Проверка:</b> непрозрачные пиксели после decode→blend→encode остаются прежними,
+    поэтому переход на sRGB изменил только пиксели с alpha-смешением (края глифов/спрайтов).
+  </div>
+</section>
+
+<section id="screenshot">
+  <h2>13. Скриншот</h2>
+  <p>Режим <code>-screenshot</code> читает default framebuffer после resolve:</p>
+  <pre><code>gl.PixelStorei(gl.PACK_ALIGNMENT, 1)
+gl.ReadBuffer(gl.BACK)
+gl.ReadPixels(0, 0, int32(w), int32(h),
+    gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))</code></pre>
+  <ul>
+    <li><code>glReadBuffer(GL_BACK)</code> — читаем задний буфер (до SwapBuffers).</li>
+    <li><code>glReadPixels</code> отдаёт пиксели <b>снизу-слева</b>; Go-код переворачивает строки.</li>
+    <li><code>glPixelStorei(PACK_ALIGNMENT, 1)</code> — без выравнивания строк по 4 байта
+        (для ширины, не кратной 4).</li>
+  </ul>
+</section>
+
+<section id="functions">
+  <h2>14. Справочник функций</h2>
+  <p class="muted">Только вызовы, которые есть в проекте. Поиск в шапке фильтрует карточки.</p>
+
+  <h3>Буферы и вершины</h3>
+
+  <article class="fn">
+    <h4>glGenVertexArrays</h4>
+    <div class="sig">glGenVertexArrays(n int32, arrays *uint32)</div>
+    <p>Создаёт имена VAO. В MGUI — два: основной для UI и пустой для resolve.</p>
+    <div class="where">backend/gl/gl.go: NewRenderer / initTarget / resolveVAO</div>
+  </article>
+
+  <article class="fn">
+    <h4>glBindVertexArray</h4>
+    <div class="sig">glBindVertexArray(array uint32)</div>
+    <p>Делает VAO текущим. Восстанавливает раскладку атрибутов и привязанный EBO.
+       <code>0</code> — отвязать.</p>
+    <div class="where">NewRenderer, renderList, Draw (resolve)</div>
+  </article>
+
+  <article class="fn">
+    <h4>glDeleteVertexArrays</h4>
+    <div class="sig">glDeleteVertexArrays(n int32, arrays *uint32)</div>
+    <p>Освобождает VAO в <code>Close</code>.</p>
+    <div class="where">Renderer.Close</div>
+  </article>
+
+  <article class="fn">
+    <h4>glGenBuffers</h4>
+    <div class="sig">glGenBuffers(n int32, buffers *uint32)</div>
+    <p>Создаёт имена VBO/EBO. В MGUI вызывается один раз в <code>NewRenderer</code>.</p>
+    <div class="where">NewRenderer</div>
+  </article>
+
+  <article class="fn">
+    <h4>glBindBuffer</h4>
+    <div class="sig">glBindBuffer(target uint32, buffer uint32)</div>
+    <p>Привязывает буфер к <code>ARRAY_BUFFER</code> (вершины) или <code>ELEMENT_ARRAY_BUFFER</code> (индексы).</p>
+    <div class="where">NewRenderer, renderList</div>
+  </article>
+
+  <article class="fn">
+    <h4>glBufferData</h4>
+    <div class="sig">glBufferData(target uint32, size int, data unsafe.Pointer, usage uint32)</div>
+    <p>Загружает данные в буфер. <code>STREAM_DRAW</code> — данные меняются каждый кадр.</p>
+    <div class="where">renderList</div>
+  </article>
+
+  <article class="fn">
+    <h4>glDeleteBuffers</h4>
+    <div class="sig">glDeleteBuffers(n int32, buffers *uint32)</div>
+    <p>Удаляет VBO/EBO в <code>Close</code>.</p>
+    <div class="where">Renderer.Close</div>
+  </article>
+
+  <article class="fn">
+    <h4>glVertexAttribPointer</h4>
+    <div class="sig">glVertexAttribPointer(index uint32, size int32, type uint32, normalized bool, stride int32, offset unsafe.Pointer)</div>
+    <p>Описывает атрибут: сколько компонент, тип, stride и смещение в байтах.
+       В MGUI: 0 = pos(2), 1 = color(4), 2 = uv(2), stride 32.</p>
+    <div class="where">setVertexAttribPointer</div>
+  </article>
+
+  <article class="fn">
+    <h4>glEnableVertexAttribArray</h4>
+    <div class="sig">glEnableVertexAttribArray(index uint32)</div>
+    <p>Включает атрибут. Вызывается сразу после <code>glVertexAttribPointer</code>.</p>
+    <div class="where">setVertexAttribPointer</div>
+  </article>
+
+  <h3>Шейдеры и uniforms</h3>
+
+  <article class="fn">
+    <h4>glCreateShader</h4>
+    <div class="sig">glCreateShader(shaderType uint32) uint32</div>
+    <p>Создаёт объект шейдера: <code>VERTEX_SHADER</code> или <code>FRAGMENT_SHADER</code>.</p>
+    <div class="where">CreateShader</div>
+  </article>
+
+  <article class="fn">
+    <h4>glShaderSource</h4>
+    <div class="sig">glShaderSource(shader uint32, count int32, sources **uint8, lengths *int32)</div>
+    <p>Передаёт GLSL-текст. Строки конвертируются в C-строки через <code>gl.Strs</code>.</p>
+    <div class="where">CreateShader</div>
+  </article>
+
+  <article class="fn">
+    <h4>glCompileShader</h4>
+    <div class="sig">glCompileShader(shader uint32)</div>
+    <p>Компилирует шейдер. Ошибки читаются через <code>glGetShaderInfoLog</code>.</p>
+    <div class="where">CreateShader</div>
+  </article>
+
+  <article class="fn">
+    <h4>glGetShaderiv</h4>
+    <div class="sig">glGetShaderiv(shader uint32, pname uint32, params *int32)</div>
+    <p>Узнаёт статус компиляции (<code>COMPILE_STATUS</code>) и длину лога (<code>INFO_LOG_LENGTH</code>).</p>
+    <div class="where">CreateShader</div>
+  </article>
+
+  <article class="fn">
+    <h4>glGetShaderInfoLog</h4>
+    <div class="sig">glGetShaderInfoLog(shader uint32, bufSize int32, length *int32, infoLog *uint8)</div>
+    <p>Читает текст ошибки компиляции.</p>
+    <div class="where">CreateShader</div>
+  </article>
+
+  <article class="fn">
+    <h4>glDeleteShader</h4>
+    <div class="sig">glDeleteShader(shader uint32)</div>
+    <p>Удаляет шейдер после успешной линковки программы.</p>
+    <div class="where">CreateProgramFromSource</div>
+  </article>
+
+  <article class="fn">
+    <h4>glCreateProgram</h4>
+    <div class="sig">glCreateProgram() uint32</div>
+    <p>Создаёт программу, в которую затем аттачатся шейдеры.</p>
+    <div class="where">CreateProgramFromSource</div>
+  </article>
+
+  <article class="fn">
+    <h4>glAttachShader</h4>
+    <div class="sig">glAttachShader(program uint32, shader uint32)</div>
+    <p>Присоединяет vertex и fragment шейдеры к программе.</p>
+    <div class="where">CreateProgramFromSource</div>
+  </article>
+
+  <article class="fn">
+    <h4>glLinkProgram</h4>
+    <div class="sig">glLinkProgram(program uint32)</div>
+    <p>Линкует программу: связывает входы/выходы стадий и назначает uniform-локации.</p>
+    <div class="where">CreateProgramFromSource</div>
+  </article>
+
+  <article class="fn">
+    <h4>glGetProgramiv</h4>
+    <div class="sig">glGetProgramiv(program uint32, pname uint32, params *int32)</div>
+    <p>Проверяет <code>LINK_STATUS</code> и длину лога.</p>
+    <div class="where">CreateProgramFromSource</div>
+  </article>
+
+  <article class="fn">
+    <h4>glGetProgramInfoLog</h4>
+    <div class="sig">glGetProgramInfoLog(program uint32, bufSize int32, length *int32, infoLog *uint8)</div>
+    <p>Читает ошибку линковки.</p>
+    <div class="where">CreateProgramFromSource</div>
+  </article>
+
+  <article class="fn">
+    <h4>glUseProgram</h4>
+    <div class="sig">glUseProgram(program uint32)</div>
+    <p>Делает программу текущей. <code>0</code> — отвязать. В MGUI вызывается через
+       <code>ShaderProgram.Use/Detach</code> с флагом <code>beingUsed</code>.</p>
+    <div class="where">ShaderProgram.Use / Detach</div>
+  </article>
+
+  <article class="fn">
+    <h4>glGetUniformLocation</h4>
+    <div class="sig">glGetUniformLocation(program uint32, name *uint8) int32</div>
+    <p>Возвращает локацию uniform'а. Кэшируется в <code>ShaderProgram.uniforms</code>.</p>
+    <div class="where">ShaderProgram.location</div>
+  </article>
+
+  <article class="fn">
+    <h4>glUniform1i</h4>
+    <div class="sig">glUniform1i(location int32, v int32)</div>
+    <p>Целочисленный uniform: <code>textureType</code>, номер texture unit, <code>uSRGB</code>,
+       <code>uScene</code>.</p>
+    <div class="where">UploadInt / UploadTexture</div>
+  </article>
+
+  <article class="fn">
+    <h4>glUniform1f</h4>
+    <div class="sig">glUniform1f(location int32, v float32)</div>
+    <p>Float-uniform: <code>uScreenPxRange</code> для MSDF.</p>
+    <div class="where">UploadFloat</div>
+  </article>
+
+  <article class="fn">
+    <h4>glUniformMatrix4fv</h4>
+    <div class="sig">glUniformMatrix4fv(location int32, count int32, transpose bool, value *float32)</div>
+    <p>Загружает матрицу 4×4. В MGUI <code>transpose=false</code>, данные column-major.</p>
+    <div class="where">UploadMatslice</div>
+  </article>
+
+  <h3>Текстуры</h3>
+
+  <article class="fn">
+    <h4>glGenTextures</h4>
+    <div class="sig">glGenTextures(n int32, textures *uint32)</div>
+    <p>Создаёт имя текстуры.</p>
+    <div class="where">genBindTexture, initTarget</div>
+  </article>
+
+  <article class="fn">
+    <h4>glBindTexture</h4>
+    <div class="sig">glBindTexture(target uint32, texture uint32)</div>
+    <p>Привязывает текстуру к активному texture unit. <code>0</code> — отвязать.</p>
+    <div class="where">genBindTexture, renderList, resolve</div>
+  </article>
+
+  <article class="fn">
+    <h4>glTexParameteri</h4>
+    <div class="sig">glTexParameteri(target uint32, pname uint32, param int32)</div>
+    <p>Фильтрация и wrap: <code>LINEAR/NEAREST</code>, <code>CLAMP_TO_EDGE/REPEAT</code>.</p>
+    <div class="where">applyTextureParams, initTarget</div>
+  </article>
+
+  <article class="fn">
+    <h4>glTexImage2D</h4>
+    <div class="sig">glTexImage2D(target uint32, level int32, internalFormat int32, width, height int32, border int32, format, type uint32, pixels unsafe.Pointer)</div>
+    <p>Создаёт/пересоздаёт хранилище текстуры. <code>nil</code> — выделить без данных
+       (FBO). <code>internalFormat</code> определяет sRGB/RGBA16F.</p>
+    <div class="where">textureFromImage, CreateTexture, initTarget, ensureTarget</div>
+  </article>
+
+  <article class="fn">
+    <h4>glTexSubImage2D</h4>
+    <div class="sig">glTexSubImage2D(target uint32, level, xoffset, yoffset, width, height int32, format, type uint32, pixels unsafe.Pointer)</div>
+    <p>Обновляет часть текстуры, сохраняя её internal format.</p>
+    <div class="where">UpdateTexture</div>
+  </article>
+
+  <article class="fn">
+    <h4>glActiveTexture</h4>
+    <div class="sig">glActiveTexture(texture uint32)</div>
+    <p>Выбирает texture unit (<code>TEXTURE0 + n</code>), к которому применяется
+       следующий <code>glBindTexture</code>.</p>
+    <div class="where">renderList, resolve</div>
+  </article>
+
+  <article class="fn">
+    <h4>glDeleteTextures</h4>
+    <div class="sig">glDeleteTextures(n int32, textures *uint32)</div>
+    <p>Удаляет текстуры и FBO-color в <code>Close</code>.</p>
+    <div class="where">DestroyTexture, Renderer.Close</div>
+  </article>
+
+  <h3>Framebuffer</h3>
+
+  <article class="fn">
+    <h4>glGenFramebuffers</h4>
+    <div class="sig">glGenFramebuffers(n int32, framebuffers *uint32)</div>
+    <p>Создаёт FBO для offscreen-рендера.</p>
+    <div class="where">initTarget</div>
+  </article>
+
+  <article class="fn">
+    <h4>glBindFramebuffer</h4>
+    <div class="sig">glBindFramebuffer(target uint32, framebuffer uint32)</div>
+    <p>Выбирает, куда рисовать: FBO или <code>0</code> (окно).</p>
+    <div class="where">Draw, initTarget</div>
+  </article>
+
+  <article class="fn">
+    <h4>glFramebufferTexture2D</h4>
+    <div class="sig">glFramebufferTexture2D(target uint32, attachment uint32, textarget uint32, texture uint32, level int32)</div>
+    <p>Прикрепляет текстуру к <code>COLOR_ATTACHMENT0</code>.</p>
+    <div class="where">initTarget</div>
+  </article>
+
+  <article class="fn">
+    <h4>glCheckFramebufferStatus</h4>
+    <div class="sig">glCheckFramebufferStatus(target uint32) uint32</div>
+    <p>Проверяет, что FBO готов к рендеру (<code>FRAMEBUFFER_COMPLETE</code>).</p>
+    <div class="where">initTarget</div>
+  </article>
+
+  <article class="fn">
+    <h4>glDeleteFramebuffers</h4>
+    <div class="sig">glDeleteFramebuffers(n int32, framebuffers *uint32)</div>
+    <p>Удаляет FBO в <code>Close</code>.</p>
+    <div class="where">Renderer.Close</div>
+  </article>
+
+  <h3>Состояние и рисование</h3>
+
+  <article class="fn">
+    <h4>glViewport</h4>
+    <div class="sig">glViewport(x, y, width, height int32)</div>
+    <p>Область вывода NDC. В MGUI — весь FBO или всё окно.</p>
+    <div class="where">Draw, examples/main.go resize</div>
+  </article>
+
+  <article class="fn">
+    <h4>glEnable / glDisable</h4>
+    <div class="sig">glEnable(cap uint32) / glDisable(cap uint32)</div>
+    <p>Включает/выключает состояние: <code>BLEND</code>, <code>SCISSOR_TEST</code>.
+       После UI-прохода scissor выключается, чтобы resolve не обрезался.</p>
+    <div class="where">Draw, renderList</div>
+  </article>
+
+  <article class="fn">
+    <h4>glBlendFuncSeparate</h4>
+    <div class="sig">glBlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha uint32)</div>
+    <p>Раздельные факторы для RGB и alpha. MGUI:
+       <code>SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA</code>.</p>
+    <div class="where">renderList, Draw (resolve)</div>
+  </article>
+
+  <article class="fn">
+    <h4>glScissor</h4>
+    <div class="sig">glScissor(x, y, width, height int32)</div>
+    <p>Отсечение фрагментов. Координаты снизу-слева; MGUI переворачивает Y.</p>
+    <div class="where">renderList</div>
+  </article>
+
+  <article class="fn">
+    <h4>glClearColor / glClear</h4>
+    <div class="sig">glClearColor(r,g,b,a float32) / glClear(mask uint32)</div>
+    <p>Очистка color attachment. UI-таргет очищается прозрачным цветом.</p>
+    <div class="where">Draw; examples/main.go</div>
+  </article>
+
+  <article class="fn">
+    <h4>glLineWidth</h4>
+    <div class="sig">glLineWidth(width float32)</div>
+    <p>Толщина линий для <code>PipelineLine</code> (гизмо/отладка).</p>
+    <div class="where">renderList</div>
+  </article>
+
+  <article class="fn">
+    <h4>glDrawElementsBaseVertexWithOffset</h4>
+    <div class="sig">mode, count int32, type uint32, offset uintptr, baseVertex int32</div>
+    <p>Индексированное рисование с байтовым смещением в EBO. В MGUI:
+       <code>baseVertex = 0</code>, <code>offset = IndexOffset*4</code>.</p>
+    <div class="where">renderList</div>
+  </article>
+
+  <article class="fn">
+    <h4>glDrawArrays</h4>
+    <div class="sig">glDrawArrays(mode uint32, first, count int32)</div>
+    <p>Рисование без индексов. Используется один раз: fullscreen-треугольник resolve.</p>
+    <div class="where">Draw</div>
+  </article>
+
+  <h3>Скриншот и утилиты</h3>
+
+  <article class="fn">
+    <h4>glPixelStorei</h4>
+    <div class="sig">glPixelStorei(pname uint32, param int32)</div>
+    <p><code>PACK_ALIGNMENT = 1</code> перед <code>glReadPixels</code>.</p>
+    <div class="where">examples/main.go: saveScreenshot</div>
+  </article>
+
+  <article class="fn">
+    <h4>glReadBuffer</h4>
+    <div class="sig">glReadBuffer(mode uint32)</div>
+    <p>Выбирает <code>GL_BACK</code> для чтения пикселей окна.</p>
+    <div class="where">saveScreenshot</div>
+  </article>
+
+  <article class="fn">
+    <h4>glReadPixels</h4>
+    <div class="sig">glReadPixels(x, y, width, height int32, format, type uint32, pixels unsafe.Pointer)</div>
+    <p>Читает RGBA8 из default framebuffer. Строки затем переворачиваются в Go.</p>
+    <div class="where">saveScreenshot</div>
+  </article>
+
+  <article class="fn">
+    <h4>gl.Init</h4>
+    <div class="sig">gl.Init() error</div>
+    <p>Инициализация go-gl: загрузка указателей на функции драйвера через cgo.
+       Не является функцией самого OpenGL.</p>
+    <div class="where">examples/main.go</div>
+  </article>
+
+  <article class="fn">
+    <h4>gl.Ptr / gl.PtrOffset / gl.Str / gl.Strs</h4>
+    <div class="sig">go-gl helpers</div>
+    <p>Преобразуют Go-срезы/строки в <code>unsafe.Pointer</code> и C-строки для GL-вызовов.
+       <code>PtrOffset</code> считает смещение атрибута в байтах.</p>
+    <div class="where">backend/gl/gl.go</div>
+  </article>
+</section>
+
+<section id="pitfalls">
+  <h2>15. Чеклист ошибок</h2>
+  <table>
+    <tr><th>Симптом</th><th>Что проверить</th></tr>
+    <tr><td>Чёрный экран</td><td>FBO complete? <code>glClear</code> был? viewport правильный?
+        шейдер слинкован? VAO привязан?</td></tr>
+    <tr><td>Ничего не рисуется, но ошибок нет</td><td><code>glDrawElements</code> с <code>count=0</code>?
+        клип пустой? индексный offset не тот? baseVertex?</td></tr>
+    <tr><td>Вершины «разъехались»</td><td>stride/offset в <code>glVertexAttribPointer</code>;
+        размер компонент (vec3 vs 2 float); порядок полей.</td></tr>
+    <tr><td>Текстура чёрная/белая</td><td>Активен ли texture unit? Совпадает ли sampler uniform
+        с номером unit? internalFormat? UV вне 0..1?</td></tr>
+    <tr><td>Текст/спрайт тёмный</td><td>sRGB-текстура загружена как <code>GL_RGBA8</code> вместо
+        <code>GL_SRGB8_ALPHA8</code> или наоборот; двойное декодирование в шейдере.</td></tr>
+    <tr><td>Края текста с «дырами»</td><td><code>glBlendFuncSeparate</code> для alpha;
+        premultiplied RGB в FBO.</td></tr>
+    <tr><td>Обрезается не там</td><td>Scissor в координатах снизу-слева; Y-flip;
+        <code>glEnable(SCISSOR_TEST)</code> не выключен для resolve.</td></tr>
+    <tr><td>FBO неполный</td><td><code>RGBA16F</code> не color-renderable на старом драйвере;
+        проверить <code>glCheckFramebufferStatus</code>; fallback.</td></tr>
+    <tr><td>Uniform не применяется</td><td><code>glUseProgram</code> вызван? локация != -1?
+        имя uniform'а точное?</td></tr>
+    <tr><td>Проекция зеркальная</td><td><code>transpose=false</code> + column-major;
+        геометрия уже перевёрнута в <code>draw</code>.</td></tr>
+    <tr><td>Утечка объектов</td><td><code>glDelete*</code> в <code>Close</code>;
+        шейдерные программы пока не удаляются — известный gap.</td></tr>
+  </table>
+</section>
+
+<section id="map">
+  <h2>16. Карта кода</h2>
+  <table>
+    <tr><th>Файл / функция</th><th>Ответственность</th></tr>
+    <tr><td><code>render/drawlist.go</code></td><td><code>DrawList</code>, <code>Vertex</code>,
+        <code>Batch</code>, <code>Append</code>, rebasing индексов</td></tr>
+    <tr><td><code>render/rect.go</code></td><td>Полуоткрытый <code>Rect</code>, <code>Intersect</code></td></tr>
+    <tr><td><code>draw/draw.go</code></td><td>Геометрия, <code>CmdBuffer</code>,
+        <code>SeparateBuffer</code>, склейка батчей, Y-flip</td></tr>
+    <tr><td><code>backend/gl/gl.go</code></td><td>VAO/VBO/EBO, шейдеры, текстуры, FBO,
+        <code>Draw</code>, <code>renderList</code>, resolve</td></tr>
+    <tr><td><code>backend/gl/gui.glsl</code></td><td>UI vertex/fragment, MSDF, textureType</td></tr>
+    <tr><td><code>backend/gl/resolve.glsl</code></td><td>Fullscreen triangle, linear → sRGB,
+        alpha-композит</td></tr>
+    <tr><td><code>examples/main.go</code></td><td>Окно, цикл, GL init/clear, скриншот</td></tr>
+    <tr><td><code>platform/</code> + <code>backend/glfw/</code></td><td>Окно и ввод, без GL-деталей
+        в UI</td></tr>
+  </table>
+</section>
+
+</main>
+</div>
+
+<script>
+(function(){
+  const input = document.getElementById('search');
+  const info = document.getElementById('searchinfo');
+  const cards = Array.from(document.querySelectorAll('#functions .fn'));
+  input.addEventListener('input', function(){
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    for (const card of cards) {
+      const match = !q || card.textContent.toLowerCase().includes(q);
+      card.style.display = match ? '' : 'none';
+      if (match) shown++;
+    }
+    info.textContent = q
+      ? 'Найдено ' + shown + ' из ' + cards.length + ' карточек.'
+      : 'Фильтрует карточки в разделе «Справочник функций».';
+  });
+})();
+</script>
+</body>
+</html>

@@ -92,6 +92,12 @@ NewFrame → BeginWindow → виджеты (Text/Button/Image/...) → EndWindo
 
 Подробная схема «до рефакторинга» — в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+## Документация по графике
+
+- [`docs/opengl.html`](docs/opengl.html) — справочник «OpenGL изнутри»: все GL-вызовы,
+  которые реально использует проект, с пошаговым разбором кадра, FBO, VAO/VBO/EBO,
+  батчей, текстур, scissor и sRGB.
+
 ## Тесты
 
 ```powershell
