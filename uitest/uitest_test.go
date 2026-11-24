@@ -459,6 +459,45 @@ func TestOverlayRectDrawsAboveFrame(t *testing.T) {
 	}
 }
 
+func TestBlockedWidgetDoesNotMarkWindowDragging(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Image("img", 300, 200, render.Texture{})
+		if w, ok := c.GetWidget("img"); ok {
+			b := w.BoundingBox()
+			c.BlockWindowDrag(b[0], b[1], b[2], b[3])
+		}
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	img, ok := h.Ctx.GetWidget("img")
+	if !ok {
+		t.Fatal("image was not created")
+	}
+	b := img.BoundingBox()
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x0, y0 := win.Position()
+
+	h.Click(b[0]+10, b[1]+10)
+	h.Frame(draw)
+	if win.Dragging() {
+		t.Fatal("a drag blocked by a widget must not mark the window as dragging")
+	}
+
+	h.Move(b[0]+60, b[1]+40)
+	h.Frame(draw)
+	if win.Dragging() {
+		t.Fatal("window reports dragging while the widget owns the drag")
+	}
+	if x, y := win.Position(); x != x0 || y != y0 {
+		t.Fatalf("window moved during a blocked drag: (%v,%v) -> (%v,%v)", x0, y0, x, y)
+	}
+}
+
 func TestSetWindowResizableLocksSize(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)

@@ -8,6 +8,7 @@ import (
 	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/uitest"
 	"github.com/go-gl/mathgl/mgl32"
 )
@@ -286,6 +287,44 @@ func TestResetDockLayout(t *testing.T) {
 		if e.docks[panel] != zone {
 			t.Fatalf("%s zone = %v, want %v", panel, e.docks[panel], zone)
 		}
+	}
+}
+
+func TestDockingIgnoresBlockedWidgetDrag(t *testing.T) {
+	h, err := uitest.New(1600, 900)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := New(scene.NewWorld(), nil, nil, render2d.NewCamera(), nil)
+	open := true
+	draw := func(c *ui.UiContext) {
+		e.updateDocking(c)
+		c.BeginWindow(dockPanelHierarchy, &open)
+		c.Image("blocked-img", 200, 100, render.Texture{})
+		if w, ok := c.GetWidget("blocked-img"); ok {
+			b := w.BoundingBox()
+			c.BlockWindowDrag(b[0], b[1], b[2], b[3])
+		}
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	img, ok := h.Ctx.GetWidget("blocked-img")
+	if !ok {
+		t.Fatal("image was not created")
+	}
+	b := img.BoundingBox()
+
+	h.Click(b[0]+20, b[1]+20)
+	h.Frame(draw)
+	h.Move(b[0]+120, b[1]+80)
+	h.Frame(draw)
+
+	if e.draggingPanel != "" {
+		t.Fatalf("blocked widget drag was treated as a panel drag: %q", e.draggingPanel)
+	}
+	if e.docks[dockPanelHierarchy] != dockLeftTop {
+		t.Fatalf("hierarchy panel was docked away: %v", e.docks[dockPanelHierarchy])
 	}
 }
 

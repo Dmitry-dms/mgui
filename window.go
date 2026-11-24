@@ -54,10 +54,13 @@ type Window struct {
 	//intent
 	wantResizeH, wantResizeV bool
 	resizable                bool
+	// moving is true while the body drag actually moves the window. A drag
+	// captured by a widget (viewport image, scrollbar) does not set it.
+	moving bool
 }
 
 // Dragging reports whether the user is currently moving the window.
-func (w *Window) Dragging() bool { return w.capturedWin }
+func (w *Window) Dragging() bool { return w.moving }
 
 // Position returns the window's top-left corner.
 func (w *Window) Position() (x, y float32) {
@@ -179,9 +182,10 @@ func (c *UiContext) BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH 
 
 		c.dragBehavior(wnd.outerRect, &wnd.capturedWin)
 		// Изменение положения окна
-		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
+		wnd.moving = c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
-			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock() {
+			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock()
+		if wnd.moving {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -388,9 +392,10 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 
 		c.dragBehavior(wnd.outerRect, &wnd.capturedWin)
 		// Изменение положения окна
-		if c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
+		wnd.moving = c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
-			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock() {
+			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock()
+		if wnd.moving {
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
