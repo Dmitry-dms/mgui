@@ -224,6 +224,31 @@ func (c *UiContext) dragBehavior(rect utils.Rect, captured *bool) {
 	}
 }
 
+// CancelPointerDrag drops the current pointer drag and button state. Platform
+// backends call it when the client area is resized so drags captured outside
+// the client cannot stick.
+func (c *UiContext) CancelPointerDrag() {
+	for i := 0; i < MOUSE_BTN_COUNT; i++ {
+		c.io.MouseDown[i] = false
+		c.io.MouseClicked[i] = false
+		c.io.MouseReleased[i] = false
+		c.io.MouseDownDuration[i] = -1
+	}
+	c.io.IsDragging = false
+	c.io.dragStarted = utils.Vec2{}
+	c.io.dragStartedMain = utils.Vec2{}
+	c.dragBlockRects = c.dragBlockRects[:0]
+	c.dragBlockRectsNext = c.dragBlockRectsNext[:0]
+	for _, wnd := range c.Windows {
+		wnd.capturedWin = false
+		wnd.capturedV = false
+		wnd.capturedH = false
+		wnd.capturedInsideWin = false
+		wnd.capturedTextSelection = false
+		wnd.moving = false
+	}
+}
+
 // BlockWindowDrag marks a screen-space rectangle as a widget that captures
 // drags. BeginWindow will not move the window on a drag that starts inside it.
 func (c *UiContext) BlockWindowDrag(x, y, w, h float32) {

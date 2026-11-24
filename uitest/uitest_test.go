@@ -449,6 +449,59 @@ func TestRowPlacesButtonsSideBySide(t *testing.T) {
 	}
 }
 
+func TestCancelPointerDragReleasesWindow(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	win := h.Ctx.Windows[len(h.Ctx.Windows)-1]
+	x, y := win.Position()
+	h.Click(x+50, y+10)
+	h.Frame(draw)
+	h.Move(x+70, y+10)
+	h.Frame(draw)
+	if !win.Dragging() {
+		t.Fatal("window did not start dragging")
+	}
+
+	h.Ctx.CancelPointerDrag()
+	if win.Dragging() {
+		t.Fatal("window drag was not cancelled")
+	}
+	if h.Ctx.GetIo().MouseDown[0] {
+		t.Fatal("mouse button stayed pressed after cancel")
+	}
+}
+
+func TestImageResizesWhenRequested(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	width := float32(100)
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Image("img", width, 80, render.Texture{})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	img, _ := h.Ctx.GetWidget("img")
+	if b := img.BoundingBox(); b[2] != 100 {
+		t.Fatalf("initial width = %v", b[2])
+	}
+
+	width = 220
+	h.Frame(draw)
+	if b := img.BoundingBox(); b[2] != 220 {
+		t.Fatalf("resized width = %v, want 220", b[2])
+	}
+}
+
 func TestOverlayRectDrawsAboveFrame(t *testing.T) {
 	h := newHarness(t)
 	h.Frame(func(c *ui.UiContext) {

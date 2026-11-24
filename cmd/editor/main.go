@@ -127,6 +127,7 @@ func main() {
 	win.OnResize(func(w, h int) {
 		gl.Viewport(0, 0, int32(w), int32(h))
 		uiCtx.SetDisplaySize(float32(w), float32(h))
+		uiCtx.CancelPointerDrag()
 	})
 	win.BindInput(uiCtx.GetIo())
 	win.OnKey(func(key ui.GuiKey, pressed bool) {

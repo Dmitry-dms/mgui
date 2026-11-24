@@ -1091,6 +1091,10 @@ func (c *UiContext) ImageEX(ws *WidgetSpace, id string, w, h float32, texture re
 		outOfWs = true
 		return
 	}
+	// The widget is cached by id, but callers may resize or move it (for
+	// example the viewport when the editor window or a dock panel changes
+	// size). Keep hit-testing in sync with the current frame.
+	img.UpdatePosition([4]float32{x, y, w, h})
 	return
 }
 
