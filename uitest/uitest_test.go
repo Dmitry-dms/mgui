@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	ui "github.com/Dmitry-dms/mgui"
+	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/Dmitry-dms/mgui/widgets"
 )
@@ -445,6 +446,85 @@ func TestRowPlacesButtonsSideBySide(t *testing.T) {
 	b1, b2 := w1.BoundingBox(), w2.BoundingBox()
 	if b2[0] < b1[0]+b1[2] {
 		t.Fatalf("row buttons overlap: b1=%v b2=%v", b1, b2)
+	}
+}
+
+func TestRowGapSpacesItems(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Row("row", widgets.NoAlign, func() {
+			c.Button("b1", ui.Size(100, 30))
+			c.Button("b2", ui.Size(100, 30))
+		}, ui.RowGap(12))
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w1, _ := h.Ctx.GetWidget("b1")
+	w2, _ := h.Ctx.GetWidget("b2")
+	b1, b2 := w1.BoundingBox(), w2.BoundingBox()
+	if got := b2[0] - (b1[0] + b1[2]); got != 12 {
+		t.Fatalf("row gap = %v, want 12 (b1=%v b2=%v)", got, b1, b2)
+	}
+}
+
+func TestContentRectStartsBelowContent(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	var rect [4]float32
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Text("title", "Game view", ui.DefaultTextFlag)
+		rx, ry, rw, rh := c.ContentRect()
+		rect = [4]float32{rx, ry, rw, rh}
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	if rect[2] <= 0 || rect[3] <= 0 {
+		t.Fatalf("content rect is empty: %v", rect)
+	}
+	title, ok := h.Ctx.GetWidget("title")
+	if !ok {
+		t.Fatal("title was not created")
+	}
+	tb := title.BoundingBox()
+	if rect[0] < tb[0] || rect[1] < tb[1]+tb[3] {
+		t.Fatalf("content rect %v starts above the cursor after title %v", rect, tb)
+	}
+}
+
+func TestImageAspectReportsClicks(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	var clicked bool
+	tex := render.NewTexture(render.TextureID(7), 16, 9, [4]float32{0, 0, 1, 1})
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		_, _, w, h := c.ContentRect()
+		clicked = c.ImageAspect("aspect", w, h, tex)
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	w, ok := h.Ctx.GetWidget("aspect")
+	if !ok {
+		t.Fatal("aspect image was not created")
+	}
+	b := w.BoundingBox()
+	if b[2] <= 0 || b[3] <= 0 {
+		t.Fatalf("aspect image box = %v", b)
+	}
+
+	h.Click(b[0]+b[2]/2, b[1]+b[3]/2)
+	h.Frame(draw)
+	if !clicked {
+		t.Fatal("click inside the aspect image was not reported")
 	}
 }
 

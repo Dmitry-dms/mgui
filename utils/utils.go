@@ -52,6 +52,19 @@ type Vec4 struct {
 	X, Y, W, H float32
 }
 
+// FitSize scales srcW×srcH to the largest size that fits inside boxW×boxH
+// while preserving the source aspect ratio. It returns zeroes for empty input.
+func FitSize(boxW, boxH, srcW, srcH float32) (w, h float32) {
+	if boxW <= 0 || boxH <= 0 || srcW <= 0 || srcH <= 0 {
+		return 0, 0
+	}
+	scale := boxW / srcW
+	if sh := boxH / srcH; sh < scale {
+		scale = sh
+	}
+	return srcW * scale, srcH * scale
+}
+
 func Max[T int | float32](x1, x2 T) T {
 	if x1 > x2 {
 		return x1

@@ -251,6 +251,23 @@ func (c *UiContext) SetWindowPosition(windowName string, x, y float32) {
 	c.pendingWindowPos[windowName] = [2]float32{x, y}
 }
 
+// ContentRect returns the free area of the current window starting at the
+// layout cursor: x, y, width and height in screen pixels. It is meant for
+// widgets that fill the remaining space, such as an aspect-fitted viewport.
+func (c *UiContext) ContentRect() (x, y, w, h float32) {
+	wnd := c.getPeekWindow()
+	if wnd == nil {
+		return 0, 0, 0, 0
+	}
+	ws := wnd.currentWidgetSpace
+	x, y, _ = ws.getCursorPosition()
+	right := ws.X + ws.W - ws.verticalScrollbar.w - c.CurrentStyle.LeftMargin
+	bottom := ws.Y + ws.H - c.CurrentStyle.BotMargin
+	w = utils.Max(0, right-x)
+	h = utils.Max(0, bottom-y)
+	return
+}
+
 // SetWindowSize sets the size of a window the first time BeginWindow creates it.
 func (c *UiContext) SetWindowSize(windowName string, w, h float32) {
 	if wnd, ok := c.windowCache.Get(windowName); ok {
@@ -459,6 +476,7 @@ var (
 	transparent    = [4]float32{0, 0, 0, 0}
 	mainWindowClr  = [4]float32{231, 158, 162, 0.8}
 	mainWindowClr2 = [4]float32{29, 29, 29, 1}
+	letterboxColor = [4]float32{11, 12, 15, 1}
 )
 
 func (c *UiContext) getWidget(id string, f func() widgets.Widget) widgets.Widget {
@@ -1159,6 +1177,40 @@ func (c *UiContext) Image(id string, w, h float32, texture render.Texture) bool 
 	return clicked
 }
 
+// ImageAspect draws an image inside a w×h box, scaled to fit while keeping its
+// aspect ratio. The unused space is filled with a dark letterbox. The widget
+// occupies the whole box, so clicks on the bars are reported as well.
+func (c *UiContext) ImageAspect(id string, w, h float32, texture render.Texture) bool {
+	id = c.resolveID(id)
+
+	wnd, ws := c.IsWidgetSpaceAvailable()
+	if ws == nil {
+		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
+	}
+
+	img, x, y, isRow, out := c.ImageEX(ws, id, w, h, texture, whiteColor)
+	if out {
+		return false
+	}
+
+	hovered := IsHovered(wnd, ws, img)
+	clicked := hovered && c.io.MouseClicked[0]
+	if hovered {
+		c.setActiveWidget(img.Id())
+	}
+	img.SetColor(whiteColor)
+	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, img)
+
+	c.DrawRect(buffer, id+"-letterbox", x, y, w, h, letterboxColor)
+	fw, fh := utils.FitSize(w, h, float32(texture.Width()), float32(texture.Height()))
+	if fw > 0 && fh > 0 {
+		fx := x + (w-fw)/2
+		fy := y + (h-fh)/2
+		c.DrawImageQuad(buffer, id+"-scaled", fx, fy, fw, fh, texture, whiteColor, clip)
+	}
+	return clicked
+}
+
 func (c *UiContext) Text(id string, msg string, flag widgets.TextFlag) {
 	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
@@ -1236,7 +1288,12 @@ func (c *UiContext) textGlyphs(txt *widgets.Text, x, y float32) []draw.Glyph {
 func (ws *WidgetSpace) UpdateWidgetPosition(xPos, yPos float32, isRow bool, wnd *Window, w widgets.Widget) (clip draw.ClipRectCompose, buffer *draw.CmdBuffer) {
 	c := ws.ctx
 	w.UpdatePosition([4]float32{xPos, yPos, w.Width(), w.Height()})
-	ws.addCursor(w.Width(), w.Height())
+	if wnd != nil {
+		// Window.addCursor also applies the row/column item spacing.
+		wnd.addCursor(w.Width(), w.Height())
+	} else {
+		ws.addCursor(w.Width(), w.Height())
+	}
 	if !isRow {
 		ws.AddVirtualWH(w.Width(), w.Height())
 	}

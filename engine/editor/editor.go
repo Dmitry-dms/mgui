@@ -9,6 +9,7 @@ import (
 	"github.com/Dmitry-dms/mgui/engine/assets"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
+	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
 	"github.com/go-gl/mathgl/mgl32"
 )
@@ -133,16 +134,16 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 	c.BeginWindow("Toolbar", &e.openToolbar)
 	c.Row("toolbar-row", widgets.NoAlign, func() {
 		if e.Playing {
-			if c.TextButton("pause", "Pause") {
+			if actionButton(c, "pause", "Pause") {
 				e.stopPlay()
 			}
-		} else if c.TextButton("play", "Play") {
+		} else if actionButton(c, "play", "Play") {
 			e.startPlay()
 		}
-		if c.TextButton("step", "Step") {
+		if actionButton(c, "step", "Step") {
 			e.step()
 		}
-		if c.TextButton("reset", "Reset") {
+		if actionButton(c, "reset", "Reset") {
 			e.stopPlay()
 			e.Frames = 0
 		}
@@ -155,6 +156,11 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 		c.Text("mode", fmt.Sprintf("%s   frames: %d   zoom: %.2f", state, e.Frames, e.Camera.Zoom), ui.DefaultTextFlag)
 	}, ui.RowGap(8))
 	c.EndWindow()
+}
+
+// actionButton draws a fixed-size toolbar button with a centered label.
+func actionButton(c *ui.UiContext, id, label string) bool {
+	return c.Button(id, ui.Label(label), ui.Size(96, 38))
 }
 
 func (e *Editor) drawHierarchy(c *ui.UiContext) {
@@ -172,27 +178,45 @@ func (e *Editor) drawHierarchy(c *ui.UiContext) {
 func (e *Editor) drawViewport(c *ui.UiContext) {
 	c.BeginWindow("Viewport", &e.openViewport)
 	c.Text("viewport-title", "Game view", ui.DefaultTextFlag)
-	clicked := c.Image("viewport-image", 800, 450, e.Target.Texture())
 
+	_, _, bw, bh := c.ContentRect()
+	if bw <= 0 || bh <= 0 {
+		c.EndWindow()
+		return
+	}
+
+	clicked := c.ImageAspect("viewport-image", bw, bh, e.Target.Texture())
 	if w, ok := c.GetWidget("viewport-image"); ok {
-		e.viewportRect = w.BoundingBox()
-		c.BlockWindowDrag(e.viewportRect[0], e.viewportRect[1], e.viewportRect[2], e.viewportRect[3])
+		b := w.BoundingBox()
+		c.BlockWindowDrag(b[0], b[1], b[2], b[3])
+
+		tw, th := e.Target.Size()
+		fw, fh := utils.FitSize(b[2], b[3], float32(tw), float32(th))
+		e.viewportRect = [4]float32{
+			b[0] + (b[2]-fw)/2,
+			b[1] + (b[3]-fh)/2,
+			fw, fh,
+		}
 	}
 
 	io := c.GetIo()
-	if e.viewportRect[2] > 0 && pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
+	if e.viewportRect[2] > 0 && e.viewportRect[3] > 0 && pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
+		tw, th := e.Target.Size()
+		sx := float32(tw) / e.viewportRect[2]
+		sy := float32(th) / e.viewportRect[3]
+
 		if io.MouseDown[1] || io.MouseDown[2] {
-			e.Camera.Pan(io.MouseDelta.X, io.MouseDelta.Y)
+			e.Camera.Pan(io.MouseDelta.X*sx, io.MouseDelta.Y*sy)
 		}
 		if io.ScrollY != 0 {
-			mx := io.MousePos.X - e.viewportRect[0]
-			my := io.MousePos.Y - e.viewportRect[1]
-			e.Camera.ZoomAt(mx, my, 800, 450, 1+float32(io.ScrollY)*0.1)
+			mx := (io.MousePos.X - e.viewportRect[0]) * sx
+			my := (io.MousePos.Y - e.viewportRect[1]) * sy
+			e.Camera.ZoomAt(mx, my, tw, th, 1+float32(io.ScrollY)*0.1)
 		}
 		if clicked && e.Runtime == nil {
-			mx := io.MousePos.X - e.viewportRect[0]
-			my := io.MousePos.Y - e.viewportRect[1]
-			e.selectAt(e.Camera.ScreenToWorld(mx, my, 800, 450))
+			mx := (io.MousePos.X - e.viewportRect[0]) * sx
+			my := (io.MousePos.Y - e.viewportRect[1]) * sy
+			e.selectAt(e.Camera.ScreenToWorld(mx, my, tw, th))
 		}
 	}
 	c.EndWindow()
@@ -248,9 +272,12 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 		e.dragAsset = ""
 		moved := e.dragStart.Sub(mgl32.Vec2{io.MousePos.X, io.MousePos.Y}).LenSqr() > 25
 		if e.viewportRect[2] > 0 && pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
-			mx := io.MousePos.X - e.viewportRect[0]
-			my := io.MousePos.Y - e.viewportRect[1]
-			e.spawnAt(key, e.Camera.ScreenToWorld(mx, my, 800, 450))
+			tw, th := e.Target.Size()
+			sx := float32(tw) / e.viewportRect[2]
+			sy := float32(th) / e.viewportRect[3]
+			mx := (io.MousePos.X - e.viewportRect[0]) * sx
+			my := (io.MousePos.Y - e.viewportRect[1]) * sy
+			e.spawnAt(key, e.Camera.ScreenToWorld(mx, my, tw, th))
 		} else if !moved {
 			e.spawn(key)
 		}
