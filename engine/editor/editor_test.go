@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -195,6 +197,83 @@ func TestMarqueeRectAndIntersection(t *testing.T) {
 	}
 }
 
+func TestEditorAlignSelection(t *testing.T) {
+	e := newTestEditor(t)
+	a := e.Selected
+	b := addTestObject(e, "B", mgl32.Vec2{300, 50})
+	cObj := addTestObject(e, "C", mgl32.Vec2{500, 200})
+	e.setSelection(a, b, cObj)
+
+	if !e.AlignSelection(alignLeft) {
+		t.Fatal("align left returned false")
+	}
+	for _, obj := range []*scene.GameObject{a, b, cObj} {
+		min, _ := obj.Transform.AABB()
+		if min.X() != 100 {
+			t.Fatalf("%s left = %v", obj.Name, min.X())
+		}
+	}
+
+	if !e.AlignSelection(alignMiddleY) {
+		t.Fatal("align middle y returned false")
+	}
+	center := float32(0)
+	for i, obj := range []*scene.GameObject{a, b, cObj} {
+		min, max := obj.Transform.AABB()
+		if i == 0 {
+			center = (min.Y() + max.Y()) / 2
+			continue
+		}
+		if got := (min.Y() + max.Y()) / 2; math.Abs(float64(got-center)) > 1e-4 {
+			t.Fatalf("%s center y = %v, want %v", obj.Name, got, center)
+		}
+	}
+}
+
+func TestEditorAlignMovesChildren(t *testing.T) {
+	e := newTestEditor(t)
+	parent := e.Selected
+	child := addTestObject(e, "Child", mgl32.Vec2{300, 400})
+	other := addTestObject(e, "Other", mgl32.Vec2{500, 50})
+	e.World.SetParent(child, parent)
+	e.setSelection(parent, other)
+
+	if !e.AlignSelection(alignBottom) {
+		t.Fatal("align bottom returned false")
+	}
+	// Union bottom is Other's 50; Mario and its child move by -50.
+	if other.Transform.Position.Y() != 50 || parent.Transform.Position.Y() != 50 || child.Transform.Position.Y() != 350 {
+		t.Fatalf("other = %v, parent = %v, child = %v", other.Transform.Position, parent.Transform.Position, child.Transform.Position)
+	}
+}
+
+func TestEditorDistributeSelection(t *testing.T) {
+	e := newTestEditor(t)
+	a := addTestObject(e, "A", mgl32.Vec2{0, 0})
+	b := addTestObject(e, "B", mgl32.Vec2{100, 0})
+	cObj := addTestObject(e, "C", mgl32.Vec2{300, 0})
+	e.setSelection(a, b, cObj)
+
+	if !e.DistributeSelection(true) {
+		t.Fatal("distribute x returned false")
+	}
+	if a.Transform.Position.X() != 0 || b.Transform.Position.X() != 150 || cObj.Transform.Position.X() != 300 {
+		t.Fatalf("positions = %v %v %v", a.Transform.Position.X(), b.Transform.Position.X(), cObj.Transform.Position.X())
+	}
+}
+
+func TestEditorDistributeNeedsThreeObjects(t *testing.T) {
+	e := newTestEditor(t)
+	b := addTestObject(e, "B", mgl32.Vec2{300, 0})
+	e.setSelection(e.Selected, b)
+	if e.DistributeSelection(true) {
+		t.Fatal("distribute must need three objects")
+	}
+	if e.Status != "select three or more objects" {
+		t.Fatalf("status = %q", e.Status)
+	}
+}
+
 func TestObjectBoundsUnion(t *testing.T) {
 	a := scene.NewGameObject("a", mgl32.Vec2{10, 20}, mgl32.Vec2{30, 40})
 	b := scene.NewGameObject("b", mgl32.Vec2{60, 5}, mgl32.Vec2{20, 10})
@@ -282,6 +361,255 @@ func TestHierarchyFilterHidesObjects(t *testing.T) {
 	}
 	if _, ok := h.Ctx.GetWidget("hierarchy-2"); !ok {
 		t.Fatal("Goomba must stay visible")
+	}
+}
+
+func TestEditorParentAndDetach(t *testing.T) {
+	e := newTestEditor(t)
+	mario := e.Selected
+	goomba := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	e.setSelection(mario, goomba)
+
+	if !e.ParentSelection() {
+		t.Fatal("parent returned false")
+	}
+	if goomba.Parent() != mario {
+		t.Fatal("goomba was not attached to mario")
+	}
+	if len(e.Selection()) != 1 || e.Selected != mario {
+		t.Fatalf("selection after parenting = %v", e.Selection())
+	}
+
+	e.Select(goomba)
+	if !e.UnparentSelection() {
+		t.Fatal("detach returned false")
+	}
+	if goomba.Parent() != nil || len(mario.Children()) != 0 {
+		t.Fatal("goomba stayed attached")
+	}
+}
+
+func TestEditorMovingParentMovesChildren(t *testing.T) {
+	e := newTestEditor(t)
+	parent := e.Selected
+	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
+	e.World.SetParent(child, parent)
+	e.Select(parent)
+
+	e.nudgeSelected(10, 0, false)
+	if parent.Transform.Position != (mgl32.Vec2{110, 100}) {
+		t.Fatalf("parent position = %v", parent.Transform.Position)
+	}
+	if child.Transform.Position != (mgl32.Vec2{310, 100}) {
+		t.Fatalf("child position = %v", child.Transform.Position)
+	}
+
+	// Rotating the parent by 90 degrees moves the child around the parent
+	// center and rotates the child too.
+	e.rotateSelected(90)
+	if child.Transform.Rotation != 90 {
+		t.Fatalf("child rotation = %v", child.Transform.Rotation)
+	}
+	if child.Transform.Position != (mgl32.Vec2{206, 300}) {
+		t.Fatalf("rotated child position = %v, want (206,300)", child.Transform.Position)
+	}
+}
+
+func TestEditorDeleteRemovesChildren(t *testing.T) {
+	e := newTestEditor(t)
+	parent := e.Selected
+	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
+	sibling := addTestObject(e, "Sibling", mgl32.Vec2{400, 100})
+	e.World.SetParent(child, parent)
+	e.Select(parent)
+
+	if !e.DeleteSelected() {
+		t.Fatal("delete returned false")
+	}
+	if len(e.World.Objects()) != 1 || e.World.Objects()[0] != sibling {
+		t.Fatalf("world after delete = %v", e.World.Objects())
+	}
+	if e.World.Contains(child) {
+		t.Fatal("child survived the parent delete")
+	}
+}
+
+func TestEditorDuplicateSubtree(t *testing.T) {
+	e := newTestEditor(t)
+	parent := e.Selected
+	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
+	grand := addTestObject(e, "Grand", mgl32.Vec2{320, 100})
+	e.World.SetParent(child, parent)
+	e.World.SetParent(grand, child)
+	e.Select(parent)
+
+	if !e.DuplicateSelected() {
+		t.Fatal("duplicate returned false")
+	}
+	if len(e.World.Objects()) != 6 {
+		t.Fatalf("objects after duplicate = %d", len(e.World.Objects()))
+	}
+	if len(e.Selection()) != 1 {
+		t.Fatalf("selection = %d", len(e.Selection()))
+	}
+	copyParent := e.Selected
+	if copyParent == parent || !strings.HasSuffix(copyParent.Name, " copy") {
+		t.Fatalf("copy parent = %q", copyParent.Name)
+	}
+	if len(copyParent.Children()) != 1 {
+		t.Fatalf("copy children = %d", len(copyParent.Children()))
+	}
+	copyChild := copyParent.Children()[0]
+	if copyChild.Transform.Position != (mgl32.Vec2{316, 116}) {
+		t.Fatalf("copy child position = %v", copyChild.Transform.Position)
+	}
+	if len(copyChild.Children()) != 1 || copyChild.Children()[0].Transform.Position != (mgl32.Vec2{336, 116}) {
+		t.Fatalf("copy grandchild is wrong: %v", copyChild.Children())
+	}
+}
+
+func TestEditorCopyPasteSubtree(t *testing.T) {
+	e := newTestEditor(t)
+	parent := e.Selected
+	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
+	e.World.SetParent(child, parent)
+	e.Select(parent)
+
+	if !e.CopySelection() || !e.PasteClipboard() {
+		t.Fatal("copy/paste failed")
+	}
+	if len(e.Selection()) != 1 {
+		t.Fatalf("pasted selection = %d", len(e.Selection()))
+	}
+	pasted := e.Selected
+	if len(pasted.Children()) != 1 {
+		t.Fatalf("pasted children = %d", len(pasted.Children()))
+	}
+	pastedChild := pasted.Children()[0]
+	if pastedChild.Parent() != pasted {
+		t.Fatal("pasted child points to the original parent")
+	}
+	if pastedChild.Transform.Position != (mgl32.Vec2{316, 116}) {
+		t.Fatalf("pasted child position = %v", pastedChild.Transform.Position)
+	}
+}
+
+func TestHierarchyCollapseHidesChildren(t *testing.T) {
+	h, err := uitest.New(1600, 900)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	parent := e.Selected
+	child := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	e.World.SetParent(child, parent)
+	e.SetupWindows(h.Ctx)
+	e.collapsed[parent.ID] = true
+
+	h.Frame(e.drawHierarchy)
+	if _, ok := h.Ctx.GetWidget(fmt.Sprintf("hierarchy-%d", child.ID)); ok {
+		t.Fatal("collapsed parent shows the child row")
+	}
+	if _, ok := h.Ctx.GetWidget(fmt.Sprintf("hierarchy-%d", parent.ID)); !ok {
+		t.Fatal("parent row disappeared")
+	}
+
+	e.collapsed[parent.ID] = false
+	h.Frame(e.drawHierarchy)
+	if _, ok := h.Ctx.GetWidget(fmt.Sprintf("hierarchy-%d", child.ID)); !ok {
+		t.Fatal("expanded parent does not show the child row")
+	}
+}
+
+func TestInspectorEditsPropagateToChildren(t *testing.T) {
+	e := newTestEditor(t)
+	parent := e.Selected
+	child := addTestObject(e, "Child", mgl32.Vec2{300, 400})
+	e.World.SetParent(child, parent)
+
+	oldPos, oldScale, oldRot := parent.Transform.Position, parent.Transform.Scale, parent.Transform.Rotation
+	parent.Transform.Position = parent.Transform.Position.Add(mgl32.Vec2{50, 20})
+	e.propagateDescendants(parent, oldPos, oldScale, oldRot)
+	if child.Transform.Position != (mgl32.Vec2{350, 420}) {
+		t.Fatalf("child after move = %v", child.Transform.Position)
+	}
+
+	oldPos, oldScale, oldRot = parent.Transform.Position, parent.Transform.Scale, parent.Transform.Rotation
+	parent.Transform.Rotation = 90
+	e.propagateDescendants(parent, oldPos, oldScale, oldRot)
+	if child.Transform.Position != (mgl32.Vec2{-54, 320}) {
+		t.Fatalf("child after rotate = %v, want (-54,320)", child.Transform.Position)
+	}
+	if child.Transform.Rotation != 90 {
+		t.Fatalf("child rotation = %v", child.Transform.Rotation)
+	}
+
+	oldPos, oldScale, oldRot = parent.Transform.Position, parent.Transform.Scale, parent.Transform.Rotation
+	parent.Transform.Scale = parent.Transform.Scale.Mul(2)
+	e.propagateDescendants(parent, oldPos, oldScale, oldRot)
+	if child.Transform.Scale != (mgl32.Vec2{64, 64}) {
+		t.Fatalf("child scale = %v", child.Transform.Scale)
+	}
+}
+
+func TestEditorPrefabSaveAndSpawn(t *testing.T) {
+	e := newTestEditor(t)
+	e.PrefabDir = t.TempDir()
+	e.prefabName = "My Group"
+	parent := e.Selected
+	child := addTestObject(e, "Child", mgl32.Vec2{300, 400})
+	e.World.SetParent(child, parent)
+	e.Select(parent)
+
+	if err := e.SavePrefabSelection(); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.prefabs) != 1 || e.prefabs[0] != "My_Group.json" {
+		t.Fatalf("prefabs = %v", e.prefabs)
+	}
+
+	frag, err := scene.Load(filepath.Join(e.PrefabDir, "My_Group.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frag.Objects()) != 2 {
+		t.Fatalf("fragment objects = %d", len(frag.Objects()))
+	}
+	if frag.Objects()[0].Transform.Position != (mgl32.Vec2{}) {
+		t.Fatalf("fragment root = %v, want the origin", frag.Objects()[0].Transform.Position)
+	}
+	if frag.Objects()[1].Transform.Position != (mgl32.Vec2{200, 300}) {
+		t.Fatalf("fragment child = %v", frag.Objects()[1].Transform.Position)
+	}
+
+	before := len(e.World.Objects())
+	if !e.SpawnPrefab("My_Group.json") {
+		t.Fatal("spawn returned false")
+	}
+	if len(e.World.Objects()) != before+2 {
+		t.Fatalf("objects after spawn = %d, want %d", len(e.World.Objects()), before+2)
+	}
+	if len(e.Selection()) != 1 {
+		t.Fatalf("spawned selection = %d", len(e.Selection()))
+	}
+	root := e.Selected
+	if len(root.Children()) != 1 {
+		t.Fatalf("spawned children = %d", len(root.Children()))
+	}
+	if delta := root.Children()[0].Transform.Position.Sub(root.Transform.Position); delta != (mgl32.Vec2{200, 300}) {
+		t.Fatalf("spawned child offset = %v", delta)
+	}
+}
+
+func TestEditorPrefabRequiresSelection(t *testing.T) {
+	e := newTestEditor(t)
+	e.PrefabDir = t.TempDir()
+	e.setSelection()
+	if err := e.SavePrefabSelection(); err == nil {
+		t.Fatal("expected an error for an empty selection")
+	}
+	if e.Status != "select objects to save a prefab" {
+		t.Fatalf("status = %q", e.Status)
 	}
 }
 
@@ -502,6 +830,23 @@ func TestEditorDuplicateSelected(t *testing.T) {
 	}
 }
 
+func TestScaleChildWithDriver(t *testing.T) {
+	world := scene.NewWorld()
+	driverObj := world.Add(scene.NewGameObject("driver", mgl32.Vec2{0, 0}, mgl32.Vec2{100, 100}))
+	childObj := world.Add(scene.NewGameObject("child", mgl32.Vec2{50, 50}, mgl32.Vec2{10, 10}))
+	driver := objectStart{object: driverObj, pos: driverObj.Transform.Position, scale: driverObj.Transform.Scale}
+	child := objectStart{object: childObj, pos: childObj.Transform.Position, scale: childObj.Transform.Scale}
+
+	scaleChildWithDriver(child, driver, mgl32.Vec2{0, 0}, mgl32.Vec2{200, 200})
+
+	if childObj.Transform.Position != (mgl32.Vec2{100, 100}) {
+		t.Fatalf("child position = %v", childObj.Transform.Position)
+	}
+	if childObj.Transform.Scale != (mgl32.Vec2{20, 20}) {
+		t.Fatalf("child scale = %v", childObj.Transform.Scale)
+	}
+}
+
 func TestResizeFromAnchor(t *testing.T) {
 	pos, size := resizeFromAnchor(mgl32.Vec2{100, 100}, mgl32.Vec2{140, 160}, 8)
 	if pos != (mgl32.Vec2{100, 100}) || size != (mgl32.Vec2{40, 60}) {
@@ -567,6 +912,22 @@ func TestNormalizeAngle(t *testing.T) {
 	for in, want := range cases {
 		if got := normalizeAngle(in); got != want {
 			t.Fatalf("normalizeAngle(%v) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestAngleDeltaWraps(t *testing.T) {
+	cases := []struct {
+		from, to, want float32
+	}{
+		{350, 10, 20},
+		{10, 350, -20},
+		{0, 180, 180},
+		{45, 45, 0},
+	}
+	for _, tc := range cases {
+		if got := angleDelta(tc.from, tc.to); got != tc.want {
+			t.Fatalf("angleDelta(%v, %v) = %v, want %v", tc.from, tc.to, got, tc.want)
 		}
 	}
 }

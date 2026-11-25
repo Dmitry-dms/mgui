@@ -106,6 +106,12 @@ func main() {
 	goomba.Solid = true
 	world.Add(goomba)
 
+	// A group shows the hierarchy: moving it moves both actors.
+	actors := scene.NewGameObject("Actors", mgl32.Vec2{80, 80}, mgl32.Vec2{400, 250})
+	world.Add(actors)
+	world.SetParent(obj, actors)
+	world.SetParent(goomba, actors)
+
 	gfx, err := render2d.NewRenderer()
 	if err != nil {
 		panic(err)

@@ -117,6 +117,11 @@ type GameObject struct {
 	// Hidden objects are not rendered. Locked objects cannot be edit-dragged.
 	Hidden bool
 	Locked bool
+
+	// parent and children form the editor hierarchy. Transforms stay in world
+	// space; moving a parent moves its descendants.
+	parent   *GameObject
+	children []*GameObject
 }
 
 // NewGameObject builds an object with a default white color and a full UV.
@@ -154,12 +159,60 @@ func (w *World) SetBounds(width, height float32) {
 	w.Bounds = mgl32.Vec2{width, height}
 }
 
+// Parent returns the parent object, or nil for a root.
+func (o *GameObject) Parent() *GameObject {
+	if o == nil {
+		return nil
+	}
+	return o.parent
+}
+
+// Children returns the direct children in the order they were attached.
+func (o *GameObject) Children() []*GameObject {
+	if o == nil {
+		return nil
+	}
+	return o.children
+}
+
+// IsAncestorOf reports whether o is an ancestor of other.
+func (o *GameObject) IsAncestorOf(other *GameObject) bool {
+	if o == nil {
+		return false
+	}
+	for p := other; p != nil; p = p.parent {
+		if p == o {
+			return true
+		}
+	}
+	return false
+}
+
+// Descendants returns the whole subtree below o, parents before children.
+func (o *GameObject) Descendants() []*GameObject {
+	if o == nil {
+		return nil
+	}
+	out := make([]*GameObject, 0, len(o.children))
+	var walk func(node *GameObject)
+	walk = func(node *GameObject) {
+		for _, child := range node.children {
+			out = append(out, child)
+			walk(child)
+		}
+	}
+	walk(o)
+	return out
+}
+
 // Clone returns a deep copy of the object (transform, sprite, velocity).
 func (o *GameObject) Clone() *GameObject {
 	if o == nil {
 		return nil
 	}
 	cp := *o
+	cp.parent = nil
+	cp.children = nil
 	if o.Sprite != nil {
 		s := *o.Sprite
 		cp.Sprite = &s
@@ -167,15 +220,29 @@ func (o *GameObject) Clone() *GameObject {
 	return &cp
 }
 
-// Clone returns an independent copy of the world with the same IDs and bounds.
+// Clone returns an independent copy of the world with the same IDs, bounds and
+// hierarchy.
 func (w *World) Clone() *World {
 	cp := &World{
 		Bounds:  w.Bounds,
 		nextID:  w.nextID,
 		objects: make([]*GameObject, 0, len(w.objects)),
 	}
+	byID := make(map[int]*GameObject, len(w.objects))
 	for _, obj := range w.objects {
-		cp.objects = append(cp.objects, obj.Clone())
+		clone := obj.Clone()
+		cp.objects = append(cp.objects, clone)
+		byID[obj.ID] = clone
+	}
+	for _, obj := range w.objects {
+		if obj.parent == nil {
+			continue
+		}
+		child := byID[obj.ID]
+		parent := byID[obj.parent.ID]
+		if child != nil && parent != nil {
+			attach(child, parent)
+		}
 	}
 	return cp
 }
@@ -187,6 +254,8 @@ func (w *World) Add(obj *GameObject) *GameObject {
 	}
 	w.nextID++
 	obj.ID = w.nextID
+	detach(obj)
+	obj.children = nil
 	w.objects = append(w.objects, obj)
 	return obj
 }
@@ -204,24 +273,120 @@ func (w *World) AddWithID(obj *GameObject, id int) *GameObject {
 		w.nextID = id
 	}
 	obj.ID = id
+	detach(obj)
+	obj.children = nil
 	w.objects = append(w.objects, obj)
 	return obj
 }
 
-// Remove deletes obj from the world and reports whether it was present.
-func (w *World) Remove(obj *GameObject) bool {
-	for i, o := range w.objects {
+// Contains reports whether obj is part of the world.
+func (w *World) Contains(obj *GameObject) bool {
+	for _, o := range w.objects {
 		if o == obj {
-			w.objects = append(w.objects[:i], w.objects[i+1:]...)
 			return true
 		}
 	}
 	return false
 }
 
+// SetParent attaches child to parent. A nil parent detaches the object.
+// Cycles and objects from other worlds are rejected.
+func (w *World) SetParent(child, parent *GameObject) bool {
+	if child == nil || child == parent || !w.Contains(child) {
+		return false
+	}
+	if parent != nil {
+		if !w.Contains(parent) || child.IsAncestorOf(parent) {
+			return false
+		}
+	}
+	detach(child)
+	if parent != nil {
+		attach(child, parent)
+	}
+	return true
+}
+
+func attach(child, parent *GameObject) {
+	child.parent = parent
+	parent.children = append(parent.children, child)
+}
+
+func detach(child *GameObject) {
+	if child.parent == nil {
+		return
+	}
+	parent := child.parent
+	for i, c := range parent.children {
+		if c == child {
+			parent.children = append(parent.children[:i], parent.children[i+1:]...)
+			break
+		}
+	}
+	child.parent = nil
+}
+
+// Remove deletes obj and its whole subtree from the world. It reports whether
+// obj was present.
+func (w *World) Remove(obj *GameObject) bool {
+	if obj == nil || !w.Contains(obj) {
+		return false
+	}
+	removed := make(map[*GameObject]bool, len(obj.children)+1)
+	removed[obj] = true
+	for _, child := range obj.Descendants() {
+		removed[child] = true
+	}
+	kept := w.objects[:0]
+	for _, o := range w.objects {
+		if removed[o] {
+			continue
+		}
+		kept = append(kept, o)
+	}
+	w.objects = kept
+	detach(obj)
+	for o := range removed {
+		o.parent = nil
+		o.children = nil
+	}
+	return true
+}
+
 // Objects returns the objects in insertion order.
 func (w *World) Objects() []*GameObject {
 	return w.objects
+}
+
+// Instantiate appends a clone of every object in source to w, assigns fresh
+// IDs, offsets all positions and returns the new roots. Hierarchy inside the
+// source is preserved; the source world is left untouched.
+func (w *World) Instantiate(source *World, offset mgl32.Vec2) []*GameObject {
+	if source == nil || len(source.objects) == 0 {
+		return nil
+	}
+	clones := make(map[*GameObject]*GameObject, len(source.objects))
+	for _, obj := range source.objects {
+		cp := obj.Clone()
+		cp.Transform.Position = cp.Transform.Position.Add(offset)
+		cp.ID = 0
+		clones[obj] = w.Add(cp)
+	}
+	for _, obj := range source.objects {
+		if obj.parent == nil {
+			continue
+		}
+		if child, parent := clones[obj], clones[obj.parent]; child != nil && parent != nil {
+			w.SetParent(child, parent)
+		}
+	}
+	roots := make([]*GameObject, 0)
+	for _, obj := range source.objects {
+		if obj.parent == nil {
+			roots = append(roots, clones[obj])
+		}
+	}
+	return roots
 }
 
 const collisionRestitution float32 = 0.5

@@ -7,6 +7,7 @@ import (
 	"math"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 
 	ui "github.com/Dmitry-dms/mgui"
@@ -47,6 +48,11 @@ type Editor struct {
 	SceneDir   string
 	sceneFiles []string
 	scenesRead bool
+	// PrefabDir stores reusable object subtrees.
+	PrefabDir   string
+	prefabs     []string
+	prefabsRead bool
+	prefabName  string
 	// Status is a short message shown in the toolbar (saved, loaded, error).
 	Status string
 
@@ -61,8 +67,9 @@ type Editor struct {
 	draggingPanel   string
 	dropZone        dockZone
 	hierarchyFilter string
+	collapsed       map[int]bool
 
-	clipboard      []*scene.GameObject
+	clipboard      []clipboardItem
 	clipboardPaste int
 
 	undo             []worldSnapshot
@@ -89,11 +96,26 @@ const (
 )
 
 // objectStart remembers an object's transform at the beginning of a drag.
+// driver is the selected ancestor that moves this object.
 type objectStart struct {
 	object   *scene.GameObject
+	driver   *scene.GameObject
 	pos      mgl32.Vec2
 	scale    mgl32.Vec2
 	rotation float32
+}
+
+// clipboardItem is a detached copy with an index of its parent in the same
+// clipboard (-1 for a root).
+type clipboardItem struct {
+	object *scene.GameObject
+	parent int
+}
+
+// treeNode is an object plus its nearest copied ancestor.
+type treeNode struct {
+	object *scene.GameObject
+	parent *scene.GameObject
 }
 
 // gizmoDrag tracks an in-progress viewport manipulation.
@@ -122,6 +144,18 @@ type worldSnapshot struct {
 	selectedIDs []int
 }
 
+// alignMode selects which edge of the selection bounds objects snap to.
+type alignMode int
+
+const (
+	alignLeft alignMode = iota
+	alignCenterX
+	alignRight
+	alignBottom
+	alignMiddleY
+	alignTop
+)
+
 const maxHistory = 64
 
 // New creates an editor around an existing world and renderer.
@@ -137,7 +171,10 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		ShowColliders: true,
 		ScenePath:     "engine/saves/first.txt",
 		SceneDir:      "engine/saves",
+		PrefabDir:     "engine/prefabs",
+		prefabName:    "prefab",
 		docks:         defaultDocks(),
+		collapsed:     make(map[int]bool),
 		openToolbar:   true,
 		openHierarchy: true,
 		openViewport:  true,
@@ -268,6 +305,10 @@ func (e *Editor) DrawUI(c *ui.UiContext) {
 	if !e.scenesRead {
 		e.RefreshScenes()
 		e.scenesRead = true
+	}
+	if !e.prefabsRead {
+		e.RefreshPrefabs()
+		e.prefabsRead = true
 	}
 	e.trackNameEdit(c)
 	e.beginMouseEdit(c)
@@ -605,6 +646,19 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 				e.dropUndo()
 			}
 		}
+	case ui.GuiKey_P:
+		if ctrl {
+			e.captureUndo()
+			ok := false
+			if shift {
+				ok = e.UnparentSelection()
+			} else {
+				ok = e.ParentSelection()
+			}
+			if !ok {
+				e.dropUndo()
+			}
+		}
 	case ui.GuiKey_Z:
 		if ctrl {
 			if shift {
@@ -645,7 +699,8 @@ func (e *Editor) TogglePlay() {
 	e.startPlay()
 }
 
-// DeleteSelected removes all selected objects from the editor world.
+// DeleteSelected removes all selected objects and their subtrees from the
+// editor world.
 func (e *Editor) DeleteSelected() bool {
 	selected := e.Selection()
 	if e.Runtime != nil || len(selected) == 0 {
@@ -666,28 +721,25 @@ func (e *Editor) DeleteSelected() bool {
 		e.Status = "selection is locked"
 		return false
 	}
-	e.setSelection(remaining...)
+	alive := remaining[:0]
+	for _, obj := range remaining {
+		if e.World.Contains(obj) {
+			alive = append(alive, obj)
+		}
+	}
+	e.setSelection(alive...)
 	e.Status = fmt.Sprintf("deleted %d", removed)
 	return true
 }
 
-// DuplicateSelected clones every selected object with a small offset.
+// DuplicateSelected clones every selected object and its descendants with a
+// small offset.
 func (e *Editor) DuplicateSelected() bool {
 	selected := e.Selection()
 	if e.Runtime != nil || len(selected) == 0 {
 		return false
 	}
-	copies := make([]*scene.GameObject, 0, len(selected))
-	for _, obj := range selected {
-		if obj.Locked {
-			continue
-		}
-		cp := obj.Clone()
-		cp.Name = obj.Name + " copy"
-		cp.Transform.Position = cp.Transform.Position.Add(mgl32.Vec2{16, 16})
-		cp.ID = 0
-		copies = append(copies, e.World.Add(cp))
-	}
+	copies, _ := e.cloneTrees(selected, mgl32.Vec2{16, 16}, true)
 	if len(copies) == 0 {
 		e.Status = "selection is locked"
 		return false
@@ -697,39 +749,61 @@ func (e *Editor) DuplicateSelected() bool {
 	return true
 }
 
-// CopySelection stores independent copies of the selection.
+// CopySelection stores independent copies of the selection and its descendants.
 func (e *Editor) CopySelection() bool {
 	selected := e.Selection()
 	if len(selected) == 0 {
 		return false
 	}
-	e.clipboard = e.clipboard[:0]
-	for _, obj := range selected {
-		e.clipboard = append(e.clipboard, obj.Clone())
+	nodes := e.treeNodes(selected, false)
+	if len(nodes) == 0 {
+		return false
 	}
+	index := make(map[*scene.GameObject]int, len(nodes))
+	for i, node := range nodes {
+		index[node.object] = i
+	}
+	items := make([]clipboardItem, len(nodes))
+	for i, node := range nodes {
+		items[i] = clipboardItem{object: node.object.Clone(), parent: -1}
+		if node.parent != nil {
+			if parent, ok := index[node.parent]; ok {
+				items[i].parent = parent
+			}
+		}
+	}
+	e.clipboard = items
 	e.clipboardPaste = 0
 	e.Status = fmt.Sprintf("copied %d", len(selected))
 	return true
 }
 
-// PasteClipboard adds the copied objects with a growing offset.
+// PasteClipboard adds the copied tree with a growing offset.
 func (e *Editor) PasteClipboard() bool {
 	if e.Runtime != nil || len(e.clipboard) == 0 {
 		return false
 	}
 	e.clipboardPaste++
-	offset := float32(16 * e.clipboardPaste)
-	copies := make([]*scene.GameObject, 0, len(e.clipboard))
-	for _, src := range e.clipboard {
-		cp := src.Clone()
-		cp.Name = src.Name + " copy"
-		cp.Transform.Position = cp.Transform.Position.Add(mgl32.Vec2{offset, offset})
+	offset := mgl32.Vec2{16 * float32(e.clipboardPaste), 16 * float32(e.clipboardPaste)}
+	clones := make([]*scene.GameObject, len(e.clipboard))
+	for i, item := range e.clipboard {
+		cp := item.object.Clone()
+		cp.Name = item.object.Name + " copy"
+		cp.Transform.Position = cp.Transform.Position.Add(offset)
 		cp.ID = 0
 		cp.Locked = false
-		copies = append(copies, e.World.Add(cp))
+		clones[i] = e.World.Add(cp)
 	}
-	e.setSelection(copies...)
-	e.Status = fmt.Sprintf("pasted %d", len(copies))
+	var roots []*scene.GameObject
+	for i, item := range e.clipboard {
+		if item.parent >= 0 && item.parent < len(clones) {
+			e.World.SetParent(clones[i], clones[item.parent])
+			continue
+		}
+		roots = append(roots, clones[i])
+	}
+	e.setSelection(roots...)
+	e.Status = fmt.Sprintf("pasted %d", len(clones))
 	return true
 }
 
@@ -775,6 +849,244 @@ func (e *Editor) ToggleLocked() bool {
 	return true
 }
 
+// ParentSelection attaches every other selected object to the primary one and
+// keeps the new group selected.
+func (e *Editor) ParentSelection() bool {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) < 2 {
+		e.Status = "select two or more objects"
+		return false
+	}
+	parent := selected[0]
+	moved := 0
+	for _, obj := range selected[1:] {
+		if e.World.SetParent(obj, parent) {
+			moved++
+		}
+	}
+	if moved == 0 {
+		e.Status = "nothing to parent"
+		return false
+	}
+	e.setSelection(parent)
+	e.collapsed[parent.ID] = false
+	e.Status = fmt.Sprintf("parented %d", moved)
+	return true
+}
+
+// UnparentSelection detaches every selected object from its parent.
+func (e *Editor) UnparentSelection() bool {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
+		return false
+	}
+	moved := 0
+	for _, obj := range selected {
+		if obj.Parent() != nil && e.World.SetParent(obj, nil) {
+			moved++
+		}
+	}
+	if moved == 0 {
+		e.Status = "nothing to detach"
+		return false
+	}
+	e.Status = fmt.Sprintf("detached %d", moved)
+	return true
+}
+
+// treeNodes orders the selection and its descendants parents-first. Nodes
+// below a locked object are skipped when skipLocked is set.
+func (e *Editor) treeNodes(selected []*scene.GameObject, skipLocked bool) []treeNode {
+	included := make(map[*scene.GameObject]bool)
+	var mark func(obj *scene.GameObject)
+	mark = func(obj *scene.GameObject) {
+		if obj == nil || included[obj] || !e.World.Contains(obj) {
+			return
+		}
+		if skipLocked && obj.Locked {
+			return
+		}
+		included[obj] = true
+		for _, child := range obj.Children() {
+			mark(child)
+		}
+	}
+	for _, obj := range selected {
+		mark(obj)
+	}
+	roots := make([]*scene.GameObject, 0, len(selected))
+	for _, obj := range e.World.Objects() {
+		if !included[obj] {
+			continue
+		}
+		if parent := obj.Parent(); parent != nil && included[parent] {
+			continue
+		}
+		roots = append(roots, obj)
+	}
+	var nodes []treeNode
+	var walk func(obj, parent *scene.GameObject)
+	walk = func(obj, parent *scene.GameObject) {
+		nodes = append(nodes, treeNode{object: obj, parent: parent})
+		for _, child := range obj.Children() {
+			if included[child] {
+				walk(child, obj)
+			}
+		}
+	}
+	for _, root := range roots {
+		walk(root, nil)
+	}
+	return nodes
+}
+
+// cloneTrees copies nodes into the world with an offset and returns the clones
+// of the requested objects plus the clone roots.
+func (e *Editor) cloneTrees(selected []*scene.GameObject, offset mgl32.Vec2, skipLocked bool) ([]*scene.GameObject, []*scene.GameObject) {
+	nodes := e.treeNodes(selected, skipLocked)
+	if len(nodes) == 0 {
+		return nil, nil
+	}
+	clones := make(map[*scene.GameObject]*scene.GameObject, len(nodes))
+	selectedClones := make([]*scene.GameObject, 0, len(selected))
+	var roots []*scene.GameObject
+	for _, node := range nodes {
+		cp := node.object.Clone()
+		cp.Name = node.object.Name + " copy"
+		cp.Transform.Position = cp.Transform.Position.Add(offset)
+		cp.ID = 0
+		clones[node.object] = e.World.Add(cp)
+		if node.parent == nil {
+			roots = append(roots, cp)
+		}
+	}
+	for _, node := range nodes {
+		if node.parent == nil {
+			continue
+		}
+		e.World.SetParent(clones[node.object], clones[node.parent])
+	}
+	for _, obj := range selected {
+		if clone := clones[obj]; clone != nil {
+			selectedClones = append(selectedClones, clone)
+		}
+	}
+	return selectedClones, roots
+}
+
+// selectedRoots returns unlocked selected objects that have no selected
+// ancestor. Their subtrees move together, so children are not moved twice.
+func (e *Editor) selectedRoots() []*scene.GameObject {
+	selected := e.Selection()
+	isSelected := make(map[*scene.GameObject]bool, len(selected))
+	for _, obj := range selected {
+		isSelected[obj] = true
+	}
+	roots := make([]*scene.GameObject, 0, len(selected))
+	for _, obj := range selected {
+		if obj.Locked {
+			continue
+		}
+		if parent := obj.Parent(); parent != nil && isSelected[parent] {
+			continue
+		}
+		roots = append(roots, obj)
+	}
+	return roots
+}
+
+func (e *Editor) translateTree(obj *scene.GameObject, delta mgl32.Vec2) {
+	if obj == nil || delta == (mgl32.Vec2{}) {
+		return
+	}
+	obj.Transform.Position = obj.Transform.Position.Add(delta)
+	for _, child := range obj.Descendants() {
+		child.Transform.Position = child.Transform.Position.Add(delta)
+	}
+}
+
+// AlignSelection snaps the selected roots to one edge of their common bounds.
+func (e *Editor) AlignSelection(mode alignMode) bool {
+	if e.Runtime != nil {
+		return false
+	}
+	roots := e.selectedRoots()
+	if len(roots) < 2 {
+		e.Status = "select two or more objects"
+		return false
+	}
+	min, max := objectBounds(roots)
+	for _, obj := range roots {
+		objMin, objMax := obj.Transform.AABB()
+		var delta mgl32.Vec2
+		switch mode {
+		case alignLeft:
+			delta[0] = min.X() - objMin.X()
+		case alignCenterX:
+			delta[0] = (min.X()+max.X())/2 - (objMin.X()+objMax.X())/2
+		case alignRight:
+			delta[0] = max.X() - objMax.X()
+		case alignBottom:
+			delta[1] = min.Y() - objMin.Y()
+		case alignMiddleY:
+			delta[1] = (min.Y()+max.Y())/2 - (objMin.Y()+objMax.Y())/2
+		case alignTop:
+			delta[1] = max.Y() - objMax.Y()
+		}
+		e.translateTree(obj, delta)
+	}
+	e.Status = "aligned"
+	return true
+}
+
+// DistributeSelection spaces the selected roots evenly between the first and
+// last objects, keeping their order along the chosen axis.
+func (e *Editor) DistributeSelection(horizontal bool) bool {
+	if e.Runtime != nil {
+		return false
+	}
+	roots := e.selectedRoots()
+	if len(roots) < 3 {
+		e.Status = "select three or more objects"
+		return false
+	}
+
+	type span struct {
+		object *scene.GameObject
+		min    float32
+		max    float32
+	}
+	spans := make([]span, 0, len(roots))
+	for _, obj := range roots {
+		objMin, objMax := obj.Transform.AABB()
+		lo, hi := objMin.X(), objMax.X()
+		if !horizontal {
+			lo, hi = objMin.Y(), objMax.Y()
+		}
+		spans = append(spans, span{object: obj, min: lo, max: hi})
+	}
+	sort.SliceStable(spans, func(i, j int) bool { return spans[i].min < spans[j].min })
+
+	first, last := spans[0], spans[len(spans)-1]
+	total := float32(0)
+	for _, s := range spans {
+		total += s.max - s.min
+	}
+	gap := ((last.max - first.min) - total) / float32(len(spans)-1)
+	cursor := first.min
+	for _, s := range spans {
+		delta := cursor - s.min
+		if horizontal {
+			e.translateTree(s.object, mgl32.Vec2{delta, 0})
+		} else {
+			e.translateTree(s.object, mgl32.Vec2{0, delta})
+		}
+		cursor += (s.max - s.min) + gap
+	}
+	e.Status = "distributed"
+	return true
+}
+
 // rotateSelected adds delta degrees to every selected object.
 func (e *Editor) rotateSelected(delta float32) {
 	selected := e.Selection()
@@ -782,11 +1094,30 @@ func (e *Editor) rotateSelected(delta float32) {
 		return
 	}
 	e.captureUndo()
-	for _, obj := range selected {
-		if obj.Locked {
+	starts := e.dragStarts()
+	if len(starts) == 0 {
+		return
+	}
+	drivers := make(map[*scene.GameObject]objectStart, len(selected))
+	for _, start := range starts {
+		if start.driver == start.object {
+			drivers[start.object] = start
+		}
+	}
+	for _, start := range starts {
+		if start.driver == start.object {
+			start.object.Transform.Rotation = normalizeAngle(start.rotation + delta)
 			continue
 		}
-		obj.Transform.Rotation = normalizeAngle(obj.Transform.Rotation + delta)
+		driver, ok := drivers[start.driver]
+		if !ok {
+			continue
+		}
+		center := driver.pos.Add(driver.scale.Mul(0.5))
+		childCenter := start.pos.Add(start.scale.Mul(0.5))
+		newCenter := center.Add(rotateVec(childCenter.Sub(center), delta))
+		start.object.Transform.Position = newCenter.Sub(start.scale.Mul(0.5))
+		start.object.Transform.Rotation = normalizeAngle(start.rotation + delta)
 	}
 	e.Status = "rotated"
 }
@@ -802,11 +1133,8 @@ func (e *Editor) nudgeSelected(dx, dy float32, big bool) {
 		step = 10
 	}
 	e.captureUndo()
-	for _, obj := range selected {
-		if obj.Locked {
-			continue
-		}
-		obj.Transform.Position = obj.Transform.Position.Add(mgl32.Vec2{dx * step, dy * step})
+	for _, start := range e.dragStarts() {
+		start.object.Transform.Position = start.pos.Add(mgl32.Vec2{dx * step, dy * step})
 	}
 	e.Status = "moved"
 }
@@ -832,6 +1160,105 @@ func (e *Editor) NewScene() {
 	e.Frames = 0
 	e.Status = "new scene"
 	e.RefreshScenes()
+}
+
+// RefreshPrefabs reloads the prefab list. A missing directory is not an error:
+// prefabs are created on the first save.
+func (e *Editor) RefreshPrefabs() {
+	files, err := scene.ListFiles(e.PrefabDir)
+	if err != nil {
+		e.prefabs = nil
+		return
+	}
+	e.prefabs = files
+}
+
+// fragmentFromSelection copies the selected trees into a standalone world whose
+// bottom-left corner is at the origin.
+func (e *Editor) fragmentFromSelection() *scene.World {
+	nodes := e.treeNodes(e.Selection(), false)
+	if len(nodes) == 0 {
+		return nil
+	}
+	anchor := nodes[0].object.Transform.Position
+	for _, node := range nodes {
+		p := node.object.Transform.Position
+		if p.X() < anchor.X() {
+			anchor[0] = p.X()
+		}
+		if p.Y() < anchor.Y() {
+			anchor[1] = p.Y()
+		}
+	}
+	frag := scene.NewWorld()
+	clones := make(map[*scene.GameObject]*scene.GameObject, len(nodes))
+	for _, node := range nodes {
+		cp := node.object.Clone()
+		cp.Transform.Position = cp.Transform.Position.Sub(anchor)
+		cp.ID = 0
+		clones[node.object] = frag.Add(cp)
+	}
+	for _, node := range nodes {
+		if node.parent != nil {
+			frag.SetParent(clones[node.object], clones[node.parent])
+		}
+	}
+	return frag
+}
+
+func prefabFileName(name string) string {
+	name = strings.TrimSpace(name)
+	name = strings.NewReplacer("\\", "_", "/", "_", " ", "_").Replace(name)
+	if name == "" {
+		name = "prefab"
+	}
+	return name
+}
+
+// SavePrefabSelection writes the selected trees as a reusable prefab.
+func (e *Editor) SavePrefabSelection() error {
+	frag := e.fragmentFromSelection()
+	if frag == nil {
+		e.Status = "select objects to save a prefab"
+		return fmt.Errorf("editor: empty prefab selection")
+	}
+	name := prefabFileName(e.prefabName)
+	path := filepath.Join(e.PrefabDir, name+".json")
+	if err := frag.Save(path); err != nil {
+		e.Status = "prefab save failed: " + err.Error()
+		return err
+	}
+	e.prefabName = name
+	e.Status = "prefab saved: " + name
+	e.RefreshPrefabs()
+	return nil
+}
+
+// SpawnPrefab instantiates a saved prefab centered in the viewport.
+func (e *Editor) SpawnPrefab(file string) bool {
+	frag, err := scene.Load(filepath.Join(e.PrefabDir, file))
+	if err != nil {
+		e.Status = "prefab load failed: " + err.Error()
+		return false
+	}
+	center := mgl32.Vec2{160, 160}
+	if e.Target != nil {
+		tw, th := e.Target.Size()
+		if tw > 0 && th > 0 {
+			center = e.Camera.ScreenToWorld(float32(tw)/2, float32(th)/2, tw, th)
+		}
+	}
+	min, max := objectBounds(frag.Objects())
+	size := max.Sub(min)
+	offset := center.Sub(min).Sub(size.Mul(0.5))
+	roots := e.World.Instantiate(frag, offset)
+	if len(roots) == 0 {
+		e.Status = "prefab is empty"
+		return false
+	}
+	e.setSelection(roots...)
+	e.Status = "spawned prefab: " + strings.TrimSuffix(file, filepath.Ext(file))
+	return true
 }
 
 // SaveScene writes the editor world to ScenePath.
@@ -903,64 +1330,131 @@ func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	c.BeginWindow("Hierarchy", &e.openHierarchy)
 	c.Text("hierarchy-title", "Scene objects", ui.DefaultTextFlag)
 	c.TextInput("hierarchy-filter", 260, 30, &e.hierarchyFilter)
+	c.Row("hierarchy-tools", widgets.NoAlign, func() {
+		if c.Button("hierarchy-parent", ui.Label("Parent"), ui.Size(92, 28)) {
+			e.ParentSelection()
+		}
+		if c.Button("hierarchy-detach", ui.Label("Detach"), ui.Size(92, 28)) {
+			e.UnparentSelection()
+		}
+	}, ui.RowGap(6))
+
 	filter := strings.ToLower(strings.TrimSpace(e.hierarchyFilter))
+	visible := e.hierarchyVisible(filter)
 	io := c.GetIo()
 	additive := io.IsKeyModPressed(ui.ModShift) || io.IsKeyModPressed(ui.ModCtrl)
 	shown := 0
 	for _, obj := range e.World.Objects() {
-		if filter != "" && !strings.Contains(strings.ToLower(obj.Name), filter) {
+		if obj.Parent() != nil {
 			continue
 		}
-		shown++
-		obj := obj
-		c.Row(fmt.Sprintf("hierarchy-row-%d", obj.ID), widgets.NoAlign, func() {
-			visible := "V"
-			if obj.Hidden {
-				visible = "H"
-			}
-			visOpts := []ui.WidgetOption{ui.Label(visible), ui.Size(28, 30)}
-			if obj.Hidden {
-				visOpts = append(visOpts, ui.Color(hierarchyHiddenColor))
-			}
-			if c.Button(fmt.Sprintf("hierarchy-vis-%d", obj.ID), visOpts...) {
-				obj.Hidden = !obj.Hidden
-			}
-
-			locked := "U"
-			lockOpts := []ui.WidgetOption{ui.Label(locked), ui.Size(28, 30)}
-			if obj.Locked {
-				locked = "L"
-				lockOpts[0] = ui.Label(locked)
-				lockOpts = append(lockOpts, ui.Color(hierarchyLockedColor))
-			}
-			if c.Button(fmt.Sprintf("hierarchy-lock-%d", obj.ID), lockOpts...) {
-				obj.Locked = !obj.Locked
-			}
-
-			label := fmt.Sprintf("%s #%d", obj.Name, obj.ID)
-			opts := []ui.WidgetOption{ui.Label(label), ui.Size(196, 30)}
-			switch {
-			case e.isSelected(obj):
-				opts = append(opts, ui.Color(hierarchySelectedColor))
-			case obj.Hidden:
-				opts = append(opts, ui.Color(hierarchyHiddenColor))
-			case obj.Locked:
-				opts = append(opts, ui.Color(hierarchyLockedColor))
-			}
-			if c.Button(fmt.Sprintf("hierarchy-%d", obj.ID), opts...) {
-				if additive {
-					e.toggleSelection(obj)
-				} else {
-					e.setSelection(obj)
-				}
-			}
-		}, ui.RowGap(4))
-		c.VSpace(fmt.Sprintf("hierarchy-gap-%d", obj.ID), 2)
+		if visible != nil && !visible[obj] {
+			continue
+		}
+		shown += e.drawHierarchyNode(c, obj, 0, filter, visible, additive)
 	}
 	if filter != "" && shown == 0 {
 		c.Text("hierarchy-empty", "No matches", ui.DefaultTextFlag)
 	}
 	c.EndWindow()
+}
+
+// hierarchyVisible returns the objects matching the filter plus all of their
+// ancestors. A nil result means "everything is visible".
+func (e *Editor) hierarchyVisible(filter string) map[*scene.GameObject]bool {
+	if filter == "" {
+		return nil
+	}
+	visible := make(map[*scene.GameObject]bool)
+	for _, obj := range e.World.Objects() {
+		if !strings.Contains(strings.ToLower(obj.Name), filter) {
+			continue
+		}
+		for node := obj; node != nil; node = node.Parent() {
+			visible[node] = true
+		}
+	}
+	return visible
+}
+
+func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth int, filter string, visible map[*scene.GameObject]bool, additive bool) int {
+	if visible != nil && !visible[obj] {
+		return 0
+	}
+	children := obj.Children()
+	indent := float32(depth) * 16
+	labelWidth := float32(150) - indent
+	if labelWidth < 80 {
+		labelWidth = 80
+	}
+
+	c.Row(fmt.Sprintf("hierarchy-row-%d", obj.ID), widgets.NoAlign, func() {
+		if indent > 0 {
+			c.HSpace(fmt.Sprintf("hierarchy-indent-%d", obj.ID), indent)
+		}
+		if len(children) > 0 {
+			mark := "+"
+			if !e.collapsed[obj.ID] {
+				mark = "-"
+			}
+			if c.Button(fmt.Sprintf("hierarchy-fold-%d", obj.ID), ui.Label(mark), ui.Size(22, 30)) {
+				e.collapsed[obj.ID] = !e.collapsed[obj.ID]
+			}
+		} else {
+			c.HSpace(fmt.Sprintf("hierarchy-foldgap-%d", obj.ID), 22)
+		}
+
+		visibleLabel := "V"
+		if obj.Hidden {
+			visibleLabel = "H"
+		}
+		visOpts := []ui.WidgetOption{ui.Label(visibleLabel), ui.Size(28, 30)}
+		if obj.Hidden {
+			visOpts = append(visOpts, ui.Color(hierarchyHiddenColor))
+		}
+		if c.Button(fmt.Sprintf("hierarchy-vis-%d", obj.ID), visOpts...) {
+			obj.Hidden = !obj.Hidden
+		}
+
+		locked := "U"
+		lockOpts := []ui.WidgetOption{ui.Label(locked), ui.Size(28, 30)}
+		if obj.Locked {
+			locked = "L"
+			lockOpts[0] = ui.Label(locked)
+			lockOpts = append(lockOpts, ui.Color(hierarchyLockedColor))
+		}
+		if c.Button(fmt.Sprintf("hierarchy-lock-%d", obj.ID), lockOpts...) {
+			obj.Locked = !obj.Locked
+		}
+
+		label := fmt.Sprintf("%s #%d", obj.Name, obj.ID)
+		opts := []ui.WidgetOption{ui.Label(label), ui.Size(labelWidth, 30)}
+		switch {
+		case e.isSelected(obj):
+			opts = append(opts, ui.Color(hierarchySelectedColor))
+		case obj.Hidden:
+			opts = append(opts, ui.Color(hierarchyHiddenColor))
+		case obj.Locked:
+			opts = append(opts, ui.Color(hierarchyLockedColor))
+		}
+		if c.Button(fmt.Sprintf("hierarchy-%d", obj.ID), opts...) {
+			if additive {
+				e.toggleSelection(obj)
+			} else {
+				e.setSelection(obj)
+			}
+		}
+	}, ui.RowGap(4))
+	c.VSpace(fmt.Sprintf("hierarchy-gap-%d", obj.ID), 2)
+
+	shown := 1
+	expanded := !e.collapsed[obj.ID] || filter != ""
+	if expanded {
+		for _, child := range children {
+			shown += e.drawHierarchyNode(c, child, depth+1, filter, visible, additive)
+		}
+	}
+	return shown
 }
 
 func (e *Editor) drawViewport(c *ui.UiContext) {
@@ -1108,30 +1602,125 @@ func (e *Editor) handleViewportMouse(io *ui.Io, clicked bool) {
 		pos, size := resizeObject(start, e.drag.handle, world, 8)
 		start.object.Transform.Position = pos
 		start.object.Transform.Scale = size
+		for _, child := range e.drag.starts[1:] {
+			scaleChildWithDriver(child, start, pos, size)
+		}
 	case gizmoRotate:
 		rotation := e.drag.startRotation + float32((angleAt(e.drag.center, world)-e.drag.startAngle)*180/math.Pi)
 		if io.IsKeyModPressed(ui.ModShift) {
 			rotation = float32(math.Round(float64(rotation)/15) * 15)
 		}
 		e.drag.object.Transform.Rotation = normalizeAngle(rotation)
+		delta := angleDelta(e.drag.startRotation, rotation)
+		for _, start := range e.drag.starts[1:] {
+			childCenter := start.pos.Add(start.scale.Mul(0.5))
+			newCenter := e.drag.center.Add(rotateVec(childCenter.Sub(e.drag.center), delta))
+			start.object.Transform.Position = newCenter.Sub(start.scale.Mul(0.5))
+			start.object.Transform.Rotation = normalizeAngle(start.rotation + delta)
+		}
 	}
 }
 
 func (e *Editor) dragStarts() []objectStart {
 	list := e.selectionList()
+	seen := make(map[*scene.GameObject]bool, len(list))
 	starts := make([]objectStart, 0, len(list))
-	for _, obj := range list {
-		if obj.Locked {
-			continue
+	add := func(obj, driver *scene.GameObject) {
+		if obj == nil || obj.Locked || seen[obj] {
+			return
 		}
+		seen[obj] = true
 		starts = append(starts, objectStart{
 			object:   obj,
+			driver:   driver,
 			pos:      obj.Transform.Position,
 			scale:    obj.Transform.Scale,
 			rotation: obj.Transform.Rotation,
 		})
 	}
+	for _, obj := range list {
+		if obj.Locked {
+			continue
+		}
+		add(obj, obj)
+		for _, child := range obj.Descendants() {
+			add(child, obj)
+		}
+	}
 	return starts
+}
+
+// rotateVec rotates v by deg degrees around the origin.
+func rotateVec(v mgl32.Vec2, deg float32) mgl32.Vec2 {
+	if deg == 0 {
+		return v
+	}
+	rad := float64(deg) * math.Pi / 180
+	cos, sin := float32(math.Cos(rad)), float32(math.Sin(rad))
+	return mgl32.Vec2{v.X()*cos - v.Y()*sin, v.X()*sin + v.Y()*cos}
+}
+
+// scaleChildWithDriver keeps a child at the same normalized offset inside its
+// driver while the driver is resized.
+func scaleChildWithDriver(child, driver objectStart, newPos, newSize mgl32.Vec2) {
+	transformChildWithDriver(child, driver, newPos, newSize, driver.rotation)
+}
+
+// transformChildWithDriver maps a child from the driver's old transform to its
+// new one. It preserves the child's normalized offset, scales its size and adds
+// the driver's rotation delta.
+func transformChildWithDriver(child, driver objectStart, newPos, newScale mgl32.Vec2, newRotation float32) {
+	if driver.scale.X() == 0 || driver.scale.Y() == 0 {
+		return
+	}
+	oldCenter := driver.pos.Add(driver.scale.Mul(0.5))
+	newCenter := newPos.Add(newScale.Mul(0.5))
+	childCenter := child.pos.Add(child.scale.Mul(0.5))
+	local := rotateVec(childCenter.Sub(oldCenter), -driver.rotation)
+	nx := local.X() / (driver.scale.X() / 2)
+	ny := local.Y() / (driver.scale.Y() / 2)
+	offset := rotateVec(mgl32.Vec2{nx * newScale.X() / 2, ny * newScale.Y() / 2}, newRotation)
+	scale := mgl32.Vec2{
+		child.scale.X() * newScale.X() / driver.scale.X(),
+		child.scale.Y() * newScale.Y() / driver.scale.Y(),
+	}
+	child.object.Transform.Position = newCenter.Add(offset).Sub(scale.Mul(0.5))
+	child.object.Transform.Scale = scale
+	child.object.Transform.Rotation = normalizeAngle(child.rotation + angleDelta(driver.rotation, newRotation))
+}
+
+// propagateDescendants updates the subtrees after the driver was edited through
+// the inspector or another direct transform change.
+func (e *Editor) propagateDescendants(driver *scene.GameObject, oldPos, oldScale mgl32.Vec2, oldRot float32) {
+	if driver == nil {
+		return
+	}
+	newPos, newScale, newRot := driver.Transform.Position, driver.Transform.Scale, driver.Transform.Rotation
+	if newPos == oldPos && newScale == oldScale && newRot == oldRot {
+		return
+	}
+	var starts []objectStart
+	var collect func(node *scene.GameObject)
+	collect = func(node *scene.GameObject) {
+		for _, child := range node.Children() {
+			if child.Locked {
+				continue
+			}
+			starts = append(starts, objectStart{
+				object:   child,
+				driver:   driver,
+				pos:      child.Transform.Position,
+				scale:    child.Transform.Scale,
+				rotation: child.Transform.Rotation,
+			})
+			collect(child)
+		}
+	}
+	collect(driver)
+	driverStart := objectStart{object: driver, pos: oldPos, scale: oldScale, rotation: oldRot}
+	for _, start := range starts {
+		transformChildWithDriver(start, driverStart, newPos, newScale, newRot)
+	}
 }
 
 func angleAt(center, point mgl32.Vec2) float32 {
@@ -1147,6 +1736,15 @@ func normalizeAngle(deg float32) float32 {
 		deg -= 360
 	}
 	return deg
+}
+
+// angleDelta returns the shortest signed rotation from one angle to another.
+func angleDelta(from, to float32) float32 {
+	delta := normalizeAngle(to - from)
+	if delta > 180 {
+		delta -= 360
+	}
+	return delta
 }
 
 // resizeObject resizes an object from a handle while keeping the opposite
@@ -1424,6 +2022,28 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 		c.Text("assets-empty", "No assets", ui.DefaultTextFlag)
 	}
 
+	c.VSpace("assets-prefabs-gap", 8)
+	c.Text("prefabs-title", "Prefabs", ui.DefaultTextFlag)
+	c.TextInput("prefab-name", 260, 30, &e.prefabName)
+	c.Row("prefab-tools", widgets.NoAlign, func() {
+		if c.Button("prefab-save", ui.Label("Save sel"), ui.Size(110, 30)) {
+			e.SavePrefabSelection()
+		}
+		if c.Button("prefab-find", ui.Label("Find"), ui.Size(90, 30)) {
+			e.RefreshPrefabs()
+		}
+	}, ui.RowGap(6))
+	for _, file := range e.prefabs {
+		file := file
+		label := strings.TrimSuffix(file, filepath.Ext(file))
+		if c.Button("prefab-"+file, ui.Label(label), ui.Size(260, 28)) {
+			e.SpawnPrefab(file)
+		}
+	}
+	if len(e.prefabs) == 0 {
+		c.Text("prefabs-empty", "No prefabs", ui.DefaultTextFlag)
+	}
+
 	c.VSpace("assets-scenes-gap", 8)
 	c.Text("scenes-title", "Scenes", ui.DefaultTextFlag)
 	c.Row("scene-tools", widgets.NoAlign, func() {
@@ -1508,6 +2128,35 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 
 	if n := len(e.selectionList()); n > 1 {
 		c.Text("inspector-count", fmt.Sprintf("%d objects selected", n), ui.DefaultTextFlag)
+		c.Text("inspector-align-label", "Align", ui.DefaultTextFlag)
+		c.Row("inspector-align-x", widgets.NoAlign, func() {
+			if c.Button("align-left", ui.Label("Left"), ui.Size(82, 28)) {
+				e.AlignSelection(alignLeft)
+			}
+			if c.Button("align-center-x", ui.Label("Center"), ui.Size(82, 28)) {
+				e.AlignSelection(alignCenterX)
+			}
+			if c.Button("align-right", ui.Label("Right"), ui.Size(82, 28)) {
+				e.AlignSelection(alignRight)
+			}
+			if c.Button("distribute-x", ui.Label("Dist X"), ui.Size(82, 28)) {
+				e.DistributeSelection(true)
+			}
+		}, ui.RowGap(6))
+		c.Row("inspector-align-y", widgets.NoAlign, func() {
+			if c.Button("align-bottom", ui.Label("Bottom"), ui.Size(82, 28)) {
+				e.AlignSelection(alignBottom)
+			}
+			if c.Button("align-middle-y", ui.Label("Middle"), ui.Size(82, 28)) {
+				e.AlignSelection(alignMiddleY)
+			}
+			if c.Button("align-top", ui.Label("Top"), ui.Size(82, 28)) {
+				e.AlignSelection(alignTop)
+			}
+			if c.Button("distribute-y", ui.Label("Dist Y"), ui.Size(82, 28)) {
+				e.DistributeSelection(false)
+			}
+		}, ui.RowGap(6))
 	}
 	c.Text("inspector-name-label", "Name", ui.DefaultTextFlag)
 	c.TextInput("inspector-name", 300, 34, &obj.Name)
@@ -1543,6 +2192,12 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 			e.ToggleSolid()
 		}
 	}, ui.RowGap(8))
+	if len(e.selectionList()) > 1 {
+		c.Text("inspector-primary-note", "Transform fields edit the primary object", ui.DefaultTextFlag)
+	}
+	oldPos := obj.Transform.Position
+	oldScale := obj.Transform.Scale
+	oldRotation := obj.Transform.Rotation
 	c.Text("inspector-pos", "Position", ui.DefaultTextFlag)
 	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, 0, 800)
 	c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)
@@ -1551,6 +2206,7 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 	rotation := obj.Transform.Rotation
 	c.DragFloat("rotation", &rotation, 0.5, 0, 360)
 	obj.Transform.Rotation = normalizeAngle(rotation)
+	e.propagateDescendants(obj, oldPos, oldScale, oldRotation)
 
 	if obj.Sprite != nil {
 		c.Text("inspector-color", "Color", ui.DefaultTextFlag)

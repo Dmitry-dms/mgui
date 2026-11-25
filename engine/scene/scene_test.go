@@ -87,6 +87,113 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 	}
 }
 
+func TestWorldHierarchyLinksAndClone(t *testing.T) {
+	w := NewWorld()
+	parent := w.Add(NewGameObject("group", mgl32.Vec2{100, 100}, mgl32.Vec2{64, 64}))
+	child := w.Add(NewGameObject("child", mgl32.Vec2{120, 120}, mgl32.Vec2{16, 16}))
+	grand := w.Add(NewGameObject("grand", mgl32.Vec2{130, 130}, mgl32.Vec2{8, 8}))
+
+	if parent.Parent() != nil || len(parent.Children()) != 0 {
+		t.Fatal("new objects must be roots")
+	}
+	if !w.SetParent(child, parent) || !w.SetParent(grand, child) {
+		t.Fatal("parenting failed")
+	}
+	if child.Parent() != parent || grand.Parent() != child {
+		t.Fatal("parent links are wrong")
+	}
+	if len(parent.Children()) != 1 || len(child.Children()) != 1 {
+		t.Fatalf("children = %d, %d", len(parent.Children()), len(child.Children()))
+	}
+	if got := parent.Descendants(); len(got) != 2 || got[0] != child || got[1] != grand {
+		t.Fatalf("descendants = %v", got)
+	}
+
+	clone := w.Clone()
+	cp := clone.Objects()[0]
+	cc := clone.Objects()[1]
+	cg := clone.Objects()[2]
+	if cc.Parent() != cp || cg.Parent() != cc {
+		t.Fatal("clone lost the hierarchy")
+	}
+	if cp.Children()[0] != cc {
+		t.Fatal("clone children point to the original world")
+	}
+}
+
+func TestWorldSetParentRejectsCycles(t *testing.T) {
+	w := NewWorld()
+	a := w.Add(NewGameObject("a", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+	b := w.Add(NewGameObject("b", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+	if !w.SetParent(b, a) {
+		t.Fatal("first parent failed")
+	}
+	if w.SetParent(a, b) {
+		t.Fatal("cycle must be rejected")
+	}
+	if w.SetParent(a, a) {
+		t.Fatal("self parenting must be rejected")
+	}
+	if !w.SetParent(b, nil) || b.Parent() != nil || len(a.Children()) != 0 {
+		t.Fatal("detach failed")
+	}
+}
+
+func TestWorldInstantiateKeepsHierarchy(t *testing.T) {
+	source := NewWorld()
+	parent := source.Add(NewGameObject("group", mgl32.Vec2{100, 100}, mgl32.Vec2{64, 64}))
+	child := source.Add(NewGameObject("child", mgl32.Vec2{120, 140}, mgl32.Vec2{16, 16}))
+	source.SetParent(child, parent)
+
+	target := NewWorld()
+	existing := target.Add(NewGameObject("existing", mgl32.Vec2{0, 0}, mgl32.Vec2{8, 8}))
+	roots := target.Instantiate(source, mgl32.Vec2{300, 200})
+	if len(roots) != 1 || len(target.Objects()) != 3 {
+		t.Fatalf("roots = %d, objects = %d", len(roots), len(target.Objects()))
+	}
+	root := roots[0]
+	if root.Transform.Position != (mgl32.Vec2{400, 300}) {
+		t.Fatalf("root position = %v", root.Transform.Position)
+	}
+	if len(root.Children()) != 1 {
+		t.Fatalf("children = %d", len(root.Children()))
+	}
+	childCopy := root.Children()[0]
+	if childCopy.Transform.Position != (mgl32.Vec2{420, 340}) {
+		t.Fatalf("child position = %v", childCopy.Transform.Position)
+	}
+	if root.ID <= existing.ID || childCopy.ID <= existing.ID {
+		t.Fatal("instantiate did not assign fresh IDs")
+	}
+	if childCopy.ID == child.ID || root.ID == parent.ID {
+		t.Fatal("instantiate reused source IDs")
+	}
+	if parent.Transform.Position != (mgl32.Vec2{100, 100}) {
+		t.Fatal("source world was modified")
+	}
+}
+
+func TestWorldRemoveDeletesSubtree(t *testing.T) {
+	w := NewWorld()
+	parent := w.Add(NewGameObject("group", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+	child := w.Add(NewGameObject("child", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+	sibling := w.Add(NewGameObject("sibling", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+	w.SetParent(child, parent)
+
+	if !w.Remove(parent) {
+		t.Fatal("remove returned false")
+	}
+	if len(w.Objects()) != 1 || w.Objects()[0] != sibling {
+		t.Fatalf("objects = %v", w.Objects())
+	}
+	if child.Parent() != nil || len(parent.Children()) != 0 {
+		t.Fatal("removed subtree kept links")
+	}
+	if w.Remove(child) {
+		t.Fatal("child must already be gone")
+	}
+}
+
 func TestWorldResolvesSolidCollisions(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)

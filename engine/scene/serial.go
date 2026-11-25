@@ -13,8 +13,9 @@ import (
 )
 
 // SerialVersion is the current scene document version. Version 1 was the
-// legacy "array of game objects" written by the Moon editor.
-const SerialVersion = 2
+// legacy "array of game objects" written by the Moon editor; version 2 added
+// rotation and flags. Version 3 adds the optional parent link.
+const SerialVersion = 3
 
 // Document is the versioned, human-readable scene format.
 type Document struct {
@@ -28,6 +29,7 @@ type Document struct {
 type ObjectData struct {
 	ID       int         `json:"id"`
 	Name     string      `json:"name"`
+	Parent   int         `json:"parent,omitempty"`
 	Position [2]float32  `json:"position"`
 	Scale    [2]float32  `json:"scale"`
 	Rotation float32     `json:"rotation,omitempty"`
@@ -65,6 +67,9 @@ func (w *World) Document() Document {
 			Solid:    obj.Solid,
 			Hidden:   obj.Hidden,
 			Locked:   obj.Locked,
+		}
+		if obj.parent != nil {
+			od.Parent = obj.parent.ID
 		}
 		if obj.Sprite != nil {
 			od.Sprite = &SpriteData{
@@ -148,11 +153,13 @@ func Parse(data []byte) (*World, error) {
 	return doc.World(), nil
 }
 
-// World builds a world from the document, preserving IDs and the ID counter.
+// World builds a world from the document, preserving IDs, hierarchy and the ID
+// counter.
 func (d Document) World() *World {
 	w := NewWorld()
 	w.SetBounds(d.Bounds[0], d.Bounds[1])
 	next := d.NextID
+	byID := make(map[int]*GameObject, len(d.Objects))
 	for i, od := range d.Objects {
 		id := od.ID
 		if id <= 0 {
@@ -174,9 +181,25 @@ func (d Document) World() *World {
 			}
 		}
 		w.AddWithID(obj, id)
+		byID[id] = obj
 		if obj.ID > next {
 			next = obj.ID
 		}
+	}
+	for i, od := range d.Objects {
+		if od.Parent == 0 {
+			continue
+		}
+		id := od.ID
+		if id <= 0 {
+			id = i + 1
+		}
+		child := byID[id]
+		parent := byID[od.Parent]
+		if child == nil || parent == nil || child == parent || child.IsAncestorOf(parent) {
+			continue
+		}
+		attach(child, parent)
 	}
 	w.nextID = next
 	return w

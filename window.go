@@ -1378,6 +1378,29 @@ func (c *UiContext) VSpace(id string, height ...float32) {
 	wnd.currentWidgetSpace.UpdateWidgetPosition(x, y, isRow, wnd, s)
 }
 
+// HSpace adds horizontal space without advancing to a new line. It is used
+// for indentation inside rows.
+func (c *UiContext) HSpace(id string, width ...float32) {
+	id = c.resolveID(id)
+	wnd := c.windowStack.Peek()
+	x, y, isRow := wnd.currentWidgetSpace.getCursorPosition()
+
+	w := float32(8)
+	if len(width) > 0 {
+		w = width[0]
+	}
+	if w < 0 {
+		w = 0
+	}
+
+	s := c.getWidget(id, func() widgets.Widget {
+		return widgets.NewVertSpace(id, [4]float32{x, y, w, 0})
+	}).(*widgets.VSpace)
+	s.UpdatePosition([4]float32{x, y, w, 0})
+
+	wnd.currentWidgetSpace.UpdateWidgetPosition(x, y, isRow, wnd, s)
+}
+
 func (c *UiContext) hoverBehavior(wnd *Window, rect utils.Rect) bool {
 	inRect := utils.PointInRect(c.io.MousePos, utils.NewRect(rect.Min.X, rect.Min.Y, rect.Width(), rect.Height()))
 	if wnd == nil {

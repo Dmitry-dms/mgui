@@ -478,6 +478,35 @@ func TestCancelPointerDragReleasesWindow(t *testing.T) {
 	}
 }
 
+func TestHSpaceIndentsRowItems(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	indent := float32(40)
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Row("row", widgets.NoAlign, func() {
+			c.HSpace("indent", indent)
+			c.Text("label", "x", ui.DefaultTextFlag)
+		})
+		c.EndWindow()
+	}
+
+	h.Frame(draw)
+	txt, ok := h.Ctx.GetWidget("label")
+	if !ok {
+		t.Fatal("label was not created")
+	}
+	wide := txt.BoundingBox()[0]
+
+	indent = 0
+	h.Frame(draw)
+	narrow := txt.BoundingBox()[0]
+	if diff := wide - narrow; diff != 40 {
+		t.Fatalf("indent shift = %v, want 40", diff)
+	}
+}
+
 func TestImageResizesWhenRequested(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)

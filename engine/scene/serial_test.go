@@ -105,6 +105,71 @@ func TestParseEmptyLegacySaves(t *testing.T) {
 	}
 }
 
+func TestSaveLoadHierarchy(t *testing.T) {
+	w := NewWorld()
+	parent := w.Add(NewGameObject("group", mgl32.Vec2{10, 20}, mgl32.Vec2{64, 64}))
+	child := w.Add(NewGameObject("child", mgl32.Vec2{30, 40}, mgl32.Vec2{16, 16}))
+	grand := w.Add(NewGameObject("grand", mgl32.Vec2{40, 50}, mgl32.Vec2{8, 8}))
+	w.SetParent(child, parent)
+	w.SetParent(grand, child)
+
+	path := filepath.Join(t.TempDir(), "scene.json")
+	if err := w.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	doc := w.Document()
+	if doc.Version != 3 {
+		t.Fatalf("version = %d", doc.Version)
+	}
+	if doc.Objects[1].Parent != parent.ID || doc.Objects[2].Parent != child.ID {
+		t.Fatalf("document parents = %d, %d", doc.Objects[1].Parent, doc.Objects[2].Parent)
+	}
+
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	objs := got.Objects()
+	if len(objs) != 3 {
+		t.Fatalf("objects = %d", len(objs))
+	}
+	if objs[1].Parent() != objs[0] || objs[2].Parent() != objs[1] {
+		t.Fatal("loaded hierarchy is wrong")
+	}
+	if len(objs[0].Children()) != 1 || objs[0].Children()[0] != objs[1] {
+		t.Fatal("loaded children are wrong")
+	}
+}
+
+func TestParseVersion2WithoutParent(t *testing.T) {
+	data := []byte(`{"version":2,"bounds":[800,450],"next_id":2,"objects":[
+	  {"id":1,"name":"a","position":[0,0],"scale":[10,10]},
+	  {"id":2,"name":"b","position":[20,0],"scale":[10,10]}
+	]}`)
+	w, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, obj := range w.Objects() {
+		if obj.Parent() != nil {
+			t.Fatalf("version 2 object %q got a parent", obj.Name)
+		}
+	}
+}
+
+func TestParseSkipsDanglingParent(t *testing.T) {
+	data := []byte(`{"version":3,"objects":[
+	  {"id":1,"name":"a","position":[0,0],"scale":[10,10],"parent":99}
+	]}`)
+	w, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Objects()[0].Parent() != nil {
+		t.Fatal("dangling parent must be ignored")
+	}
+}
+
 func TestParseRejectsNewerVersion(t *testing.T) {
 	_, err := Parse([]byte(`{"version": 99, "objects": []}`))
 	if err == nil {
