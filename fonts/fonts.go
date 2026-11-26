@@ -316,8 +316,18 @@ func (f *Font) buildAtlas(face font.Face, runes []rune, padding int, mono bool) 
 			f.CharMap[int(g.r)] = ch
 		}
 	}
+	// Missing runes fall back to a visible tofu glyph instead of a gap.
+	for _, r := range tofuRunes {
+		if ch, ok := f.CharMap[int(r)]; ok {
+			f.CharMap[CharNotFound] = ch
+			break
+		}
+	}
 	return dst
 }
+
+// tofuRunes are drawn for runes that the font does not have.
+var tofuRunes = []rune{'\u25a1', '\ufffd', '\u007f'}
 
 // NewFont is kept for older callers. It converts the point size and DPI to a
 // device-pixel size and rasterizes at 1:1 with the old (unhinted) look.
@@ -399,7 +409,9 @@ func DefaultRunes() []rune {
 	for r := rune(0x0400); r <= 0x04ff; r++ {
 		runes = append(runes, r)
 	}
-	runes = append(runes, '«', '»', '„', '“', '”', '‘', '’', '–', '—', '…', '№')
+	runes = append(runes, '«', '»', '“', '”', '„', '‘', '’', '–', '—', '…', '№')
+	// Tofu glyphs for missing runes.
+	runes = append(runes, '\u25a1', '\ufffd')
 	return runes
 }
 
@@ -441,6 +453,55 @@ func (f *Font) Ascent() float32 { return float32(f.Metrics.Ascent) }
 
 // CellWidth returns the monospace cell width, or 0 for proportional fonts.
 func (f *Font) CellWidth() float32 { return float32(f.Metrics.CellWidth) }
+
+// TruncateEllipsis shortens text so that it fits into width, appending an
+// ellipsis when it has to cut. It reports whether the text was cut. The cut
+// never splits a rune, and trailing spaces before the ellipsis are removed.
+func (f *Font) TruncateEllipsis(text string, width float32) (string, bool) {
+	if f == nil || width <= 0 {
+		return "", false
+	}
+	if w, _ := f.Measure(text); w <= width {
+		return text, false
+	}
+	ell := "…"
+	if c := f.GetCharacter('…'); c == nil || c.Advance <= 0 {
+		ell = "..."
+	}
+	ellWidth, _ := f.Measure(ell)
+	if ellWidth > width {
+		return "", true
+	}
+
+	runes := []rune(text)
+	cut := len(runes)
+	var used float32
+	prev := rune(-1)
+	for i, r := range runes {
+		if r == '\n' {
+			cut = i
+			break
+		}
+		ch := f.GetCharacter(r)
+		if ch == nil {
+			continue
+		}
+		advance := float32(ch.Advance)
+		if prev >= 0 {
+			advance += float32(f.Kern(prev, r))
+		}
+		if used+advance+ellWidth > width {
+			cut = i
+			break
+		}
+		used += advance
+		prev = r
+	}
+	for cut > 0 && runes[cut-1] == ' ' {
+		cut--
+	}
+	return string(runes[:cut]) + ell, true
+}
 
 // Kern returns the integer kerning adjustment between two runes. Monospace
 // fonts never kern so that the cell grid stays exact.

@@ -53,6 +53,36 @@ func TestControlMetricsFollowFont(t *testing.T) {
 	}
 }
 
+// TestButtonLabelEllipsized checks that a label wider than its button is cut
+// with an ellipsis instead of overflowing.
+func TestButtonLabelEllipsized(t *testing.T) {
+	h := newHarness(t)
+	open := true
+	long := strings.Repeat("Wide label ", 6)
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Button("b", ui.Label(long), ui.Size(90, 28))
+		c.EndWindow()
+	}
+	h.Frame(draw)
+
+	btn, ok := h.Ctx.GetWidget("b")
+	if !ok {
+		t.Fatal("button widget is missing")
+	}
+	widget, ok := h.Ctx.GetWidget("b-label")
+	if !ok {
+		t.Fatal("button label widget is missing")
+	}
+	label := widget.(*widgets.Text)
+	if label.BoundingBox()[2] > btn.BoundingBox()[2] {
+		t.Fatalf("label width %v exceeds button width %v", label.BoundingBox()[2], btn.BoundingBox()[2])
+	}
+	if !strings.HasSuffix(label.Message, "…") {
+		t.Fatalf("label %q is not ellipsized", label.Message)
+	}
+}
+
 func TestScriptedClickStartsSelection(t *testing.T) {
 	h := newHarness(t)
 	open := true

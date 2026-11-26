@@ -1087,13 +1087,23 @@ func (c *UiContext) TextWrapped(id string, width float32, msg string, flag widge
 	buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
 }
 
+// TextFitted draws text inside w. By default it wraps words; pass Ellipsis()
+// to keep one line cut with an ellipsis instead.
 func (c *UiContext) TextFitted(id string, w float32, msg string, opts ...WidgetOption) {
 	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
-	txt, x, y, isRow, out := c.textEX(ws, id, msg, w, Selectable|widgets.SplitWords, opts...)
+	o := widgetOptions{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	flag := Selectable | widgets.SplitWords
+	if o.ellipsis {
+		flag = Selectable | widgets.Ellipsis
+	}
+	txt, x, y, isRow, out := c.textEX(ws, id, msg, w, flag, opts...)
 	if out {
 		return
 	}
@@ -1176,7 +1186,9 @@ func (c *UiContext) textEX(ws *WidgetSpace, id string, msg string, newWidth floa
 	if txt.SourceMessage != msg || fontChanged || (newWidth != 0 && txt.LastWidth != newWidth) {
 		txt.ToggleUpdate()
 		laidOut := msg
-		if flag&widgets.SplitChars != 0 {
+		if flag&widgets.Ellipsis != 0 && newWidth > 0 && font != nil {
+			laidOut, _ = font.TruncateEllipsis(msg, newWidth)
+		} else if flag&widgets.SplitChars != 0 {
 			laidOut = fitTextToWidth(font, newWidth, msg)
 		} else if flag&widgets.SplitWords != 0 {
 			laidOut = wrapToWidth(font, newWidth, msg)
@@ -1755,6 +1767,7 @@ type widgetOptions struct {
 	fontWeight fonts.Weight
 	mono       bool
 	hasFont    bool
+	ellipsis   bool
 }
 
 // Label adds a text label (currently used by Button).
@@ -1805,6 +1818,11 @@ func Mono() WidgetOption {
 		o.mono = true
 		o.hasFont = true
 	}
+}
+
+// Ellipsis keeps text on one line, cutting it with "…" when it does not fit.
+func Ellipsis() WidgetOption {
+	return func(o *widgetOptions) { o.ellipsis = true }
 }
 
 func (c *UiContext) Button(id string, opts ...WidgetOption) bool {
@@ -1859,14 +1877,22 @@ func (c *UiContext) drawButtonLabel(id, label string, x, y, w, h float32, buffer
 	txt := c.getWidget(txtID, func() widgets.Widget {
 		return widgets.NewText(txtID, label, x, y, font, c.CurrentStyle, DefaultTextFlag)
 	}).(*widgets.Text)
-	if font != nil && txt.Font != font {
+	fontChanged := font != nil && txt.Font != font
+	if fontChanged {
 		txt.SetFont(font)
-		txt.ToggleUpdate()
 	}
 
-	if txt.SourceMessage != label {
-		width, height := txt.Editor.ReplaceBuffer(label)
-		txt.Message = label
+	// A label that does not fit is cut with an ellipsis instead of overflowing
+	// the button and being clipped in the middle of a glyph.
+	shown := label
+	if font != nil && w > 4 {
+		if cut, ok := font.TruncateEllipsis(label, w-4); ok {
+			shown = cut
+		}
+	}
+	if txt.SourceMessage != label || txt.Message != shown || fontChanged {
+		width, height := txt.Editor.ReplaceBuffer(shown)
+		txt.Message = shown
 		txt.SourceMessage = label
 		txt.SetWH(width, height)
 		txt.ToggleUpdate()

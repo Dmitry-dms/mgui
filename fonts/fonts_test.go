@@ -1,6 +1,9 @@
 package fonts
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMeasure(t *testing.T) {
 	f := NewEmptyWithRunes(72, 20, []rune("Hello\nWorld"))
@@ -29,6 +32,60 @@ func TestDefaultRunesContainUnicode(t *testing.T) {
 		if f.GetCharacter(r) == nil {
 			t.Fatalf("rune %q is missing from the default set", r)
 		}
+	}
+}
+
+func TestTruncateEllipsis(t *testing.T) {
+	f, err := Load(Options{SizePx: 16, Runes: DefaultRunes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const text = "The quick brown fox jumps over the lazy dog"
+
+	if got, cut := f.TruncateEllipsis(text, 1000); cut || got != text {
+		t.Fatalf("wide fit = %q (cut %v), want the whole text", got, cut)
+	}
+
+	for _, width := range []float32{40, 80, 120, 200} {
+		got, cut := f.TruncateEllipsis(text, width)
+		if !cut {
+			t.Fatalf("width %v: text was not cut", width)
+		}
+		if !strings.HasSuffix(got, "…") {
+			t.Fatalf("width %v: %q has no ellipsis", width, got)
+		}
+		if w, _ := f.Measure(got); w > width {
+			t.Fatalf("width %v: measured %v", width, w)
+		}
+		if strings.HasSuffix(got, " …") {
+			t.Fatalf("width %v: trailing space before ellipsis in %q", width, got)
+		}
+	}
+
+	if got, cut := f.TruncateEllipsis(text, 4); !cut || got != "" {
+		t.Fatalf("tiny width = %q (cut %v), want an empty result", got, cut)
+	}
+}
+
+func TestMissingRuneUsesTofu(t *testing.T) {
+	f, err := Load(Options{SizePx: 16, Runes: DefaultRunes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const missing = '☃'
+	c := f.GetCharacter(missing)
+	if c == nil {
+		t.Fatal("missing rune has no fallback glyph")
+	}
+	if c.Rune != '\u25a1' && c.Rune != '\ufffd' {
+		t.Fatalf("fallback glyph for %q = %q, want tofu", missing, c.Rune)
+	}
+	if c.Width <= 0 || c.Height <= 0 || c.Advance <= 0 {
+		t.Fatalf("tofu glyph is empty: %+v", c)
+	}
+	w, _ := f.Measure(string(missing))
+	if w != float32(c.Advance) {
+		t.Fatalf("Measure(tofu) = %v, want advance %v", w, c.Advance)
 	}
 }
 

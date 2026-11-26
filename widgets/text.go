@@ -41,6 +41,9 @@ const (
 	Editable
 	Default
 
+	// Ellipsis truncates single-line text to the widget width with "…".
+	Ellipsis
+
 	// MultiLineTextInput flags
 	MultiLine
 )
