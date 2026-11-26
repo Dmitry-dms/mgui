@@ -14,6 +14,7 @@ import (
 	"github.com/Dmitry-dms/mgui/draw"
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
+	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
 )
@@ -530,7 +531,7 @@ func (c *UiContext) getWidget(id string, f func() widgets.Widget) widgets.Widget
 
 // TODO(@Dmitry-dms): Create Stack widget and rework this.
 func (c *UiContext) TextButtonEX(wnd *Window, ws *WidgetSpace, id string, msg string) (btn *widgets.Button, txt *widgets.Text, x, y float32, isRow, out, clicked, hovered bool) {
-	padding := c.CurrentStyle.Padding
+	padding := c.controlPadding()
 	txt, _, _, isRow, out = c.TextEX(ws, id+"-text", msg, 0, DefaultTextFlag)
 	if out {
 		// Prevent cursor changing, because by default if widget is outside widget space,
@@ -568,7 +569,7 @@ func (c *UiContext) TextButton(id string, msg string) bool {
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
-	padding := c.CurrentStyle.Padding
+	padding := c.controlPadding()
 	btn, txt, x, y, isRow, out, clicked, _ := c.TextButtonEX(wnd, ws, id, msg)
 	if out {
 		ws.addCursor(-txt.Width(), -txt.Height()-padding.HeightSum())
@@ -593,7 +594,8 @@ func (c *UiContext) DragFloat(id string, v *float32, speed, min, max float32) {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
-	const width, height float32 = 200, 30
+	const width float32 = 200
+	height := c.ControlHeight(Mono())
 	btn, x, y, isRow, out := c.ButtonEX(ws, id, width, height)
 	if out {
 		return
@@ -1005,6 +1007,9 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 	var txt *widgets.Text
+	if h <= 0 {
+		h = c.ControlHeight(Mono())
+	}
 	x, y, _ := wnd.currentWidgetSpace.getCursorPosition()
 	ws := c.subWidgetSpaceHelperWithBackground(wnd, wnd.buffer, id, x, y, w, h, 0, 0, softGreen, draw.StraightCorners, Scrollable|FitWidth, func() {
 		currWs := wnd.currentWidgetSpace
@@ -1022,6 +1027,7 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 		if h > txt.Height() {
 			y += (h - txt.Height()) / 2
 		}
+		x += c.controlPadding().Left
 		clip, buffer := currWs.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 		c.DrawText(x, y, txt, c.textTexture(txt), buffer, clip)
 		if c.FocusedTextInput == txt {
@@ -1182,6 +1188,66 @@ func (c *UiContext) textEX(ws *WidgetSpace, id string, msg string, newWidth floa
 		txt.LastWidth = newWidth
 	}
 	return
+}
+
+// ControlHeight returns the height of a single-line button or field for the
+// given text options, rounded to whole device pixels. It follows the font line
+// height and Style.ControlPadding, so controls stay proportional to the text.
+func (c *UiContext) ControlHeight(opts ...WidgetOption) float32 {
+	o := widgetOptions{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	line := c.lineHeight(o)
+	pad := c.controlPadding()
+	h := line + pad.Top + pad.Bottom
+	if h < line {
+		h = line
+	}
+	return float32(math.Max(1, math.Round(float64(h))))
+}
+
+// MeasureText returns the pixel size of msg with the given text options.
+func (c *UiContext) MeasureText(msg string, opts ...WidgetOption) (width, height float32) {
+	o := widgetOptions{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	f := c.resolveTextFont(o)
+	if f == nil {
+		return 0, 0
+	}
+	return f.Measure(msg)
+}
+
+// ControlWidth returns the width of a label plus Style.ControlPadding, rounded
+// to whole device pixels.
+func (c *UiContext) ControlWidth(msg string, opts ...WidgetOption) float32 {
+	w, _ := c.MeasureText(msg, opts...)
+	pad := c.controlPadding()
+	return float32(math.Max(1, math.Round(float64(w+pad.Left+pad.Right))))
+}
+
+// controlPadding returns the inner padding used by buttons and fields.
+func (c *UiContext) controlPadding() styles.Padding {
+	if c.CurrentStyle == nil {
+		return styles.DefaultStyle.ControlPadding
+	}
+	return c.CurrentStyle.ControlPadding
+}
+
+// lineHeight returns the line height of the font a widget would use.
+func (c *UiContext) lineHeight(o widgetOptions) float32 {
+	if f := c.resolveTextFont(o); f != nil && f.Metrics.LineHeight > 0 {
+		return float32(f.Metrics.LineHeight)
+	}
+	if o.fontSize > 0 {
+		return float32(o.fontSize)
+	}
+	if c.CurrentStyle != nil && c.CurrentStyle.FontSize > 0 {
+		return float32(c.CurrentStyle.FontSize)
+	}
+	return 16
 }
 
 // resolveTextFont maps style defaults and per-widget options to a font.
@@ -1611,7 +1677,7 @@ func (c *UiContext) TreeNode(id string, msg string, widgFunc func()) bool {
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
-	padding := c.CurrentStyle.Padding
+	padding := c.controlPadding()
 	//PushStyleVar1f(FontScale, 1)
 	btn, txt, x, y, isRow, out, clicked, _ := c.TextButtonEX(wnd, ws, id, msg)
 	if out {
@@ -1842,7 +1908,7 @@ func (c *UiContext) Selection(id string, index *int, data []string, arrowBtn ren
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
-	padding := c.CurrentStyle.Padding
+	padding := c.controlPadding()
 	var s *widgets.Selection
 	// Need to use WS because text may not fit into ButtonEX, so it should be clipped
 	c.SubWidgetSpace(id+"---", 0, 0, Resizable|HideScrollbar, func() {
@@ -2202,7 +2268,7 @@ func (c *UiContext) TabBar(id string, width, height float32, widgFunc func()) {
 				c.DrawRect(wnd.buffer, item.Name+"bar", x, y, btn.Width(), btn.Height(), btn.Color())
 
 				clip, buffer := cr.UpdateWidgetPosition(x, y, isRow, wnd, btn)
-				padding := c.CurrentStyle.Padding
+				padding := c.controlPadding()
 				txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
 				c.DrawText(x+padding.Left, y+padding.Top, txt, c.textTexture(txt), buffer, clip)
 

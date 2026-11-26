@@ -36,6 +36,10 @@ type Style struct {
 	HeadingFontSize int
 	HeadingFontBold bool
 
+	// ControlPadding is the inner padding of buttons and single-line fields.
+	// Control heights are derived from the font line height plus Top+Bottom.
+	ControlPadding Padding
+
 	//slider
 	SliderColor    [4]float32
 	SliderBtnColor [4]float32
@@ -70,12 +74,18 @@ var (
 		TextColor:        [4]float32{5, 134, 222, 1},
 		TextSize:         20,
 		//TextPadding:      10,
-		FontFamily:            "sans",
-		MonoFontFamily:        "mono",
-		FontSize:              16,
-		MonoFontSize:          16,
-		HeadingFontSize:       20,
-		HeadingFontBold:       true,
+		FontFamily:      "sans",
+		MonoFontFamily:  "mono",
+		FontSize:        16,
+		MonoFontSize:    16,
+		HeadingFontSize: 20,
+		HeadingFontBold: true,
+		ControlPadding: Padding{
+			Left:   10,
+			Top:    3,
+			Right:  10,
+			Bottom: 3,
+		},
 		SliderColor:           [4]float32{231, 240, 162, 0.8},
 		SliderBtnColor:        [4]float32{0, 0, 0, 1},
 		SliderHeight:          10,

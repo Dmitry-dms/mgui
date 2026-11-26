@@ -1,6 +1,7 @@
 package uitest
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -28,6 +29,28 @@ func drawText(c *ui.UiContext, open *bool, id, msg string) {
 	c.BeginWindow("test", open)
 	c.Text(id, msg, ui.Selectable)
 	c.EndWindow()
+}
+
+// TestControlMetricsFollowFont guards the rule that button and field sizes are
+// derived from the text metrics and Style.ControlPadding, not hardcoded.
+func TestControlMetricsFollowFont(t *testing.T) {
+	h := newHarness(t)
+	pad := h.Ctx.CurrentStyle.ControlPadding
+
+	_, lineH := h.Ctx.MeasureText("Ag")
+	wantH := float32(math.Round(float64(lineH + pad.Top + pad.Bottom)))
+	if got := h.Ctx.ControlHeight(); got != wantH {
+		t.Fatalf("ControlHeight = %v, want %v", got, wantH)
+	}
+
+	textW, _ := h.Ctx.MeasureText("Play")
+	wantW := float32(math.Round(float64(textW + pad.Left + pad.Right)))
+	if got := h.Ctx.ControlWidth("Play"); got != wantW {
+		t.Fatalf("ControlWidth = %v, want %v", got, wantW)
+	}
+	if short, long := h.Ctx.ControlWidth("i"), h.Ctx.ControlWidth("Play"); short >= long {
+		t.Fatalf("narrow label is not narrower: %v >= %v", short, long)
+	}
 }
 
 func TestScriptedClickStartsSelection(t *testing.T) {

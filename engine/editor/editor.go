@@ -185,16 +185,18 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 
 // SetupWindows places the panels once, before the first frame.
 func (e *Editor) SetupWindows(c *ui.UiContext) {
-	c.SetWindowPosition("Toolbar", 20, 20)
-	c.SetWindowSize("Toolbar", 1560, 88)
-	c.SetWindowPosition("Hierarchy", 20, 112)
-	c.SetWindowSize("Hierarchy", 300, 480)
-	c.SetWindowPosition("Assets", 20, 600)
-	c.SetWindowSize("Assets", 300, 260)
-	c.SetWindowPosition("Viewport", 332, 112)
-	c.SetWindowSize("Viewport", 840, 596)
-	c.SetWindowPosition("Inspector", 1184, 112)
-	c.SetWindowSize("Inspector", 396, 748)
+	if e.docks == nil {
+		e.docks = defaultDocks()
+	}
+	rects := e.dockRects(c)
+	for panel, zone := range e.docks {
+		r, ok := rects[zone]
+		if !ok {
+			continue
+		}
+		c.SetWindowPosition(panel, r[0], r[1])
+		c.SetWindowSize(panel, r[2], r[3])
+	}
 }
 
 // RenderGame draws the active world (editor world or runtime snapshot).
@@ -1305,9 +1307,14 @@ func (e *Editor) FitView() {
 	e.Camera.Zoom = 1
 }
 
-// actionButton draws a fixed-size toolbar button with a centered label.
+// textButton draws a button sized from its label and the current font metrics.
+func textButton(c *ui.UiContext, id, label string) bool {
+	return c.Button(id, ui.Label(label), ui.Size(c.ControlWidth(label), c.ControlHeight()))
+}
+
+// actionButton draws a toolbar button with a centered label.
 func actionButton(c *ui.UiContext, id, label string) bool {
-	return c.Button(id, ui.Label(label), ui.Size(112, 38))
+	return textButton(c, id, label)
 }
 
 var (
@@ -1338,12 +1345,12 @@ func heading(c *ui.UiContext, id, text string) {
 func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	c.BeginWindow("Hierarchy", &e.openHierarchy)
 	heading(c, "hierarchy-title", "Scene objects")
-	c.TextInput("hierarchy-filter", 260, 30, &e.hierarchyFilter)
+	c.TextInput("hierarchy-filter", 260, 0, &e.hierarchyFilter)
 	c.Row("hierarchy-tools", widgets.NoAlign, func() {
-		if c.Button("hierarchy-parent", ui.Label("Parent"), ui.Size(92, 28)) {
+		if textButton(c, "hierarchy-parent", "Parent") {
 			e.ParentSelection()
 		}
-		if c.Button("hierarchy-detach", ui.Label("Detach"), ui.Size(92, 28)) {
+		if textButton(c, "hierarchy-detach", "Detach") {
 			e.UnparentSelection()
 		}
 	}, ui.RowGap(6))
@@ -1396,6 +1403,7 @@ func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth
 	if labelWidth < 80 {
 		labelWidth = 80
 	}
+	rowH := c.ControlHeight()
 
 	c.Row(fmt.Sprintf("hierarchy-row-%d", obj.ID), widgets.NoAlign, func() {
 		if indent > 0 {
@@ -1406,7 +1414,7 @@ func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth
 			if !e.collapsed[obj.ID] {
 				mark = "-"
 			}
-			if c.Button(fmt.Sprintf("hierarchy-fold-%d", obj.ID), ui.Label(mark), ui.Size(22, 30)) {
+			if c.Button(fmt.Sprintf("hierarchy-fold-%d", obj.ID), ui.Label(mark), ui.Size(22, rowH)) {
 				e.collapsed[obj.ID] = !e.collapsed[obj.ID]
 			}
 		} else {
@@ -1417,7 +1425,7 @@ func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth
 		if obj.Hidden {
 			visibleLabel = "H"
 		}
-		visOpts := []ui.WidgetOption{ui.Label(visibleLabel), ui.Size(28, 30)}
+		visOpts := []ui.WidgetOption{ui.Label(visibleLabel), ui.Size(28, rowH)}
 		if obj.Hidden {
 			visOpts = append(visOpts, ui.Color(hierarchyHiddenColor))
 		}
@@ -1426,7 +1434,7 @@ func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth
 		}
 
 		locked := "U"
-		lockOpts := []ui.WidgetOption{ui.Label(locked), ui.Size(28, 30)}
+		lockOpts := []ui.WidgetOption{ui.Label(locked), ui.Size(28, rowH)}
 		if obj.Locked {
 			locked = "L"
 			lockOpts[0] = ui.Label(locked)
@@ -1437,7 +1445,7 @@ func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth
 		}
 
 		label := fmt.Sprintf("%s #%d", obj.Name, obj.ID)
-		opts := []ui.WidgetOption{ui.Label(label), ui.Size(labelWidth, 30)}
+		opts := []ui.WidgetOption{ui.Label(label), ui.Size(labelWidth, rowH)}
 		switch {
 		case e.isSelected(obj):
 			opts = append(opts, ui.Color(hierarchySelectedColor))
@@ -1984,8 +1992,9 @@ func (e *Editor) pickAt(world mgl32.Vec2) *scene.GameObject {
 func (e *Editor) drawAssets(c *ui.UiContext) {
 	c.BeginWindow("Assets", &e.openAssets)
 	heading(c, "assets-title", "Assets")
+	rowH := c.ControlHeight()
 	c.Row("assets-tools", widgets.NoAlign, func() {
-		if c.Button("assets-rescan", ui.Label("Rescan"), ui.Size(110, 30)) {
+		if textButton(c, "assets-rescan", "Rescan") {
 			e.rescanAssets()
 		}
 		if e.Store != nil {
@@ -2033,19 +2042,19 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 
 	c.VSpace("assets-prefabs-gap", 8)
 	heading(c, "prefabs-title", "Prefabs")
-	c.TextInput("prefab-name", 260, 30, &e.prefabName)
+	c.TextInput("prefab-name", 260, 0, &e.prefabName)
 	c.Row("prefab-tools", widgets.NoAlign, func() {
-		if c.Button("prefab-save", ui.Label("Save sel"), ui.Size(110, 30)) {
+		if textButton(c, "prefab-save", "Save sel") {
 			e.SavePrefabSelection()
 		}
-		if c.Button("prefab-find", ui.Label("Find"), ui.Size(90, 30)) {
+		if textButton(c, "prefab-find", "Find") {
 			e.RefreshPrefabs()
 		}
 	}, ui.RowGap(6))
 	for _, file := range e.prefabs {
 		file := file
 		label := strings.TrimSuffix(file, filepath.Ext(file))
-		if c.Button("prefab-"+file, ui.Label(label), ui.Size(260, 28)) {
+		if c.Button("prefab-"+file, ui.Label(label), ui.Size(260, rowH)) {
 			e.SpawnPrefab(file)
 		}
 	}
@@ -2056,23 +2065,23 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	c.VSpace("assets-scenes-gap", 8)
 	heading(c, "scenes-title", "Scenes")
 	c.Row("scene-tools", widgets.NoAlign, func() {
-		if c.Button("scene-new", ui.Label("New"), ui.Size(64, 30)) {
+		if textButton(c, "scene-new", "New") {
 			e.NewScene()
 		}
-		if c.Button("scene-save", ui.Label("Save"), ui.Size(64, 30)) {
+		if textButton(c, "scene-save", "Save") {
 			e.SaveScene()
 		}
-		if c.Button("scene-load", ui.Label("Load"), ui.Size(64, 30)) {
+		if textButton(c, "scene-load", "Load") {
 			e.LoadScene()
 		}
-		if c.Button("scene-find", ui.Label("Find"), ui.Size(64, 30)) {
+		if textButton(c, "scene-find", "Find") {
 			e.RefreshScenes()
 		}
 	}, ui.RowGap(6))
-	c.TextInput("scene-path", 260, 30, &e.ScenePath)
+	c.TextInput("scene-path", 260, 0, &e.ScenePath)
 	for _, name := range e.sceneFiles {
 		name := name
-		if c.Button("scene-file-"+name, ui.Label(name), ui.Size(260, 28)) {
+		if c.Button("scene-file-"+name, ui.Label(name), ui.Size(260, rowH)) {
 			e.ScenePath = filepath.Join(e.SceneDir, name)
 			e.LoadScene()
 		}
@@ -2135,45 +2144,48 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		return
 	}
 
+	rowH := c.ControlHeight()
 	if n := len(e.selectionList()); n > 1 {
 		c.Text("inspector-count", fmt.Sprintf("%d objects selected", n), ui.DefaultTextFlag)
 		c.Text("inspector-align-label", "Align", ui.DefaultTextFlag)
+		// Keep the alignment grid uniform: one width for every button.
+		alignW := c.ControlWidth("Middle")
 		c.Row("inspector-align-x", widgets.NoAlign, func() {
-			if c.Button("align-left", ui.Label("Left"), ui.Size(82, 28)) {
+			if c.Button("align-left", ui.Label("Left"), ui.Size(alignW, rowH)) {
 				e.AlignSelection(alignLeft)
 			}
-			if c.Button("align-center-x", ui.Label("Center"), ui.Size(82, 28)) {
+			if c.Button("align-center-x", ui.Label("Center"), ui.Size(alignW, rowH)) {
 				e.AlignSelection(alignCenterX)
 			}
-			if c.Button("align-right", ui.Label("Right"), ui.Size(82, 28)) {
+			if c.Button("align-right", ui.Label("Right"), ui.Size(alignW, rowH)) {
 				e.AlignSelection(alignRight)
 			}
-			if c.Button("distribute-x", ui.Label("Dist X"), ui.Size(82, 28)) {
+			if c.Button("distribute-x", ui.Label("Dist X"), ui.Size(alignW, rowH)) {
 				e.DistributeSelection(true)
 			}
 		}, ui.RowGap(6))
 		c.Row("inspector-align-y", widgets.NoAlign, func() {
-			if c.Button("align-bottom", ui.Label("Bottom"), ui.Size(82, 28)) {
+			if c.Button("align-bottom", ui.Label("Bottom"), ui.Size(alignW, rowH)) {
 				e.AlignSelection(alignBottom)
 			}
-			if c.Button("align-middle-y", ui.Label("Middle"), ui.Size(82, 28)) {
+			if c.Button("align-middle-y", ui.Label("Middle"), ui.Size(alignW, rowH)) {
 				e.AlignSelection(alignMiddleY)
 			}
-			if c.Button("align-top", ui.Label("Top"), ui.Size(82, 28)) {
+			if c.Button("align-top", ui.Label("Top"), ui.Size(alignW, rowH)) {
 				e.AlignSelection(alignTop)
 			}
-			if c.Button("distribute-y", ui.Label("Dist Y"), ui.Size(82, 28)) {
+			if c.Button("distribute-y", ui.Label("Dist Y"), ui.Size(alignW, rowH)) {
 				e.DistributeSelection(false)
 			}
 		}, ui.RowGap(6))
 	}
 	c.Text("inspector-name-label", "Name", ui.DefaultTextFlag)
-	c.TextInput("inspector-name", 300, 34, &obj.Name)
+	c.TextInput("inspector-name", 300, 0, &obj.Name)
 	c.Row("inspector-actions", widgets.NoAlign, func() {
-		if c.Button("inspector-duplicate", ui.Label("Duplicate"), ui.Size(150, 30)) {
+		if textButton(c, "inspector-duplicate", "Duplicate") {
 			e.DuplicateSelected()
 		}
-		if c.Button("inspector-delete", ui.Label("Delete"), ui.Size(110, 30)) {
+		if textButton(c, "inspector-delete", "Delete") {
 			e.DeleteSelected()
 		}
 	}, ui.RowGap(8))
@@ -2191,13 +2203,13 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		solid = "Solid on"
 	}
 	c.Row("inspector-flags", widgets.NoAlign, func() {
-		if c.Button("hidden-toggle", ui.Label(visible), ui.Size(108, 30)) {
+		if textButton(c, "hidden-toggle", visible) {
 			e.ToggleHidden()
 		}
-		if c.Button("locked-toggle", ui.Label(locked), ui.Size(116, 30)) {
+		if textButton(c, "locked-toggle", locked) {
 			e.ToggleLocked()
 		}
-		if c.Button("solid-toggle", ui.Label(solid), ui.Size(124, 30)) {
+		if textButton(c, "solid-toggle", solid) {
 			e.ToggleSolid()
 		}
 	}, ui.RowGap(8))

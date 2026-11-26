@@ -24,10 +24,17 @@ const (
 )
 
 const (
-	dockMargin    float32 = 12
-	dockGap       float32 = 8
-	dockTopHeight float32 = 88
+	dockMargin float32 = 12
+	dockGap    float32 = 8
+	// dockTopExtra is the window title bar plus the toolbar's inner margins.
+	dockTopExtra float32 = 50
 )
+
+// dockTopHeight returns the height of the top toolbar strip. It follows the
+// font metrics, so the strip grows with the chosen text size.
+func dockTopHeight(c *ui.UiContext) float32 {
+	return c.ControlHeight() + dockTopExtra
+}
 
 var dockPreviewFill = [4]float32{80, 140, 255, 60}
 var dockPreviewBorder = [4]float32{120, 180, 255, 255}
@@ -135,7 +142,8 @@ func (e *Editor) dockRects(c *ui.UiContext) map[dockZone][4]float32 {
 	}
 
 	top := float32(dockMargin)
-	contentTop := dockMargin + dockTopHeight + dockGap
+	topH := dockTopHeight(c)
+	contentTop := dockMargin + topH + dockGap
 	contentH := h - contentTop - dockMargin
 	if contentH < 160 {
 		contentH = 160
@@ -144,7 +152,7 @@ func (e *Editor) dockRects(c *ui.UiContext) map[dockZone][4]float32 {
 	leftBottomH := contentH - leftH - dockGap
 
 	return map[dockZone][4]float32{
-		dockTop:        {dockMargin, top, w - 2*dockMargin, dockTopHeight},
+		dockTop:        {dockMargin, top, w - 2*dockMargin, topH},
 		dockLeftTop:    {dockMargin, contentTop, leftW, leftH},
 		dockLeftBottom: {dockMargin, contentTop + leftH + dockGap, leftW, leftBottomH},
 		dockCenter:     {dockMargin + leftW + dockGap, contentTop, centerW, contentH},

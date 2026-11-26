@@ -130,6 +130,9 @@ Assets
 - Роли и размеры задаются через `styles.Style`: `FontFamily`,
   `MonoFontFamily`, `FontSize`, `MonoFontSize`, `HeadingFontSize`,
   `HeadingFontBold`.
+- Высота и ширина кнопок и полей считаются от метрик шрифта:
+  `UiContext.ControlHeight/ControlWidth`, паддинг — `Style.ControlPadding`.
+  При 16 px контрол получается 29 px; тулбар и док-панели подстраиваются.
 - `fonts.Manager` кэширует атласы по семейству, весу и кеглю и загружает их
   в GPU через `SetUploader`; `fonts.Metrics` — единственный источник высоты
   строки, baseline и ширины клетки.

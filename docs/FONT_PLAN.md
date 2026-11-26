@@ -1,6 +1,6 @@
 # План: правильная работа со шрифтами и текстом
 
-> **Статус:** этапы 1–4 реализованы, этап 5 — частично (см. §9)
+> **Статус:** этапы 1–5 реализованы (см. §9)
 > **Дата:** 2026-11-25, обновлён 2026-11-26
 > **Ветка:** `refactor/render`
 > **Цель:** выстроить корректный текстовый конвейер по общим практикам
@@ -331,7 +331,7 @@ Golden:
 
 ## 9. Что сделано
 
-Реализовано (этапы 1–4 и часть 5):
+Реализовано (этапы 1–5):
 
 - `fonts.Load(Options{...})` — атлас 1:1, `HintingFull`, целые `CharInfo`,
   паддинг, `Metrics{Ascent, Descent, LineGap, LineHeight, CapHeight, XHeight,
@@ -348,7 +348,12 @@ Golden:
   `textGlyphs` с целым origin, wrap/fit по `fonts.Measure`, выделение тянется
   за мышью вне текста, текст в `TextInput` центрируется по высоте поля.
 - `styles.Style` — `FontFamily`, `MonoFontFamily`, `FontSize`, `MonoFontSize`,
-  `HeadingFontSize`, `HeadingFontBold`; `FontScale == 1`.
+  `HeadingFontSize`, `HeadingFontBold`, `ControlPadding`; `FontScale == 1`.
+- Плотность (этап 5): `UiContext.ControlHeight/ControlWidth/MeasureText` считают
+  высоту и ширину контролов от `LineHeight` и `Style.ControlPadding`
+  (по умолчанию 16 px → 29 px); `TextButton`, `TextInput`, `DragFloat`,
+  `Selection`, `TreeNode` и тулбар редактора используют эти метрики, а
+  док-панели подстраиваются под высоту тулбара.
 - `backend/gl` — `TextureFromImageFilter` (NEAREST/LINEAR).
 - `cmd/editor` — `-font-size`, `-mono-font-size`, `-ui-scale`, регистрация
   sans/mono regular+bold, загрузка через `Manager`.
@@ -360,11 +365,8 @@ Golden:
 - Golden `docs/golden/demo.png` и `docs/editor.png` обновлены осознанно:
   текст стал 16 px вместо растянутого 40 px.
 
-Осталось (этап 5 и дальше):
+Осталось (этап 6 и дальше):
 
-- Высоты строк/кнопок/полей в редакторе всё ещё заданы константами под старый
-  40 px кегль — выглядит свободнее, чем нужно; привести к
-  `LineHeight + Padding` и округлять прямоугольники до целых пикселей.
 - DPI по `ContentScale()` с колбэком ресайза (сейчас только флаг `-ui-scale`).
 - Полная fallback-цепочка по рунам (сейчас — выбор семейства при загрузке).
 - Обрезка с многоточием по клеткам, fallback-«тофу» и предупреждение в лог.
