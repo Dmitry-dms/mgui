@@ -434,7 +434,7 @@ func (e *Editor) retokenize() {
 		info := e.font.GetCharacter(r)
 		pen := dx
 		if prevR >= 0 {
-			pen += float32(e.font.Kern(prevR, r))
+			pen += float32(e.font.KernChars(prevR, r))
 		}
 
 		char := Character{

@@ -875,7 +875,7 @@ func wrapToWidth(f *fonts.Font, width float32, msg string) string {
 				}
 				advance := float32(char.Advance)
 				if prev >= 0 {
-					advance += float32(f.Kern(prev, r))
+					advance += float32(f.KernChars(prev, r))
 				}
 				if end > start && lineWidth+advance > width {
 					break
@@ -1525,23 +1525,30 @@ func (c *UiContext) Text(id string, msg string, flag widgets.TextFlag, opts ...W
 
 func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture render.Texture, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
 	if txt.Updated {
-		txt.Vertices, txt.Indices = buffer.CreateTextGlyphs(c.textGlyphs(txt, x, y))
+		txt.Runs = c.textRuns(buffer, txt, x, y)
 		txt.Updated = false
 	}
-	buffer.SendToBuffer(txt.Vertices, txt.Indices)
 	// TODO(@Dmitry-dms): Is there a way to place all text widgets on screen in 1 draw call? However, we may lose the ability to trim the text within the boundaries.
-	opts := draw.BatchOptions{}
-	font := txt.Font
-	if font == nil {
-		font = c.font
+	for _, run := range txt.Runs {
+		buffer.SendToBuffer(run.Vertices, run.Indices)
+		runTexture := texture
+		opts := draw.BatchOptions{}
+		font := run.Font
+		if font == nil {
+			font = c.font
+		}
+		if font != nil && font.Type == "msdf" {
+			opts.ScreenPxRange = font.ScreenPxRange()
+		}
+		pipeline := c.textPipelineFor(font)
+		if font != nil && font.Texture.IsValid() {
+			runTexture = font.Texture
+			if font.Texture.IsCoverage() {
+				pipeline = render.PipelineCoverageText
+			}
+		}
+		buffer.SeparateBufferWith(runTexture, clip, pipeline, opts)
 	}
-	if font != nil && font.Type == "msdf" {
-		opts.ScreenPxRange = font.ScreenPxRange()
-	}
-	if font != nil && font.Texture.IsValid() {
-		texture = font.Texture
-	}
-	buffer.SeparateBufferWith(texture, clip, c.textPipelineFor(font), opts)
 }
 
 // textPipeline maps the loaded font type to the render pipeline.
@@ -1556,21 +1563,41 @@ func (c *UiContext) textPipelineFor(font *fonts.Font) render.PipelineID {
 	return render.PipelineBitmapText
 }
 
-// textGlyphs converts laid-out characters into neutral draw.Glyph quads.
-// This keeps the draw package free of widgets and fonts. The text origin is
-// snapped once, so every glyph quad stays on the pixel grid.
-func (c *UiContext) textGlyphs(txt *widgets.Text, x, y float32) []draw.Glyph {
+// textRuns converts laid-out characters into neutral draw.Glyph quads grouped
+// by the font that owns each glyph. This keeps the draw package free of widgets
+// and fonts while allowing fallback fonts in one text widget. The text origin
+// is snapped once, so every glyph quad stays on the pixel grid.
+func (c *UiContext) textRuns(buffer *draw.CmdBuffer, txt *widgets.Text, x, y float32) []widgets.TextRun {
 	chars := txt.Editor.CharsInfo
-	glyphs := make([]draw.Glyph, 0, len(chars))
 	originX := float32(math.Round(float64(x)))
 	originY := float32(math.Round(float64(y)))
 	yFlipped := c.io.DisplaySize.Y - originY
+
+	var runs []widgets.TextRun
+	var glyphs []draw.Glyph
+	var runFont *fonts.Font
+	flush := func() {
+		if len(glyphs) == 0 {
+			return
+		}
+		vertices, indices := buffer.CreateTextGlyphs(glyphs)
+		runs = append(runs, widgets.TextRun{Font: runFont, Vertices: vertices, Indices: indices})
+		glyphs = glyphs[:0]
+	}
 
 	for _, ch := range chars {
 		info := ch.Info
 		if info == nil || info.Width <= 0 || info.Height <= 0 {
 			continue
 		}
+		font := info.Font
+		if font == nil {
+			font = txt.Font
+		}
+		if len(glyphs) > 0 && font != runFont {
+			flush()
+		}
+		runFont = font
 		glyphs = append(glyphs, draw.Glyph{
 			X:     originX + ch.Xpos,
 			Y:     yFlipped - ch.Ypos,
@@ -1583,7 +1610,8 @@ func (c *UiContext) textGlyphs(txt *widgets.Text, x, y float32) []draw.Glyph {
 			Color: txt.CurrentColor,
 		})
 	}
-	return glyphs
+	flush()
+	return runs
 }
 func (ws *WidgetSpace) UpdateWidgetPosition(xPos, yPos float32, isRow bool, wnd *Window, w widgets.Widget) (clip draw.ClipRectCompose, buffer *draw.CmdBuffer) {
 	c := ws.ctx

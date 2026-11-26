@@ -28,7 +28,18 @@ type Text struct {
 	LastWidth             float32
 	CursorInd, CursorLine int
 
+	// Runs caches the glyph geometry grouped by font. Text that mixes a font
+	// with its fallbacks needs one draw batch per atlas.
+	Runs []TextRun
+
 	Editor *Editor
+}
+
+// TextRun is glyph geometry that shares one font atlas.
+type TextRun struct {
+	Font     *fonts.Font
+	Vertices []float32
+	Indices  []int32
 }
 
 type TextFlag uint

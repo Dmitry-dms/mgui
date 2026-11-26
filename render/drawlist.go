@@ -12,6 +12,8 @@ const (
 	PipelineMSDFText
 	// PipelineLine draws GL-style lines (gizmos, debug helpers).
 	PipelineLine
+	// PipelineCoverageText draws a single-channel (R8) font atlas.
+	PipelineCoverageText
 )
 
 // Vertex is a single 2D vertex.

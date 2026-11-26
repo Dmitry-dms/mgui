@@ -63,6 +63,10 @@ void main()
         result = tint * opacity;
     } else if (textureType == 2) {
         result = tint * texture(Texture, fTexCoords);
+    } else if (textureType == 3) {
+        // Single-channel coverage atlas: blend once, with straight alpha.
+        float coverage = texture(Texture, fTexCoords).r;
+        result = vec4(tint.rgb, tint.a * coverage);
     } else {
         result = tint;
     }

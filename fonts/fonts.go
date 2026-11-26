@@ -88,6 +88,10 @@ type Font struct {
 	Filter      render.TextureFilter
 	AtlasWidth  int
 	AtlasHeight int
+
+	// Fallbacks are searched for runes this font does not have. It is a flat
+	// chain ordered by preference, normally filled by fonts.Manager.
+	Fallbacks []*Font
 }
 
 // Load rasterizes a bitmap atlas at Options.SizePx device pixels.
@@ -308,6 +312,7 @@ func (f *Font) buildAtlas(face font.Face, runes []rune, padding int, mono bool) 
 			target := image.Rect(srcX, srcY, srcX+width, srcY+height)
 			draw.DrawMask(dst, target, image.White, image.Point{}, g.mask, image.Point{}, draw.Over)
 		}
+		ch.Font = f
 		ch.calcTexCoords(atlasWidth, atlasHeight)
 		f.CharSlice[i] = ch
 		if g.r == '\u007f' {
@@ -488,7 +493,7 @@ func (f *Font) TruncateEllipsis(text string, width float32) (string, bool) {
 		}
 		advance := float32(ch.Advance)
 		if prev >= 0 {
-			advance += float32(f.Kern(prev, r))
+			advance += float32(f.KernChars(prev, r))
 		}
 		if used+advance+ellWidth > width {
 			cut = i
@@ -510,6 +515,24 @@ func (f *Font) Kern(prev, next rune) int {
 		return 0
 	}
 	return int(math.Round(float64(f.Face.Kern(prev, next)) / 64))
+}
+
+// KernChars returns kerning between two consecutive runes taking the fallback
+// fonts into account. Glyphs from different fonts are never kerned.
+func (f *Font) KernChars(prev, next rune) int {
+	if f == nil || prev < 0 {
+		return 0
+	}
+	p := f.GetCharacter(prev)
+	n := f.GetCharacter(next)
+	if p == nil || n == nil || p.Font != n.Font {
+		return 0
+	}
+	owner := p.Font
+	if owner == nil {
+		owner = f
+	}
+	return owner.Kern(prev, next)
 }
 
 // ScreenPxRange returns the MSDF screen-space range for the current font size.
@@ -554,7 +577,7 @@ func (f *Font) Measure(text string) (width, height float32) {
 			continue
 		}
 		if prev >= 0 {
-			lineWidth += float32(f.Kern(prev, r))
+			lineWidth += float32(f.KernChars(prev, r))
 		}
 		lineWidth += float32(c.Advance)
 		prev = r

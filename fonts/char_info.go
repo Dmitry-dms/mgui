@@ -20,6 +20,9 @@ type CharInfo struct {
 	Ascend, Descend           int
 	LeftBearing, RightBearing int
 	Rune                      rune
+	// Font is the font that owns the atlas this glyph lives in. Fallback
+	// glyphs come from another font, so renderers group quads by it.
+	Font *Font
 }
 
 // calcTexCoords stores UVs so that TexCoords[0] is the bottom edge and
@@ -38,9 +41,22 @@ func (c *CharInfo) calcTexCoords(atlasWidth, atlasHeight int) {
 	c.TexCoords[1] = utils.Vec2{X: x1, Y: vTop}
 }
 
+// GetCharacter returns the glyph for chr. A missing rune is looked up in the
+// fallback fonts (so the line can mix fonts), then in the tofu glyph.
 func (f *Font) GetCharacter(chr rune) *CharInfo {
+	if f == nil {
+		return nil
+	}
 	if c, ok := f.CharMap[int(chr)]; ok {
 		return c
+	}
+	for _, fallback := range f.Fallbacks {
+		if fallback == nil || fallback == f {
+			continue
+		}
+		if c, ok := fallback.CharMap[int(chr)]; ok {
+			return c
+		}
 	}
 	if c, ok := f.CharMap[CharNotFound]; ok {
 		return c

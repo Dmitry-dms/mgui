@@ -61,13 +61,17 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
    должно быть осознанным и зафиксированным).
 8. Атлас UI-шрифта растрируется ровно в целевом кегле (1:1), `FontScale == 1`;
    начало текста и квады глифов — целые. UI-текст сэмплируется `NEAREST`,
-   coverage-атлас загружается как `render.ColorSpaceLinear` с паддингом ≥ 1 px.
+   coverage-атлас грузится как `R8` (`TextureFromImageCoverage`) с паддингом
+   ≥ 1 px.
 9. Роли шрифта задаются через `styles.Style`: тело и заголовки — `sans`
    (Open Sans, заголовки — bold `HeadingFontSize`), поля и значения — `mono`
    (JetBrains Mono). Размеры: `FontSize`, `MonoFontSize`, `HeadingFontSize`.
 10. Метрики текста берутся только из `fonts.Metrics` (`Ascent`, `Descent`,
     `LineGap`, `LineHeight`, `CellWidth`); `Measure`, перенос и рендер обязаны
     использовать один и тот же layout.
+11. Отсутствующие руны берутся из fallback-шрифта (`fonts.Manager.SetFallbacks`)
+    и рисуются отдельным run'ом с атласом этого шрифта; если руны нет нигде —
+    видимый «тофу». Кернинг между разными шрифтами не применяется.
 
 ## Golden
 

@@ -14,10 +14,11 @@ const NoTexture TextureID = 0
 // It carries the opaque backend ID plus the logical size and the atlas region
 // (UV) that the UI needs. The backend maps ID to a real GPU object.
 type Texture struct {
-	id     TextureID
-	width  int
-	height int
-	uv     [4]float32
+	id       TextureID
+	width    int
+	height   int
+	uv       [4]float32
+	coverage bool
 }
 
 // NewTexture builds a texture handle. uv is the atlas region in 0..1 units;
@@ -25,6 +26,16 @@ type Texture struct {
 func NewTexture(id TextureID, width, height int, uv [4]float32) Texture {
 	return Texture{id: id, width: width, height: height, uv: uv}
 }
+
+// NewCoverageTexture builds a handle to a single-channel coverage texture.
+// Font atlases rasterized at their final size use this to store only the
+// coverage mask in the red channel.
+func NewCoverageTexture(id TextureID, width, height int, uv [4]float32) Texture {
+	return Texture{id: id, width: width, height: height, uv: uv, coverage: true}
+}
+
+// IsCoverage reports whether the texture stores a coverage mask in red.
+func (t Texture) IsCoverage() bool { return t.coverage }
 
 // TextureID returns the opaque backend identifier.
 func (t Texture) TextureID() TextureID { return t.id }

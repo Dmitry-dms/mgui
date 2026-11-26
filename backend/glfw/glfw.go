@@ -51,6 +51,15 @@ func (w *Window) FramebufferSize() (int, int) { return w.win.GetFramebufferSize(
 func (w *Window) ContentScale() (float32, float32) {
 	return w.win.GetContentScale()
 }
+
+// OnContentScale registers a content-scale (DPI) change callback.
+func (w *Window) OnContentScale(f func(x, y float32)) {
+	w.win.SetContentScaleCallback(func(_ *glfw.Window, x, y float32) {
+		if f != nil {
+			f(x, y)
+		}
+	})
+}
 func (w *Window) SetTitle(title string) { w.win.SetTitle(title) }
 
 // MakeContextCurrent makes this window's OpenGL context current.

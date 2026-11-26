@@ -156,53 +156,102 @@ func (m *Manager) Font(family string, weight Weight, sizePx int) *Font {
 	return f
 }
 
-// Load returns a cached font, loading it on first use.
+// Load returns a cached font, loading it on first use. The returned font has
+// its fallback chain attached, so missing runes can come from another family.
 func (m *Manager) Load(family string, weight Weight, sizePx int) (*Font, error) {
 	if m == nil {
 		return nil, fmt.Errorf("fonts: nil manager")
 	}
 	size := m.pixelSize(sizePx)
-	if f, ok := m.cache[managerKey{family, weight, size}]; ok {
+	key := managerKey{family, weight, size}
+	if f, ok := m.cache[key]; ok {
+		m.attachFallbacks(f, family, size)
 		return f, nil
 	}
 
 	var lastErr error
 	for _, candidate := range m.candidates(family, weight) {
-		key := managerKey{candidate.family, candidate.weight, size}
-		if f, ok := m.cache[key]; ok {
-			m.cache[managerKey{family, weight, size}] = f
+		candKey := managerKey{candidate.family, candidate.weight, size}
+		if f, ok := m.cache[candKey]; ok {
+			m.attachFallbacks(f, candidate.family, size)
+			m.cache[key] = f
 			return f, nil
 		}
-		path := m.paths[managerPathKey(candidate.family, candidate.weight)]
-		if path == "" {
-			continue
-		}
-		f, err := Load(Options{
-			Path:    path,
-			SizePx:  size,
-			Hinting: m.hinting,
-			Runes:   m.runes,
-			Padding: m.padding,
-			Filter:  m.filter,
-			Mono:    m.mono[candidate.family],
-			Family:  candidate.family,
-			Weight:  candidate.weight,
-		})
+		f, err := m.loadAtlas(candidate, size)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		if m.upload != nil {
-			f.Texture = m.upload(f.Image, m.filter)
+		if f == nil {
+			continue
 		}
+		m.attachFallbacks(f, candidate.family, size)
+		m.cache[candKey] = f
 		m.cache[key] = f
-		m.cache[managerKey{family, weight, size}] = f
 		return f, nil
 	}
 	if lastErr != nil {
 		return nil, lastErr
 	}
 	return nil, fmt.Errorf("fonts: no %s/%s font registered", family, weight)
+}
+
+// loadAtlas rasterizes and uploads one family/weight, without fallbacks.
+func (m *Manager) loadAtlas(candidate fontCandidate, size int) (*Font, error) {
+	path := m.paths[managerPathKey(candidate.family, candidate.weight)]
+	if path == "" {
+		return nil, nil
+	}
+	f, err := Load(Options{
+		Path:    path,
+		SizePx:  size,
+		Hinting: m.hinting,
+		Runes:   m.runes,
+		Padding: m.padding,
+		Filter:  m.filter,
+		Mono:    m.mono[candidate.family],
+		Family:  candidate.family,
+		Weight:  candidate.weight,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if m.upload != nil {
+		f.Texture = m.upload(f.Image, m.filter)
+	}
+	return f, nil
+}
+
+// attachFallbacks builds a flat fallback chain from the registered families in
+// m.fallbacks order. Fallback fonts keep their own chain empty, which avoids
+// cycles: GetCharacter walks the primary font's chain directly.
+func (m *Manager) attachFallbacks(f *Font, family string, size int) {
+	if f == nil || f.Fallbacks != nil {
+		return
+	}
+	chain := make([]*Font, 0, len(m.fallbacks))
+	seen := map[*Font]bool{f: true}
+	for _, fbFamily := range m.fallbacks {
+		if fbFamily == "" || fbFamily == family {
+			continue
+		}
+		fbKey := managerKey{family: fbFamily, weight: WeightRegular, sizePx: size}
+		fb, ok := m.cache[fbKey]
+		if !ok {
+			loaded, err := m.loadAtlas(fontCandidate{family: fbFamily, weight: WeightRegular}, size)
+			if err != nil || loaded == nil {
+				continue
+			}
+			fb = loaded
+			m.cache[fbKey] = fb
+		}
+		if seen[fb] {
+			continue
+		}
+		seen[fb] = true
+		chain = append(chain, fb)
+	}
+	f.Fallbacks = chain
 }
 
 type fontCandidate struct {

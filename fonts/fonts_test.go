@@ -1,6 +1,7 @@
 package fonts
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -64,6 +65,110 @@ func TestTruncateEllipsis(t *testing.T) {
 
 	if got, cut := f.TruncateEllipsis(text, 4); !cut || got != "" {
 		t.Fatalf("tiny width = %q (cut %v), want an empty result", got, cut)
+	}
+}
+
+func TestFallbackFontSuppliesMissingRunes(t *testing.T) {
+	primary, err := Load(Options{SizePx: 16, Runes: []rune("abc ")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondary, err := Load(Options{SizePx: 16, Runes: []rune("Жю")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	primary.Fallbacks = []*Font{secondary}
+
+	c := primary.GetCharacter('Ж')
+	if c == nil {
+		t.Fatal("fallback glyph was not found")
+	}
+	if c.Font != secondary {
+		t.Fatalf("glyph owner = %p, want the fallback font %p", c.Font, secondary)
+	}
+	if c.Advance <= 0 || c.Width <= 0 {
+		t.Fatalf("fallback glyph has no size: %+v", c)
+	}
+
+	a := primary.GetCharacter('a')
+	want := float32(a.Advance + c.Advance)
+	if got, _ := primary.Measure("aЖ"); got != want {
+		t.Fatalf("Measure with fallback = %v, want %v", got, want)
+	}
+	if primary.KernChars('a', 'Ж') != 0 {
+		t.Fatal("kern across fonts must be zero")
+	}
+	// Neither font has the rune: no glyph rather than a wrong one.
+	if got := primary.GetCharacter('☃'); got != nil {
+		t.Fatalf("unexpected glyph for a missing rune: %+v", got)
+	}
+}
+
+func TestManagerAttachesFallbacksAndScales(t *testing.T) {
+	const sansPath = "../engine/assets/fonts/sans.ttf"
+	const monoPath = "../engine/assets/fonts/JetBrainsMono-Regular.ttf"
+	if _, err := os.Stat(sansPath); err != nil {
+		t.Skip("bundled fonts are not available:", err)
+	}
+	if _, err := os.Stat(monoPath); err != nil {
+		t.Skip("bundled fonts are not available:", err)
+	}
+
+	m := NewManager()
+	m.SetRunes([]rune("abcЖ "))
+	m.Register("sans", WeightRegular, sansPath)
+	m.Register("mono", WeightRegular, monoPath)
+	m.SetFallbacks("sans", "mono")
+
+	f, err := m.Load("sans", WeightRegular, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Fallbacks) != 1 || !f.Fallbacks[0].Mono {
+		t.Fatalf("fallback chain = %+v, want the mono font", f.Fallbacks)
+	}
+	if again, _ := m.Load("sans", WeightRegular, 16); again != f {
+		t.Fatal("the manager did not reuse the cached font")
+	}
+	mono, err := m.Load("mono", WeightRegular, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Fallbacks[0] != mono {
+		t.Fatal("the fallback atlas is not shared with the mono family")
+	}
+
+	m.SetScale(1.5)
+	scaled, err := m.Load("sans", WeightRegular, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scaled == f {
+		t.Fatal("a new scale must rebuild the atlas")
+	}
+	if scaled.Metrics.LineHeight <= f.Metrics.LineHeight {
+		t.Fatalf("scaled line height %d is not larger than %d", scaled.Metrics.LineHeight, f.Metrics.LineHeight)
+	}
+}
+
+func TestPixelSizeBuckets(t *testing.T) {
+	m := NewManager()
+	cases := []struct {
+		scale float32
+		size  int
+		want  int
+	}{
+		{1, 16, 16},
+		{1.25, 16, 20},
+		{1.5, 16, 24},
+		{2, 16, 32},
+		{1, 13, 13},
+	}
+	for _, tc := range cases {
+		m.SetScale(tc.scale)
+		if got := m.pixelSize(tc.size); got != tc.want {
+			t.Fatalf("pixelSize(%d) at scale %v = %d, want %d", tc.size, tc.scale, got, tc.want)
+		}
 	}
 }
 

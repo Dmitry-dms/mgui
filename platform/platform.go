@@ -11,6 +11,9 @@ type Window interface {
 	Size() (width, height int)
 	FramebufferSize() (width, height int)
 	ContentScale() (x, y float32)
+	// OnContentScale registers a callback that fires when the window moves to
+	// another monitor with a different DPI scale.
+	OnContentScale(f func(x, y float32))
 	SetTitle(title string)
 	SetCursor(cursor Cursor)
 	Close()

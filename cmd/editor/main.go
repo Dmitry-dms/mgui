@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,7 +34,7 @@ var (
 	play       = flag.Bool("play", false, "start in play mode")
 	fontSize   = flag.Int("font-size", 16, "body font size in device pixels")
 	monoSize   = flag.Int("mono-font-size", 16, "monospace font size in device pixels")
-	uiScale    = flag.Float64("ui-scale", 1, "font pixel scale for HiDPI (1 = 100%)")
+	uiScale    = flag.Float64("ui-scale", 1, "extra font scale multiplier (1 = follow the monitor DPI)")
 )
 
 func init() {
@@ -66,16 +67,45 @@ func main() {
 	}
 	defer front.Close()
 
+	baseScale := float32(*uiScale)
+	if baseScale <= 0 {
+		baseScale = 1
+	}
+	// UI text follows the monitor DPI; -ui-scale is an extra multiplier on top.
+	contentScale := func() float32 {
+		x, y := win.ContentScale()
+		if y > x {
+			x = y
+		}
+		if x <= 0 {
+			return 1
+		}
+		return x
+	}
+
 	uiCtx := ui.NewContext(front)
-	mgr, def, err := loadFonts(front)
+	mgr, def, err := loadFonts(front, baseScale*contentScale())
 	if err != nil {
 		panic(err)
 	}
 	if !def.Texture.IsValid() {
-		def.Texture = front.TextureFromImageFilter(def.Image, render.ColorSpaceLinear, render.FilterNearest)
+		def.Texture = front.TextureFromImageCoverage(def.Image, render.FilterNearest)
 	}
 	uiCtx.SetFontManager(mgr)
 	uiCtx.AddFont(def)
+
+	// applyScale rebuilds atlases for a new DPI bucket and refreshes the default
+	// font used when no manager family matches.
+	applyScale := func() {
+		scale := baseScale * contentScale()
+		if scale <= 0 || math.Abs(float64(scale-mgr.Scale())) < 0.01 {
+			return
+		}
+		mgr.SetScale(scale)
+		if f := mgr.Font("sans", fonts.WeightRegular, *fontSize); f != nil {
+			uiCtx.AddFont(f)
+		}
+	}
 
 	style := styles.DefaultStyle
 	style.FontFamily = "sans"
@@ -151,7 +181,9 @@ func main() {
 		gl.Viewport(0, 0, int32(w), int32(h))
 		uiCtx.SetDisplaySize(float32(w), float32(h))
 		uiCtx.CancelPointerDrag()
+		applyScale()
 	})
+	win.OnContentScale(func(_, _ float32) { applyScale() })
 	win.BindInput(uiCtx.GetIo())
 	win.OnKey(func(key ui.GuiKey, pressed bool) {
 		if pressed && key == ui.GuiKey_Escape {
@@ -186,14 +218,13 @@ func main() {
 
 // loadFonts registers the bundled UI fonts. Body/headings use Open Sans,
 // fields and values use JetBrains Mono; both are rasterized at whole pixels.
-func loadFonts(front *backendgl.Renderer) (*fonts.Manager, *fonts.Font, error) {
-	scale := float32(*uiScale)
+func loadFonts(front *backendgl.Renderer, scale float32) (*fonts.Manager, *fonts.Font, error) {
 	if scale <= 0 {
 		scale = 1
 	}
 	mgr := fonts.NewManager()
 	mgr.SetUploader(func(img *image.RGBA, filter render.TextureFilter) render.Texture {
-		return front.TextureFromImageFilter(img, render.ColorSpaceLinear, filter)
+		return front.TextureFromImageCoverage(img, filter)
 	})
 	mgr.SetHinting(font.HintingFull)
 	mgr.SetFilter(render.FilterNearest)

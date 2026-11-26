@@ -296,10 +296,13 @@ func (b *Renderer) renderList(displaySize [2]float32, list render.DrawList, srgb
 			gogl.ActiveTexture(gogl.TEXTURE0 + tex)
 			gogl.BindTexture(gogl.TEXTURE_2D, tex)
 			b.shaderProgram.UploadTexture("Texture", int32(tex))
-			if batch.Pipeline == render.PipelineMSDFText {
+			switch batch.Pipeline {
+			case render.PipelineMSDFText:
 				b.shaderProgram.UploadInt("textureType", 1)
 				b.shaderProgram.UploadFloat("uScreenPxRange", batch.ScreenPxRange)
-			} else {
+			case render.PipelineCoverageText:
+				b.shaderProgram.UploadInt("textureType", 3)
+			default:
 				b.shaderProgram.UploadInt("textureType", 2)
 			}
 		} else {
@@ -605,6 +608,34 @@ func (r *Renderer) TextureFromImageFilter(data image.Image, space render.ColorSp
 	tex := textureFromImage(data, internal, filter)
 	r.textureSRGB[tex.TextureID()] = internal == int32(gogl.SRGB8_ALPHA8)
 	return tex
+}
+
+// TextureFromImageCoverage uploads only the alpha channel of data as a
+// single-channel R8 coverage texture. Font atlases use it to save memory and
+// to sample the coverage mask once.
+func (r *Renderer) TextureFromImageCoverage(data image.Image, filter render.TextureFilter) render.Texture {
+	bounds := data.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 {
+		return render.Texture{}
+	}
+	pixels := make([]byte, w*h)
+	i := 0
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			_, _, _, a := data.At(x, y).RGBA()
+			pixels[i] = byte(a >> 8)
+			i++
+		}
+	}
+	id := genBindTexture()
+	applyTextureParams(filter, render.WrapClamp)
+	// Rows of an R8 texture may not be 4-byte aligned.
+	gogl.PixelStorei(gogl.UNPACK_ALIGNMENT, 1)
+	gogl.TexImage2D(gogl.TEXTURE_2D, 0, gogl.R8, int32(w), int32(h), 0, gogl.RED, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
+	gogl.PixelStorei(gogl.UNPACK_ALIGNMENT, 4)
+	gogl.BindTexture(gogl.TEXTURE_2D, 0)
+	return render.NewCoverageTexture(render.TextureID(id), w, h, [4]float32{0, 0, 1, 1})
 }
 
 // TextureFromPNG loads a PNG file and uploads it as a non-color-managed texture.

@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	ui "github.com/Dmitry-dms/mgui"
+	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/Dmitry-dms/mgui/widgets"
+	"golang.org/x/image/font"
 )
 
 func newHarness(t *testing.T) *Harness {
@@ -29,6 +31,67 @@ func drawText(c *ui.UiContext, open *bool, id, msg string) {
 	c.BeginWindow("test", open)
 	c.Text(id, msg, ui.Selectable)
 	c.EndWindow()
+}
+
+// TestFallbackGlyphsUseTheirOwnAtlas checks that a rune missing from the
+// primary font is laid out with the fallback font and rendered in its own run,
+// so it samples the right atlas.
+func TestFallbackGlyphsUseTheirOwnAtlas(t *testing.T) {
+	path, ok := findFont()
+	if !ok {
+		t.Skip("no TTF font found")
+	}
+	load := func(runes []rune) *fonts.Font {
+		f, err := fonts.Load(fonts.Options{
+			Path:    path,
+			SizePx:  16,
+			Hinting: font.HintingFull,
+			Padding: 1,
+			Filter:  render.FilterNearest,
+			Runes:   runes,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	primary := load([]rune("abc "))
+	secondary := load([]rune("Ж"))
+	primary.Fallbacks = []*fonts.Font{secondary}
+
+	r := &Renderer{}
+	c := ui.NewContext(r)
+	c.AddFont(primary)
+	h := &Harness{Ctx: c, Renderer: r, Width: 400, Height: 200}
+	open := true
+	h.Frame(func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Text("t", "aЖ", ui.DefaultTextFlag)
+		c.EndWindow()
+	})
+
+	widget, ok := h.Ctx.GetWidget("t")
+	if !ok {
+		t.Fatal("text widget is missing")
+	}
+	txt := widget.(*widgets.Text)
+	if len(txt.Editor.CharsInfo) != 2 {
+		t.Fatalf("chars = %d, want 2", len(txt.Editor.CharsInfo))
+	}
+	info := txt.Editor.CharsInfo[1].Info
+	if info == nil || info.Font != secondary {
+		t.Fatalf("fallback glyph owner = %p, want %p", info.Font, secondary)
+	}
+	if len(txt.Runs) != 2 {
+		t.Fatalf("runs = %d, want 2 (primary and fallback)", len(txt.Runs))
+	}
+	if txt.Runs[0].Font != primary || txt.Runs[1].Font != secondary {
+		t.Fatalf("run fonts = %p, %p; want %p, %p",
+			txt.Runs[0].Font, txt.Runs[1].Font, primary, secondary)
+	}
+	if len(txt.Runs[1].Vertices) == 0 {
+		t.Fatal("the fallback run has no vertices")
+	}
 }
 
 // TestControlMetricsFollowFont guards the rule that button and field sizes are

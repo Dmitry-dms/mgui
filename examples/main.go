@@ -159,7 +159,7 @@ func initTtfFont(gpu *backendgl.Renderer, fontPath string, size int) {
 	if err != nil {
 		panic(err)
 	}
-	f.Texture = gpu.TextureFromImageFilter(f.Image, render.ColorSpaceLinear, render.FilterNearest)
+	f.Texture = gpu.TextureFromImageCoverage(f.Image, render.FilterNearest)
 	f.Type = "bitmap"
 	app.AddFont(f)
 }
