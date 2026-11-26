@@ -12,6 +12,7 @@ import (
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/uitest"
+	"github.com/Dmitry-dms/mgui/widgets"
 	"github.com/go-gl/mathgl/mgl32"
 )
 
@@ -30,6 +31,118 @@ func newTestEditor(t *testing.T) *Editor {
 	e.SceneDir = dir
 	e.Select(obj)
 	return e
+}
+
+func TestEscapeStopsPlayThenDeselects(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.SetPlaying(true)
+	if e.Runtime == nil {
+		t.Fatal("play did not start")
+	}
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_Escape)
+	e.handleHotkeys(h.Ctx)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+	if e.Playing || e.Runtime != nil {
+		t.Fatal("Escape did not stop play")
+	}
+	if e.Selected == nil {
+		t.Fatal("stopping play must keep the selection")
+	}
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_Escape)
+	e.handleHotkeys(h.Ctx)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+	if e.Selected != nil {
+		t.Fatal("Escape did not clear the selection")
+	}
+	if e.QuitRequested {
+		t.Fatal("Escape must not request quit")
+	}
+}
+
+func TestEscapeBlursFocusedInput(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	h.Ctx.FocusedTextInput = &widgets.Text{}
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_Escape)
+	e.handleHotkeys(h.Ctx)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+	if h.Ctx.FocusedTextInput != nil {
+		t.Fatal("Escape did not blur the text field")
+	}
+	if e.Selected == nil {
+		t.Fatal("blurring must not change the editor selection")
+	}
+}
+
+func TestCtrlQRequestsQuit(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDownMod(ui.GuiKey_Q, ui.ModCtrl)
+	e.handleHotkeys(h.Ctx)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+	if !e.QuitRequested {
+		t.Fatal("Ctrl+Q did not request quit")
+	}
+}
+
+// TestInspectorFreeRanges drags the inspector fields outside the old limits:
+// positions must go negative and scale must go below 1.
+func TestInspectorFreeRanges(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.openInspector = true
+	h.Frame(nil)
+	h.Ctx.SetWindowPosition("Inspector", 20, 20)
+	h.Ctx.SetWindowSize("Inspector", 420, 700)
+	draw := func(c *ui.UiContext) { e.drawInspector(c) }
+	h.Frame(draw)
+
+	dragLeft := func(id string) {
+		w, ok := h.Ctx.GetWidget(id)
+		if !ok {
+			t.Fatalf("widget %q is missing", id)
+		}
+		b := w.BoundingBox()
+		y := b[1] + b[3]/2
+		h.Move(b[0]+b[2]-2, y)
+		h.Frame(draw)
+		h.Click(b[0]+b[2]-2, y)
+		h.Frame(draw)
+		h.Move(b[0]+2, y)
+		h.Frame(draw)
+		h.Release()
+		h.Frame(draw)
+	}
+
+	dragLeft("pos-x")
+	if got := e.Selected.Transform.Position.X(); got >= 0 {
+		t.Fatalf("position x = %v, want negative", got)
+	}
+	dragLeft("scale-x")
+	if got := e.Selected.Transform.Scale.X(); got >= 1 {
+		t.Fatalf("scale x = %v, want below 1", got)
+	}
 }
 
 func TestEditorSaveLoadAndDelete(t *testing.T) {
@@ -63,6 +176,33 @@ func TestEditorSaveLoadAndDelete(t *testing.T) {
 	}
 	if e.Status != "loaded" {
 		t.Fatalf("status = %q", e.Status)
+	}
+}
+
+// TestClickEditIsUndoable checks the mouse journal: a whole click (press to
+// release) that changes the world becomes one undo step, even when the action
+// comes from a panel button rather than a hotkey.
+func TestClickEditIsUndoable(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	h.Frame(nil) // warm-up frame: Io marks released buttons as "not clicked"
+	h.Click(10, 10)
+	h.Frame(nil) // press frame: Io computes MouseClicked
+	e.beginMouseEdit(h.Ctx)
+	if !e.DeleteSelected() {
+		t.Fatal("delete did not run")
+	}
+	h.Release()
+	h.Frame(nil) // release frame: Io computes MouseReleased
+	e.finishMouseEdit(h.Ctx)
+	if !e.Undo() {
+		t.Fatal("undo did not restore a click-driven delete")
+	}
+	if got := len(e.World.Objects()); got != 1 {
+		t.Fatalf("objects after undo = %d, want 1", got)
 	}
 }
 

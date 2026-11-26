@@ -185,11 +185,6 @@ func main() {
 	})
 	win.OnContentScale(func(_, _ float32) { applyScale() })
 	win.BindInput(uiCtx.GetIo())
-	win.OnKey(func(key ui.GuiKey, pressed bool) {
-		if pressed && key == ui.GuiKey_Escape {
-			win.SetShouldClose(true)
-		}
-	})
 
 	rendered := 0
 	application := &app.App{Window: win, UI: uiCtx}
@@ -200,7 +195,12 @@ func main() {
 		ed.Update(dt)
 		ed.RenderGame()
 	}
-	application.OnUI = ed.DrawUI
+	application.OnUI = func(c *ui.UiContext) {
+		ed.DrawUI(c)
+		if ed.QuitRequested {
+			win.SetShouldClose(true)
+		}
+	}
 	application.AfterFrame = func() {
 		if *screenshot == "" {
 			return

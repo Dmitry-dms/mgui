@@ -55,6 +55,9 @@ type Editor struct {
 	prefabName  string
 	// Status is a short message shown in the toolbar (saved, loaded, error).
 	Status string
+	// QuitRequested is set by Ctrl+Q; the host application closes the window
+	// after the frame finishes.
+	QuitRequested bool
 
 	dragAsset    string
 	dragStart    mgl32.Vec2
@@ -577,12 +580,29 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 // has focus so typing never triggers actions.
 func (e *Editor) handleHotkeys(c *ui.UiContext) {
 	io := c.GetIo()
-	if c.FocusedTextInput != nil || !io.KeyPressedThisFrame {
+	if !io.KeyPressedThisFrame {
+		return
+	}
+	if c.FocusedTextInput != nil {
+		// Escape leaves the field; the next press acts on the editor.
+		if io.PressedKey == ui.GuiKey_Escape {
+			c.FocusedTextInput = nil
+		}
 		return
 	}
 	ctrl := io.IsKeyModPressed(ui.ModCtrl)
 	shift := io.IsKeyModPressed(ui.ModShift)
 	switch io.PressedKey {
+	case ui.GuiKey_Escape:
+		if e.Playing || e.Runtime != nil {
+			e.stopPlay()
+		} else {
+			e.setSelection()
+		}
+	case ui.GuiKey_Q:
+		if ctrl {
+			e.QuitRequested = true
+		}
 	case ui.GuiKey_Space:
 		e.TogglePlay()
 	case ui.GuiKey_Delete:
@@ -2220,9 +2240,9 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 	oldScale := obj.Transform.Scale
 	oldRotation := obj.Transform.Rotation
 	c.Text("inspector-pos", "Position", ui.DefaultTextFlag)
-	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, 0, 800)
+	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, -10000, 10000)
 	c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)
-	c.DragFloat2("scale", &obj.Transform.Scale[0], &obj.Transform.Scale[1], 1, 1, 300)
+	c.DragFloat2("scale", &obj.Transform.Scale[0], &obj.Transform.Scale[1], 1, 0.01, 10000)
 	c.Text("inspector-rotation", "Rotation", ui.DefaultTextFlag)
 	rotation := obj.Transform.Rotation
 	c.DragFloat("rotation", &rotation, 0.5, 0, 360)
@@ -2234,7 +2254,7 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		c.ColorEdit4("color", &obj.Sprite.Color[0], &obj.Sprite.Color[1], &obj.Sprite.Color[2], &obj.Sprite.Color[3])
 		z := float32(obj.Sprite.Z)
 		c.Text("inspector-z", "Z index", ui.DefaultTextFlag)
-		c.DragFloat("z-index", &z, 0.1, 0, 10)
+		c.DragFloat("z-index", &z, 0.1, -1000, 1000)
 		obj.Sprite.Z = int(z)
 	}
 	c.EndWindow()
