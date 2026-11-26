@@ -771,6 +771,103 @@ func (e *Editor) DuplicateSelected() bool {
 	return true
 }
 
+// AddEmptyObject creates a sprite-less object at the center of the game view.
+// It is the starting point for groups and hand-built hierarchies.
+func (e *Editor) AddEmptyObject() *scene.GameObject {
+	if e.Runtime != nil {
+		return nil
+	}
+	obj := scene.NewGameObject("Object", e.viewportCenter(), mgl32.Vec2{128, 128})
+	e.World.Add(obj)
+	obj.Name = fmt.Sprintf("Object %d", obj.ID)
+	e.setSelection(obj)
+	e.Status = "added " + obj.Name
+	return obj
+}
+
+// GroupSelection wraps the selected roots into a new empty object placed at the
+// center of their bounds. World transforms are kept, so nothing moves.
+func (e *Editor) GroupSelection() *scene.GameObject {
+	if e.Runtime != nil {
+		return nil
+	}
+	roots := e.selectedRoots()
+	if len(roots) == 0 {
+		e.Status = "select objects to group"
+		return nil
+	}
+	min, max := objectBounds(roots)
+	center := min.Add(max.Sub(min).Mul(0.5))
+	group := scene.NewGameObject("Group", center, mgl32.Vec2{1, 1})
+	e.World.Add(group)
+	group.Name = fmt.Sprintf("Group %d", group.ID)
+	for _, root := range roots {
+		e.World.SetParent(root, group)
+	}
+	e.setSelection(group)
+	e.Status = fmt.Sprintf("grouped %d", len(roots))
+	return group
+}
+
+// CycleSprite assigns the next loaded asset to the selection's sprites. It
+// creates a sprite when the object has none.
+func (e *Editor) CycleSprite() bool {
+	if e.Runtime != nil || e.Store == nil {
+		return false
+	}
+	keys := e.Store.Keys()
+	if len(keys) == 0 {
+		e.Status = "no assets to assign"
+		return false
+	}
+	changed := false
+	for _, obj := range e.Selection() {
+		if obj.Locked {
+			continue
+		}
+		next := keys[0]
+		if obj.Sprite != nil {
+			current := -1
+			for i, key := range keys {
+				if key == obj.Sprite.Texture {
+					current = i
+					break
+				}
+			}
+			if current >= 0 {
+				next = keys[(current+1)%len(keys)]
+			}
+			obj.Sprite.Texture = next
+		} else {
+			obj.Sprite = scene.NewSprite(next)
+		}
+		changed = true
+	}
+	if changed {
+		e.Status = "sprite changed"
+	}
+	return changed
+}
+
+// ClearSprite removes sprites from the selection.
+func (e *Editor) ClearSprite() bool {
+	if e.Runtime != nil {
+		return false
+	}
+	changed := false
+	for _, obj := range e.Selection() {
+		if obj.Locked || obj.Sprite == nil {
+			continue
+		}
+		obj.Sprite = nil
+		changed = true
+	}
+	if changed {
+		e.Status = "sprite removed"
+	}
+	return changed
+}
+
 // CopySelection stores independent copies of the selection and its descendants.
 func (e *Editor) CopySelection() bool {
 	selected := e.Selection()
@@ -1180,6 +1277,7 @@ func (e *Editor) NewScene() {
 	e.World.SetBounds(bounds.X(), bounds.Y())
 	e.setSelection()
 	e.Frames = 0
+	e.FitView()
 	e.Status = "new scene"
 	e.RefreshScenes()
 }
@@ -1307,12 +1405,17 @@ func (e *Editor) LoadScene() error {
 	e.stopPlay()
 	e.World = world
 	e.setSelection()
+	e.RefreshScenes()
+	e.FitView()
 	e.Status = "loaded"
 	return nil
 }
 
 // FitView frames the selection, or the whole play area when nothing is selected.
 func (e *Editor) FitView() {
+	if e.Target == nil {
+		return
+	}
 	tw, th := e.Target.Size()
 	if selected := e.Selection(); len(selected) > 0 {
 		min, max := objectBounds(selected)
@@ -1366,6 +1469,14 @@ func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	c.BeginWindow("Hierarchy", &e.openHierarchy)
 	heading(c, "hierarchy-title", "Scene objects")
 	c.TextInput("hierarchy-filter", 260, 0, &e.hierarchyFilter)
+	c.Row("hierarchy-create", widgets.NoAlign, func() {
+		if textButton(c, "hierarchy-add", "Add") {
+			e.AddEmptyObject()
+		}
+		if textButton(c, "hierarchy-group", "Group") {
+			e.GroupSelection()
+		}
+	}, ui.RowGap(6))
 	c.Row("hierarchy-tools", widgets.NoAlign, func() {
 		if textButton(c, "hierarchy-parent", "Parent") {
 			e.ParentSelection()
@@ -1916,6 +2027,21 @@ func (e *Editor) worldAt(x, y float32) mgl32.Vec2 {
 	return e.Camera.ScreenToWorld((x-e.viewportRect[0])*sx, (y-e.viewportRect[1])*sy, tw, th)
 }
 
+// viewportCenter returns the world point in the middle of the game view.
+func (e *Editor) viewportCenter() mgl32.Vec2 {
+	if e.Target == nil {
+		return mgl32.Vec2{}
+	}
+	if e.viewportRect[2] > 0 && e.viewportRect[3] > 0 {
+		return e.worldAt(e.viewportRect[0]+e.viewportRect[2]/2, e.viewportRect[1]+e.viewportRect[3]/2)
+	}
+	tw, th := e.Target.Size()
+	if tw > 0 && th > 0 {
+		return e.Camera.ScreenToWorld(float32(tw)/2, float32(th)/2, tw, th)
+	}
+	return mgl32.Vec2{}
+}
+
 func (e *Editor) zoom() float32 {
 	zoom := e.Camera.Zoom
 	if zoom <= 0 {
@@ -2149,8 +2275,7 @@ func (e *Editor) spawn(key string) {
 func (e *Editor) spawnAt(key string, position mgl32.Vec2) {
 	obj := scene.NewGameObject(key, position, mgl32.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite(key)
-	obj.Velocity = mgl32.Vec2{80, 60}
-	obj.Solid = true
+	// New objects stay still and non-solid; physics is opt-in per object.
 	e.World.Add(obj)
 	e.setSelection(obj)
 }
@@ -2199,8 +2324,10 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 			}
 		}, ui.RowGap(6))
 	}
-	c.Text("inspector-name-label", "Name", ui.DefaultTextFlag)
-	c.TextInput("inspector-name", 300, 0, &obj.Name)
+	c.Row("inspector-name-row", widgets.VerticalAlign, func() {
+		c.Text("inspector-name-label", "Name", ui.DefaultTextFlag)
+		c.TextInput("inspector-name", 300, 0, &obj.Name)
+	}, ui.RowGap(6))
 	c.Row("inspector-actions", widgets.NoAlign, func() {
 		if textButton(c, "inspector-duplicate", "Duplicate") {
 			e.DuplicateSelected()
@@ -2233,6 +2360,24 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 			e.ToggleSolid()
 		}
 	}, ui.RowGap(8))
+	spriteLabel := "None"
+	if obj.Sprite != nil {
+		spriteLabel = obj.Sprite.Texture
+		if spriteLabel == "" {
+			spriteLabel = "(empty)"
+		}
+	}
+	c.Row("inspector-sprite", widgets.VerticalAlign, func() {
+		c.Text("inspector-sprite-label", "Sprite", ui.DefaultTextFlag)
+		if textButton(c, "sprite-cycle", spriteLabel) {
+			e.CycleSprite()
+		}
+		if obj.Sprite != nil {
+			if textButton(c, "sprite-none", "Remove") {
+				e.ClearSprite()
+			}
+		}
+	}, ui.RowGap(6))
 	if len(e.selectionList()) > 1 {
 		c.Text("inspector-primary-note", "Transform fields edit the primary object", ui.DefaultTextFlag)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	ui "github.com/Dmitry-dms/mgui"
+	"github.com/Dmitry-dms/mgui/engine/assets"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/render"
@@ -293,6 +294,118 @@ func TestEditorDuplicateGroup(t *testing.T) {
 	}
 	if !e.Undo() || len(e.World.Objects()) != 2 {
 		t.Fatalf("undo duplicate failed: %d objects", len(e.World.Objects()))
+	}
+}
+
+func TestAddEmptyObjectAndGroupSelection(t *testing.T) {
+	e := newTestEditor(t)
+	first := e.AddEmptyObject()
+	if first == nil {
+		t.Fatal("no object was created")
+	}
+	if first.Sprite != nil {
+		t.Fatalf("empty object has a sprite: %+v", first.Sprite)
+	}
+	if !e.World.Contains(first) || e.Selected != first {
+		t.Fatal("added object is not selected or not in the world")
+	}
+	if first.Name == "" || first.Name == "Object" {
+		t.Fatalf("object was not named: %q", first.Name)
+	}
+
+	second := e.AddEmptyObject()
+	e.setSelection(first, second)
+	pos := first.Transform.Position
+	group := e.GroupSelection()
+	if group == nil {
+		t.Fatal("no group was created")
+	}
+	if first.Parent() != group || second.Parent() != group {
+		t.Fatal("selection was not parented to the group")
+	}
+	if e.Selected != group {
+		t.Fatal("group is not selected")
+	}
+	if first.Transform.Position != pos {
+		t.Fatal("grouping moved the object")
+	}
+	if group.Sprite != nil {
+		t.Fatal("group must not have a sprite")
+	}
+}
+
+func TestCycleSpriteAndClear(t *testing.T) {
+	store := assets.New(t.TempDir(), func(string) (render.Texture, error) {
+		return render.Texture{}, nil
+	})
+	if err := store.Load("mario", "mario.png"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Load("goomba", "goomba.png"); err != nil {
+		t.Fatal(err)
+	}
+	e := newTestEditor(t)
+	e.Store = store
+	obj := e.Selected
+	if obj.Sprite == nil || obj.Sprite.Texture != "mario" {
+		t.Fatalf("initial sprite = %+v, want mario", obj.Sprite)
+	}
+
+	if !e.CycleSprite() {
+		t.Fatal("cycle did nothing")
+	}
+	if obj.Sprite.Texture != "goomba" {
+		t.Fatalf("texture = %q, want goomba", obj.Sprite.Texture)
+	}
+	if !e.CycleSprite() || obj.Sprite.Texture != "mario" {
+		t.Fatalf("cycle did not wrap: %q", obj.Sprite.Texture)
+	}
+
+	if !e.ClearSprite() {
+		t.Fatal("clear did nothing")
+	}
+	if obj.Sprite != nil {
+		t.Fatal("sprite was not removed")
+	}
+	if !e.CycleSprite() || obj.Sprite == nil || obj.Sprite.Texture != "goomba" {
+		t.Fatalf("assigning from nil = %+v, want goomba", obj.Sprite)
+	}
+}
+
+func TestHierarchyToolsFitPanel(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.openHierarchy = true
+	h.Frame(nil)
+	h.Ctx.SetWindowPosition("Hierarchy", 20, 20)
+	h.Ctx.SetWindowSize("Hierarchy", 300, 480)
+	draw := func(c *ui.UiContext) { e.drawHierarchy(c) }
+	h.Frame(draw)
+
+	var win *ui.Window
+	for _, w := range h.Ctx.Windows {
+		if w.Id == "Hierarchy" {
+			win = w
+		}
+	}
+	if win == nil {
+		t.Fatal("hierarchy window was not created")
+	}
+	x, _ := win.Position()
+	width, _ := win.Size()
+	for _, id := range []string{"hierarchy-add", "hierarchy-group", "hierarchy-parent", "hierarchy-detach"} {
+		w, ok := h.Ctx.GetWidget(id)
+		if !ok {
+			t.Fatalf("%s is missing", id)
+		}
+		b := w.BoundingBox()
+		if b[0] < x || b[0]+b[2] > x+width {
+			t.Fatalf("%s at %.0f..%.0f is outside the panel %.0f..%.0f",
+				id, b[0], b[0]+b[2], x, x+width)
+		}
 	}
 }
 
