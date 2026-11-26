@@ -10,6 +10,7 @@ import (
 	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
+	"golang.org/x/image/font"
 )
 
 // Renderer is a UiRenderer that records frames instead of drawing them.
@@ -48,10 +49,19 @@ func New(width, height float32) (*Harness, error) {
 	if !ok {
 		return nil, errors.New("uitest: no TTF font found; set MGUI_TEST_FONT")
 	}
-	font := fonts.NewFont(path, 24, 96, 32, 256)
+	face, err := fonts.Load(fonts.Options{
+		Path:    path,
+		SizePx:  16,
+		Hinting: font.HintingFull,
+		Padding: 1,
+		Filter:  render.FilterNearest,
+	})
+	if err != nil {
+		return nil, err
+	}
 	r := &Renderer{}
 	c := ui.NewContext(r)
-	c.AddFont(font)
+	c.AddFont(face)
 	return &Harness{Ctx: c, Renderer: r, Width: width, Height: height}, nil
 }
 

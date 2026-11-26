@@ -574,11 +574,11 @@ func rgbaPixels(data image.Image) ([]byte, int, int) {
 	return pixels, w, h
 }
 
-// textureFromImage uploads pixels with the given internal format.
-func textureFromImage(data image.Image, internalFormat int32) render.Texture {
+// textureFromImage uploads pixels with the given internal format and sampler.
+func textureFromImage(data image.Image, internalFormat int32, filter render.TextureFilter) render.Texture {
 	pixels, w, h := rgbaPixels(data)
 	id := genBindTexture()
-	applyTextureParams(render.FilterLinear, render.WrapClamp)
+	applyTextureParams(filter, render.WrapClamp)
 	gogl.TexImage2D(gogl.TEXTURE_2D, 0, internalFormat, int32(w), int32(h), 0, gogl.RGBA, gogl.UNSIGNED_BYTE, gogl.Ptr(pixels))
 	gogl.BindTexture(gogl.TEXTURE_2D, 0)
 	return render.NewTexture(render.TextureID(id), w, h, [4]float32{0, 0, 1, 1})
@@ -589,14 +589,20 @@ func textureFromImage(data image.Image, internalFormat int32) render.Texture {
 // Deprecated: use (*Renderer).TextureFromImage, which takes an explicit color
 // space and enables hardware sRGB decoding when the framebuffer supports it.
 func TextureFromImage(data image.Image) render.Texture {
-	return textureFromImage(data, gogl.RGBA)
+	return textureFromImage(data, gogl.RGBA, render.FilterLinear)
 }
 
 // TextureFromImage uploads an image as a standalone texture. Color textures
 // should pass render.ColorSpaceSRGB so that sampling returns linear values.
 func (r *Renderer) TextureFromImage(data image.Image, space render.ColorSpace) render.Texture {
+	return r.TextureFromImageFilter(data, space, render.FilterLinear)
+}
+
+// TextureFromImageFilter is TextureFromImage with an explicit sampler. Font
+// atlases rasterized at their final size should use render.FilterNearest.
+func (r *Renderer) TextureFromImageFilter(data image.Image, space render.ColorSpace, filter render.TextureFilter) render.Texture {
 	internal := r.textureInternalFormat(space)
-	tex := textureFromImage(data, internal)
+	tex := textureFromImage(data, internal, filter)
 	r.textureSRGB[tex.TextureID()] = internal == int32(gogl.SRGB8_ALPHA8)
 	return tex
 }

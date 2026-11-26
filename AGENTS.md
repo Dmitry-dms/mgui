@@ -44,6 +44,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
 - `docs/MODULE_SPLIT.md` — целевые модули и порядок выноса через `replace`.
 - `docs/EDITOR.md` — управление редактором, горячие клавиши, undo/redo.
+- `docs/FONT_PLAN.md` — план правильной работы со шрифтами и текстом (monospace).
 
 ## Правила
 
@@ -58,6 +59,15 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
    Бэкенд смешивает в линейном пространстве и кодирует кадр в sRGB.
 7. Каждый этап рефакторинга должен сохранять golden-скриншот (или изменение
    должно быть осознанным и зафиксированным).
+8. Атлас UI-шрифта растрируется ровно в целевом кегле (1:1), `FontScale == 1`;
+   начало текста и квады глифов — целые. UI-текст сэмплируется `NEAREST`,
+   coverage-атлас загружается как `render.ColorSpaceLinear` с паддингом ≥ 1 px.
+9. Роли шрифта задаются через `styles.Style`: тело и заголовки — `sans`
+   (Open Sans, заголовки — bold `HeadingFontSize`), поля и значения — `mono`
+   (JetBrains Mono). Размеры: `FontSize`, `MonoFontSize`, `HeadingFontSize`.
+10. Метрики текста берутся только из `fonts.Metrics` (`Ascent`, `Descent`,
+    `LineGap`, `LineHeight`, `CellWidth`); `Measure`, перенос и рендер обязаны
+    использовать один и тот же layout.
 
 ## Golden
 

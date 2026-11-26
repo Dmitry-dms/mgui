@@ -19,8 +19,10 @@ import (
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
+	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/go-gl/gl/v4.2-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
+	"golang.org/x/image/font"
 )
 
 var (
@@ -29,6 +31,9 @@ var (
 	width      = flag.Int("width", 1600, "window width")
 	height     = flag.Int("height", 900, "window height")
 	play       = flag.Bool("play", false, "start in play mode")
+	fontSize   = flag.Int("font-size", 16, "body font size in device pixels")
+	monoSize   = flag.Int("mono-font-size", 16, "monospace font size in device pixels")
+	uiScale    = flag.Float64("ui-scale", 1, "font pixel scale for HiDPI (1 = 100%)")
 )
 
 func init() {
@@ -62,12 +67,24 @@ func main() {
 	defer front.Close()
 
 	uiCtx := ui.NewContext(front)
-	font, err := loadFont()
+	mgr, def, err := loadFonts(front)
 	if err != nil {
 		panic(err)
 	}
-	font.Texture = front.TextureFromImage(font.Image, render.ColorSpaceLinear)
-	uiCtx.AddFont(font)
+	if !def.Texture.IsValid() {
+		def.Texture = front.TextureFromImageFilter(def.Image, render.ColorSpaceLinear, render.FilterNearest)
+	}
+	uiCtx.SetFontManager(mgr)
+	uiCtx.AddFont(def)
+
+	style := styles.DefaultStyle
+	style.FontFamily = "sans"
+	style.MonoFontFamily = "mono"
+	style.FontSize = *fontSize
+	style.MonoFontSize = *monoSize
+	style.HeadingFontSize = *fontSize + 4
+	style.FontScale = 1
+	uiCtx.PushStyle(style)
 
 	store := assets.New("engine/assets", func(path string) (render.Texture, error) {
 		f, err := os.Open(path)
@@ -167,15 +184,55 @@ func main() {
 	application.Run()
 }
 
+// loadFonts registers the bundled UI fonts. Body/headings use Open Sans,
+// fields and values use JetBrains Mono; both are rasterized at whole pixels.
+func loadFonts(front *backendgl.Renderer) (*fonts.Manager, *fonts.Font, error) {
+	scale := float32(*uiScale)
+	if scale <= 0 {
+		scale = 1
+	}
+	mgr := fonts.NewManager()
+	mgr.SetUploader(func(img *image.RGBA, filter render.TextureFilter) render.Texture {
+		return front.TextureFromImageFilter(img, render.ColorSpaceLinear, filter)
+	})
+	mgr.SetHinting(font.HintingFull)
+	mgr.SetFilter(render.FilterNearest)
+	mgr.SetPadding(1)
+	mgr.SetScale(scale)
+	mgr.Register("sans", fonts.WeightRegular, "engine/assets/fonts/sans.ttf")
+	mgr.Register("sans", fonts.WeightBold, "engine/assets/fonts/sans-bold.ttf")
+	mgr.Register("mono", fonts.WeightRegular, "engine/assets/fonts/JetBrainsMono-Regular.ttf")
+	mgr.Register("mono", fonts.WeightBold, "engine/assets/fonts/JetBrainsMono-Bold.ttf")
+	mgr.SetFallbacks("sans", "mono")
+
+	def := mgr.Font("sans", fonts.WeightRegular, *fontSize)
+	if def == nil {
+		var err error
+		def, err = loadFont()
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return mgr, def, nil
+}
+
 func loadFont() (*fonts.Font, error) {
 	candidates := []string{
-		"C:/Windows/Fonts/times.ttf",
-		"C:/Windows/Fonts/arial.ttf",
 		"engine/assets/fonts/sans.ttf",
+		"C:/Windows/Fonts/arial.ttf",
+		"C:/Windows/Fonts/times.ttf",
 	}
 	for _, path := range candidates {
 		if _, err := os.Stat(path); err == nil {
-			return fonts.NewFont(path, 17, 157, 32, 256), nil
+			return fonts.Load(fonts.Options{
+				Path:    path,
+				SizePx:  *fontSize,
+				Hinting: font.HintingFull,
+				Padding: 1,
+				Filter:  render.FilterNearest,
+				Family:  "sans",
+				Weight:  fonts.WeightRegular,
+			})
 		}
 	}
 	return nil, fmt.Errorf("no TTF font found")

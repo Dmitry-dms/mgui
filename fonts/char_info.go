@@ -8,6 +8,11 @@ const (
 	CharNotFound = -25
 )
 
+// CharInfo describes one rasterized glyph. All sizes are device pixels.
+//
+// SrcX/SrcY are the top-left corner of the glyph in the top-down atlas image.
+// Width/Height are the bitmap size, while Advance is the full pen advance
+// (left bearing + ink + right bearing) used by layout.
 type CharInfo struct {
 	SrcX, SrcY                int
 	Width, Height, Advance    int
@@ -17,14 +22,20 @@ type CharInfo struct {
 	Rune                      rune
 }
 
-func (c *CharInfo) calcTexCoords(fontWidth, fontHeight int) {
-	x0 := float32(c.SrcX) / float32(fontWidth)
-	x1 := (float32(c.SrcX) + float32(c.Width)) / float32(fontWidth)
-	y0 := float32(c.SrcY) / float32(fontHeight)
-	y1 := (float32(c.SrcY) - float32(c.Height)) / float32(fontHeight)
+// calcTexCoords stores UVs so that TexCoords[0] is the bottom edge and
+// TexCoords[1] is the top edge in renderer space. The atlas image is top-down,
+// which is why the vertical edges are swapped here.
+func (c *CharInfo) calcTexCoords(atlasWidth, atlasHeight int) {
+	if atlasWidth <= 0 || atlasHeight <= 0 {
+		return
+	}
+	x0 := float32(c.SrcX) / float32(atlasWidth)
+	x1 := float32(c.SrcX+c.Width) / float32(atlasWidth)
+	vTop := float32(c.SrcY) / float32(atlasHeight)
+	vBottom := float32(c.SrcY+c.Height) / float32(atlasHeight)
 
-	c.TexCoords[0] = utils.Vec2{X: x0, Y: y0}
-	c.TexCoords[1] = utils.Vec2{X: x1, Y: y1}
+	c.TexCoords[0] = utils.Vec2{X: x0, Y: vBottom}
+	c.TexCoords[1] = utils.Vec2{X: x1, Y: vTop}
 }
 
 func (f *Font) GetCharacter(chr rune) *CharInfo {

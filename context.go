@@ -126,7 +126,8 @@ type UiContext struct {
 	StyleChanged       bool
 
 	//fonts
-	font *fonts.Font
+	font        *fonts.Font
+	fontManager *fonts.Manager
 
 	globalBuffer *draw.CmdBuffer
 	frameBuffer  render.DrawList
@@ -178,6 +179,15 @@ func NewContext(frontRenderer UiRenderer) *UiContext {
 func (c *UiContext) AddFont(font *fonts.Font) {
 	c.font = font
 }
+
+// SetFontManager installs a font manager. Text roles (body, mono, headings)
+// are then resolved per widget from the style and WidgetOption overrides.
+func (c *UiContext) SetFontManager(m *fonts.Manager) {
+	c.fontManager = m
+}
+
+// FontManager returns the installed font manager, or nil.
+func (c *UiContext) FontManager() *fonts.Manager { return c.fontManager }
 
 func (c *UiContext) AddRenderer(frontRenderer UiRenderer) {
 	c.renderer = frontRenderer

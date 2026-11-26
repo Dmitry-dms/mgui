@@ -7,15 +7,19 @@ import (
 
 type Text struct {
 	baseWidget
-	Message      string
-	CurrentColor [4]float32
-	Chars        []fonts.CombinedCharInfo // Slice of all chars. It calculates only when Message changes. Is used in draw package.
-	Flag         TextFlag
-	Lines        []fonts.TextLine // Lines of text, each Line contains its own Chars. Used when user selects texts.
+	Message string
+	// SourceMessage is the caller's string before wrapping. TextEX uses it to
+	// avoid re-wrapping already-laid-out multiline text every frame.
+	SourceMessage string
+	CurrentColor  [4]float32
+	Chars         []fonts.CombinedCharInfo // Slice of all chars. It calculates only when Message changes. Is used in draw package.
+	Flag          TextFlag
+	Lines         []fonts.TextLine // Lines of text, each Line contains its own Chars. Used when user selects texts.
 
 	Size    int
 	Padding int
 	Scale   float32
+	Font    *fonts.Font
 
 	StartInd, StartLine int
 	EndInd, EndLine     int
@@ -50,15 +54,29 @@ func NewText(id, text string, x, y float32, font *fonts.Font, style *styles.Styl
 		},
 		CurrentColor: style.TextColor,
 		Size:         style.TextSize,
-		Padding:      style.TextPadding * int(style.FontScale),
-		Scale:        style.FontScale,
+		Padding:      style.TextPadding,
+		Scale:        1,
+		Font:         font,
 		Flag:         flag,
-		Editor:       NewEditor(font, style.FontScale),
+		Editor:       NewEditor(font, 1),
 	}
 	t.Editor.InsertText(text)
 	t.SetWH(t.Editor.TextWidth, t.Editor.TextHeight)
 	t.boundingBox = [4]float32{x, y, t.Editor.TextWidth, t.Editor.TextHeight + float32(style.TextPadding)}
+	t.SourceMessage = text
 	return &t
+}
+
+// SetFont switches the layout font and re-flows the current message.
+func (t *Text) SetFont(f *fonts.Font) {
+	if f == nil || t.Font == f {
+		return
+	}
+	t.Font = f
+	t.Editor.SetFont(f)
+	width, height := t.Editor.ReplaceBuffer(t.Message)
+	t.SetWH(width, height)
+	t.ToggleUpdate()
 }
 
 func (t *Text) UpdatePosition(pos [4]float32) {

@@ -702,7 +702,8 @@ func TestTextInputMouseSelectionReplacedByTyping(t *testing.T) {
 	b := w.BoundingBox()
 
 	// Drag across the input to select, then type to replace the selection.
-	h.Click(b[0]+5, b[1]+8)
+	// Click inside the first cell (before its midpoint) so the anchor is 0.
+	h.Click(b[0]+1, b[1]+8)
 	h.Frame(draw)
 	h.Move(b[0]+b[2]-5, b[1]+8)
 	h.Frame(draw)

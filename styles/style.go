@@ -25,7 +25,16 @@ type Style struct {
 	TextColor   [4]float32
 	TextSize    int
 	TextPadding int
-	FontScale   float32
+	// FontScale is deprecated: atlases are rasterized at the target size.
+	FontScale float32
+
+	// Font roles. Families are resolved by UiContext's fonts.Manager.
+	FontFamily      string
+	MonoFontFamily  string
+	FontSize        int
+	MonoFontSize    int
+	HeadingFontSize int
+	HeadingFontBold bool
 
 	//slider
 	SliderColor    [4]float32
@@ -61,11 +70,17 @@ var (
 		TextColor:        [4]float32{5, 134, 222, 1},
 		TextSize:         20,
 		//TextPadding:      10,
+		FontFamily:            "sans",
+		MonoFontFamily:        "mono",
+		FontSize:              16,
+		MonoFontSize:          16,
+		HeadingFontSize:       20,
+		HeadingFontBold:       true,
 		SliderColor:           [4]float32{231, 240, 162, 0.8},
 		SliderBtnColor:        [4]float32{0, 0, 0, 1},
 		SliderHeight:          10,
 		SliderBtnWidth:        20,
-		FontScale:             0.8,
+		FontScale:             1,
 		TabBtnColor:           [4]float32{44, 81, 132, 1},
 		TabBtnActiveColor:     [4]float32{51, 105, 173, 1},
 		WidgSpaceDividerColor: [4]float32{70, 70, 79, 1},

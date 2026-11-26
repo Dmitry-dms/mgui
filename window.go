@@ -12,6 +12,7 @@ import (
 
 	//"github.com/Dmitry-dms/moon/pkg/gogl"
 	"github.com/Dmitry-dms/mgui/draw"
+	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
@@ -579,7 +580,7 @@ func (c *UiContext) TextButton(id string, msg string) bool {
 
 	txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
 
-	c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
+	c.DrawText(x+padding.Left, y+padding.Top, txt, c.textTexture(txt), buffer, clip)
 	return clicked
 }
 
@@ -622,7 +623,7 @@ func (c *UiContext) DragFloat(id string, v *float32, speed, min, max float32) {
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, btn)
 	c.dragBlockRectsNext = append(c.dragBlockRectsNext, utils.NewRect(x, y, width, height))
 	c.DrawButton(x, y, btn, buffer, clip)
-	c.drawButtonLabel(id, fmt.Sprintf("%.2f", *v), x, y, width, height, buffer, clip)
+	c.drawButtonLabel(id, fmt.Sprintf("%.2f", *v), x, y, width, height, buffer, clip, Mono())
 }
 
 // DragFloat2 draws two DragFloat fields stacked vertically.
@@ -807,26 +808,103 @@ func wrap(msg string, wrapLength int) string {
 // If the length of the word more than border, its chars will be moved to the next line.
 // |the quick brown fox jum|
 // |ps over the lazy dog   |
-func (c *UiContext) FitTextToWidth(x, w float32, msg string) string {
+func (c *UiContext) FitTextToWidth(_, w float32, msg string) string {
+	return fitTextToWidth(c.resolveTextFont(widgetOptions{}), w, msg)
+}
+
+func fitTextToWidth(f *fonts.Font, w float32, msg string) string {
+	if f == nil || w <= 0 {
+		return msg
+	}
 	r := []rune(msg)
 	sb := strings.Builder{}
 	sb.Grow(len(r))
-	var dw float32 = 0
+	var dw float32
 	for _, l := range r {
-		char := c.font.GetCharacter(l)
-		if x+dw+float32(char.Advance) < x+w {
-			dw += float32(char.Advance)
-			sb.Write([]byte(string(l)))
-		} else {
+		if l == '\n' {
 			dw = 0
-			sb.Write([]byte(string('\n')))
+			sb.WriteRune('\n')
+			continue
+		}
+		char := f.GetCharacter(l)
+		if char == nil {
+			continue
+		}
+		if dw+float32(char.Advance) < w {
+			dw += float32(char.Advance)
+			sb.WriteRune(l)
+		} else {
+			dw = float32(char.Advance)
+			sb.WriteRune('\n')
 			// Do not let to create space at the new line
 			if l != ' ' {
-				sb.Write([]byte(string(l)))
+				sb.WriteRune(l)
 			}
 		}
 	}
 	return sb.String()
+}
+
+// wrapToWidth breaks text into lines using real font advances. It prefers
+// spaces and only hard-breaks a word that alone does not fit.
+func wrapToWidth(f *fonts.Font, width float32, msg string) string {
+	if f == nil || width <= 0 {
+		return msg
+	}
+	var out strings.Builder
+	paragraphs := strings.Split(msg, "\n")
+	for pi, paragraph := range paragraphs {
+		if pi > 0 {
+			out.WriteByte('\n')
+		}
+		runes := []rune(paragraph)
+		start := 0
+		for start < len(runes) {
+			var lineWidth float32
+			end := start
+			prev := rune(-1)
+			lastSpace := -1
+			for end < len(runes) {
+				r := runes[end]
+				char := f.GetCharacter(r)
+				if char == nil {
+					end++
+					continue
+				}
+				advance := float32(char.Advance)
+				if prev >= 0 {
+					advance += float32(f.Kern(prev, r))
+				}
+				if end > start && lineWidth+advance > width {
+					break
+				}
+				lineWidth += advance
+				if r == ' ' {
+					lastSpace = end
+				}
+				prev = r
+				end++
+			}
+			if end >= len(runes) {
+				out.WriteString(string(runes[start:]))
+				break
+			}
+			breakAt := end
+			if lastSpace > start {
+				breakAt = lastSpace
+			}
+			if breakAt <= start {
+				breakAt = start + 1
+			}
+			out.WriteString(string(runes[start:breakAt]))
+			out.WriteByte('\n')
+			start = breakAt
+			for start < len(runes) && runes[start] == ' ' {
+				start++
+			}
+		}
+	}
+	return out.String()
 }
 
 func (c *UiContext) ClearTextSelection(wnd *Window) {
@@ -836,12 +914,21 @@ func (c *UiContext) ClearTextSelection(wnd *Window) {
 	wnd.textRegions = []utils.Rect{}
 }
 
-func (c *UiContext) InputTextEX(ws *WidgetSpace, wnd *Window, id string, inputMsg string, inpmsg *string, key GuiKey, flag widgets.TextFlag) (txt *widgets.Text, x, y float32, isRow, outOfWs bool) {
+func (c *UiContext) InputTextEX(ws *WidgetSpace, wnd *Window, id string, inputMsg string, inpmsg *string, key GuiKey, flag widgets.TextFlag, opts ...WidgetOption) (txt *widgets.Text, x, y float32, isRow, outOfWs bool) {
+	o := widgetOptions{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	font := c.resolveTextFont(o)
 	txt = c.getWidget(id, func() widgets.Widget {
-		txt = widgets.NewText(id, *inpmsg, ws.cursorX, ws.cursorY, c.font, c.CurrentStyle, flag)
+		txt = widgets.NewText(id, *inpmsg, ws.cursorX, ws.cursorY, font, c.CurrentStyle, flag)
 		txt.Updated = true
 		return txt
 	}).(*widgets.Text)
+	if font != nil && txt.Font != font {
+		txt.SetFont(font)
+		txt.ToggleUpdate()
+	}
 
 	x, y, isRow, outOfWs = c.WidgetEX(ws, txt.Width(), txt.Height())
 
@@ -922,7 +1009,7 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 	ws := c.subWidgetSpaceHelperWithBackground(wnd, wnd.buffer, id, x, y, w, h, 0, 0, softGreen, draw.StraightCorners, Scrollable|FitWidth, func() {
 		currWs := wnd.currentWidgetSpace
 		msg, key := c.getTextInput()
-		txtTmp, x, y, isRow, out := c.InputTextEX(currWs, wnd, id, msg, message, key, widgets.Editable|Selectable)
+		txtTmp, x, y, isRow, out := c.InputTextEX(currWs, wnd, id, msg, message, key, widgets.Editable|Selectable, Mono())
 		if out {
 			return
 		} else {
@@ -930,8 +1017,13 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 		}
 		txt = txtTmp
 
+		// A single line of text is centered in the field height, so fields keep
+		// their designed size while the text follows the font metrics.
+		if h > txt.Height() {
+			y += (h - txt.Height()) / 2
+		}
 		clip, buffer := currWs.UpdateWidgetPosition(x, y, isRow, wnd, txt)
-		c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
+		c.DrawText(x, y, txt, c.textTexture(txt), buffer, clip)
 		if c.FocusedTextInput == txt {
 			cx, cy, cw, ch := txt.Editor.CursorPos()
 			c.DrawRect(buffer, id+"-caret", x+cx, y+cy, cw, ch, c.CurrentStyle.TextColor)
@@ -962,14 +1054,14 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 }
 
 // TextWrapped draws text wrapped to width using word splitting.
-func (c *UiContext) TextWrapped(id string, width float32, msg string, flag widgets.TextFlag) {
+func (c *UiContext) TextWrapped(id string, width float32, msg string, flag widgets.TextFlag, opts ...WidgetOption) {
 	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
-	txt, x, y, isRow, out := c.TextEX(ws, id, msg, width, flag|widgets.SplitWords)
+	txt, x, y, isRow, out := c.textEX(ws, id, msg, width, flag|widgets.SplitWords, opts...)
 	if out {
 		return
 	}
@@ -985,17 +1077,17 @@ func (c *UiContext) TextWrapped(id string, width float32, msg string, flag widge
 	}
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 
-	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
+	c.DrawText(x, y, txt, c.textTexture(txt), buffer, clip)
 	buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
 }
 
-func (c *UiContext) TextFitted(id string, w float32, msg string) {
+func (c *UiContext) TextFitted(id string, w float32, msg string, opts ...WidgetOption) {
 	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
-	txt, x, y, isRow, out := c.TextEX(ws, id, msg, w, Selectable|widgets.SplitWords)
+	txt, x, y, isRow, out := c.textEX(ws, id, msg, w, Selectable|widgets.SplitWords, opts...)
 	if out {
 		return
 	}
@@ -1007,7 +1099,7 @@ func (c *UiContext) TextFitted(id string, w float32, msg string) {
 	}
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 
-	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
+	c.DrawText(x, y, txt, c.textTexture(txt), buffer, clip)
 }
 
 func (wnd *Window) DefaultClip() draw.ClipRectCompose {
@@ -1051,28 +1143,100 @@ func (c *UiContext) WidgetEX(ws *WidgetSpace, w, h float32) (x, y float32, isRow
 }
 
 func (c *UiContext) TextEX(ws *WidgetSpace, id string, msg string, newWidth float32, flag widgets.TextFlag) (txt *widgets.Text, x, y float32, isRow, outOfWs bool) {
+	return c.textEX(ws, id, msg, newWidth, flag)
+}
+
+func (c *UiContext) textEX(ws *WidgetSpace, id string, msg string, newWidth float32, flag widgets.TextFlag, opts ...WidgetOption) (txt *widgets.Text, x, y float32, isRow, outOfWs bool) {
+	o := widgetOptions{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	font := c.resolveTextFont(o)
+
 	txt = c.getWidget(id, func() widgets.Widget {
-		txt := widgets.NewText(id, msg, ws.cursorX, ws.cursorY, c.font, c.CurrentStyle, flag)
+		txt := widgets.NewText(id, msg, ws.cursorX, ws.cursorY, font, c.CurrentStyle, flag)
 		txt.Updated = true
 		return txt
 	}).(*widgets.Text)
+
+	fontChanged := false
+	if font != nil && txt.Font != font {
+		txt.SetFont(font)
+		fontChanged = true
+	}
+
 	x, y, isRow, outOfWs = c.WidgetEX(ws, txt.Width(), txt.Height())
 
-	if newWidth != 0 && txt.LastWidth != newWidth || txt.Message != msg {
+	if txt.SourceMessage != msg || fontChanged || (newWidth != 0 && txt.LastWidth != newWidth) {
 		txt.ToggleUpdate()
-		if txt.Flag&widgets.SplitChars != 0 {
-			msg = c.FitTextToWidth(txt.BoundingBox()[0], newWidth, msg)
-		} else if txt.Flag&widgets.SplitWords != 0 {
-			numChars := int(math.Floor(float64(newWidth / c.font.XCharAdvance())))
-			msg = wrap(msg, numChars)
+		laidOut := msg
+		if flag&widgets.SplitChars != 0 {
+			laidOut = fitTextToWidth(font, newWidth, msg)
+		} else if flag&widgets.SplitWords != 0 {
+			laidOut = wrapToWidth(font, newWidth, msg)
 		}
-		//txt.Editor.Scale = c.CurrentStyle.FontScale
-		width, height := txt.Editor.ReplaceBuffer(msg)
-		txt.Message = msg
+		width, height := txt.Editor.ReplaceBuffer(laidOut)
+		txt.Message = laidOut
+		txt.SourceMessage = msg
 		txt.SetWH(width, height)
 		txt.LastWidth = newWidth
 	}
 	return
+}
+
+// resolveTextFont maps style defaults and per-widget options to a font.
+func (c *UiContext) resolveTextFont(o widgetOptions) *fonts.Font {
+	style := c.CurrentStyle
+	family := o.fontFamily
+	size := o.fontSize
+	weight := o.fontWeight
+	if weight == "" {
+		weight = fonts.WeightRegular
+	}
+	if family == "" {
+		if o.mono {
+			if style != nil {
+				family = style.MonoFontFamily
+			}
+			if family == "" {
+				family = "mono"
+			}
+		} else {
+			if style != nil {
+				family = style.FontFamily
+			}
+			if family == "" {
+				family = "sans"
+			}
+		}
+	}
+	if size <= 0 && style != nil {
+		if o.mono {
+			size = style.MonoFontSize
+		} else {
+			size = style.FontSize
+		}
+	}
+	if size <= 0 {
+		size = 16
+	}
+	if c.fontManager != nil {
+		if f := c.fontManager.Font(family, weight, size); f != nil {
+			return f
+		}
+	}
+	return c.font
+}
+
+// textTexture returns the atlas texture of the text's font.
+func (c *UiContext) textTexture(txt *widgets.Text) render.Texture {
+	if txt != nil && txt.Font != nil && txt.Font.Texture.IsValid() {
+		return txt.Font.Texture
+	}
+	if c.font != nil {
+		return c.font.Texture
+	}
+	return emptyTexture
 }
 
 func (c *UiContext) ImageEX(ws *WidgetSpace, id string, w, h float32, texture render.Texture, clr [4]float32) (img *widgets.Image, x, y float32, isRow, outOfWs bool) {
@@ -1255,14 +1419,14 @@ func (c *UiContext) ImageAspect(id string, w, h float32, texture render.Texture)
 	return clicked
 }
 
-func (c *UiContext) Text(id string, msg string, flag widgets.TextFlag) {
+func (c *UiContext) Text(id string, msg string, flag widgets.TextFlag, opts ...WidgetOption) {
 	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
-	txt, x, y, isRow, out := c.TextEX(ws, id, msg, 0, flag)
+	txt, x, y, isRow, out := c.textEX(ws, id, msg, 0, flag, opts...)
 
 	if out {
 		return
@@ -1277,7 +1441,7 @@ func (c *UiContext) Text(id string, msg string, flag widgets.TextFlag) {
 	}
 	clip, buffer := ws.UpdateWidgetPosition(x, y, isRow, wnd, txt)
 
-	c.DrawText(x, y, txt, c.font.Texture, buffer, clip)
+	c.DrawText(x, y, txt, c.textTexture(txt), buffer, clip)
 	buffer.SeparateBuffer(emptyTexture, clip, render.PipelineImage)
 }
 
@@ -1289,37 +1453,51 @@ func (c *UiContext) DrawText(x, y float32, txt *widgets.Text, texture render.Tex
 	buffer.SendToBuffer(txt.Vertices, txt.Indices)
 	// TODO(@Dmitry-dms): Is there a way to place all text widgets on screen in 1 draw call? However, we may lose the ability to trim the text within the boundaries.
 	opts := draw.BatchOptions{}
-	if c.font.Type == "msdf" {
-		opts.ScreenPxRange = c.font.ScreenPxRange()
+	font := txt.Font
+	if font == nil {
+		font = c.font
 	}
-	buffer.SeparateBufferWith(texture, clip, c.textPipeline(), opts)
+	if font != nil && font.Type == "msdf" {
+		opts.ScreenPxRange = font.ScreenPxRange()
+	}
+	if font != nil && font.Texture.IsValid() {
+		texture = font.Texture
+	}
+	buffer.SeparateBufferWith(texture, clip, c.textPipelineFor(font), opts)
 }
 
 // textPipeline maps the loaded font type to the render pipeline.
 func (c *UiContext) textPipeline() render.PipelineID {
-	if c.font.Type == "msdf" {
+	return c.textPipelineFor(c.font)
+}
+
+func (c *UiContext) textPipelineFor(font *fonts.Font) render.PipelineID {
+	if font != nil && font.Type == "msdf" {
 		return render.PipelineMSDFText
 	}
 	return render.PipelineBitmapText
 }
 
 // textGlyphs converts laid-out characters into neutral draw.Glyph quads.
-// This keeps the draw package free of widgets and fonts.
+// This keeps the draw package free of widgets and fonts. The text origin is
+// snapped once, so every glyph quad stays on the pixel grid.
 func (c *UiContext) textGlyphs(txt *widgets.Text, x, y float32) []draw.Glyph {
 	chars := txt.Editor.CharsInfo
 	glyphs := make([]draw.Glyph, 0, len(chars))
-	yFlipped := c.io.DisplaySize.Y - y
+	originX := float32(math.Round(float64(x)))
+	originY := float32(math.Round(float64(y)))
+	yFlipped := c.io.DisplaySize.Y - originY
 
 	for _, ch := range chars {
 		info := ch.Info
-		if info == nil {
+		if info == nil || info.Width <= 0 || info.Height <= 0 {
 			continue
 		}
 		glyphs = append(glyphs, draw.Glyph{
-			X:     x + ch.Xpos,
+			X:     originX + ch.Xpos,
 			Y:     yFlipped - ch.Ypos,
-			W:     txt.Scale * float32(info.Width),
-			H:     txt.Scale * float32(info.Height),
+			W:     float32(info.Width),
+			H:     float32(info.Height),
 			U0:    info.TexCoords[0].X,
 			V0:    info.TexCoords[0].Y,
 			U1:    info.TexCoords[1].X,
@@ -1448,7 +1626,7 @@ func (c *UiContext) TreeNode(id string, msg string, widgFunc func()) bool {
 
 	txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
 
-	c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
+	c.DrawText(x+padding.Left, y+padding.Top, txt, c.textTexture(txt), buffer, clip)
 	if btn.IsActive {
 		x += 50 // TODO(@Dmitry-dms): remove this literal
 		childWs := c.subWidgetSpaceHelper(wnd, wnd.buffer, id, x, y+btn.Height(), 0, 0, NotScrollable|Resizable, widgFunc)
@@ -1505,6 +1683,12 @@ type widgetOptions struct {
 	width, height float32
 	color         [4]float32
 	hasColor      bool
+
+	fontFamily string
+	fontSize   int
+	fontWeight fonts.Weight
+	mono       bool
+	hasFont    bool
 }
 
 // Label adds a text label (currently used by Button).
@@ -1522,6 +1706,38 @@ func Color(clr [4]float32) WidgetOption {
 	return func(o *widgetOptions) {
 		o.color = clr
 		o.hasColor = true
+	}
+}
+
+// FontFamily selects a font family registered in UiContext's font manager.
+func FontFamily(family string) WidgetOption {
+	return func(o *widgetOptions) {
+		o.fontFamily = family
+		o.hasFont = true
+	}
+}
+
+// FontSize sets the text size in device pixels for this widget.
+func FontSize(sizePx int) WidgetOption {
+	return func(o *widgetOptions) {
+		o.fontSize = sizePx
+		o.hasFont = true
+	}
+}
+
+// Bold selects the bold weight of the current font family.
+func Bold() WidgetOption {
+	return func(o *widgetOptions) {
+		o.fontWeight = fonts.WeightBold
+		o.hasFont = true
+	}
+}
+
+// Mono selects the monospace role (fields and numeric values).
+func Mono() WidgetOption {
+	return func(o *widgetOptions) {
+		o.mono = true
+		o.hasFont = true
 	}
 }
 
@@ -1567,15 +1783,25 @@ func (c *UiContext) Button(id string, opts ...WidgetOption) bool {
 }
 
 // drawButtonLabel draws a centered label without advancing the layout cursor.
-func (c *UiContext) drawButtonLabel(id, label string, x, y, w, h float32, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
+func (c *UiContext) drawButtonLabel(id, label string, x, y, w, h float32, buffer *draw.CmdBuffer, clip draw.ClipRectCompose, opts ...WidgetOption) {
 	txtID := id + "-label"
+	o := widgetOptions{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	font := c.resolveTextFont(o)
 	txt := c.getWidget(txtID, func() widgets.Widget {
-		return widgets.NewText(txtID, label, x, y, c.font, c.CurrentStyle, DefaultTextFlag)
+		return widgets.NewText(txtID, label, x, y, font, c.CurrentStyle, DefaultTextFlag)
 	}).(*widgets.Text)
+	if font != nil && txt.Font != font {
+		txt.SetFont(font)
+		txt.ToggleUpdate()
+	}
 
-	if txt.Message != label {
+	if txt.SourceMessage != label {
 		width, height := txt.Editor.ReplaceBuffer(label)
 		txt.Message = label
+		txt.SourceMessage = label
 		txt.SetWH(width, height)
 		txt.ToggleUpdate()
 	}
@@ -1584,7 +1810,7 @@ func (c *UiContext) drawButtonLabel(id, label string, x, y, w, h float32, buffer
 	tx := x + (w-txt.Width())/2
 	ty := y + (h-txt.Height())/2
 	txt.UpdatePosition([4]float32{tx, ty, txt.Width(), txt.Height()})
-	c.DrawText(tx, ty, txt, c.font.Texture, buffer, clip)
+	c.DrawText(tx, ty, txt, c.textTexture(txt), buffer, clip)
 }
 
 func (wnd *Window) addCursor(width, height float32) {
@@ -1651,7 +1877,7 @@ func (c *UiContext) Selection(id string, index *int, data []string, arrowBtn ren
 
 			txtClip := wnd.DefaultClip()
 			txtClip.ClipRect[2] = txtClip.ClipRect[2] - img.Width()
-			c.DrawText(originX+padding.Left, originY+padding.Top, txt, c.font.Texture, wnd.buffer, txtClip)
+			c.DrawText(originX+padding.Left, originY+padding.Top, txt, c.textTexture(txt), wnd.buffer, txtClip)
 
 			if clicked {
 				s.Opened = true
@@ -1680,7 +1906,7 @@ func (c *UiContext) Selection(id string, index *int, data []string, arrowBtn ren
 
 			txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
 
-			c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
+			c.DrawText(x+padding.Left, y+padding.Top, txt, c.textTexture(txt), buffer, clip)
 		}
 	})
 }
@@ -1978,7 +2204,7 @@ func (c *UiContext) TabBar(id string, width, height float32, widgFunc func()) {
 				clip, buffer := cr.UpdateWidgetPosition(x, y, isRow, wnd, btn)
 				padding := c.CurrentStyle.Padding
 				txt.UpdatePosition([4]float32{x + padding.Left, y + padding.Top, txt.Width(), txt.Height()})
-				c.DrawText(x+padding.Left, y+padding.Top, txt, c.font.Texture, buffer, clip)
+				c.DrawText(x+padding.Left, y+padding.Top, txt, c.textTexture(txt), buffer, clip)
 
 				row, _ := cr.getCurrentRow()
 				if i != len(tab.Bars)-1 {
@@ -2062,6 +2288,28 @@ func (c *UiContext) Row(id string, align widgets.RowAlign, widgFunc func(), opts
 // TODO: improve this algorithm
 // TODO: add upstring selection with several Text widgets. Today, works only downstring selection
 func (c *UiContext) solveTextSelection(wnd *Window) {
+	// The drag endpoint follows the pointer even after it leaves the text
+	// widget, which is the standard selection behaviour. Pick the selectable
+	// text under the pointer once, and fall back to the anchor text when the
+	// pointer is outside every text (clamped to the edge by IndexAt).
+	var endpointText *widgets.Text
+	if c.SelectedTextStart != nil {
+		for _, t := range wnd.VisibleTexts {
+			if t.Flag&Selectable == 0 {
+				continue
+			}
+			if c.FocusedTextInput != nil && t != c.FocusedTextInput {
+				continue
+			}
+			if utils.PointInRect(c.io.MousePos, utils.NewRectS(t.BoundingBox())) {
+				endpointText = t
+			}
+		}
+		if endpointText == nil {
+			endpointText = c.SelectedTextStart
+		}
+	}
+
 	// Iterate through all visible texts on the screen
 	for _, t := range wnd.VisibleTexts {
 		if t.Flag&Selectable == 0 {
@@ -2074,26 +2322,29 @@ func (c *UiContext) solveTextSelection(wnd *Window) {
 				continue
 			}
 		}
-		if c.hoverBehavior(wnd, utils.NewRectS(t.BoundingBox())) {
+		b := t.BoundingBox()
+		// If we don't have a selected text yet, place a cursor to it
+		if c.hoverBehavior(wnd, utils.NewRectS(b)) && c.io.MouseClicked[0] {
 			c.dragBehavior(wnd.outerRect, &wnd.capturedTextSelection)
-			b := t.BoundingBox()
-			// If we don't have a selected text yet, place a cursor to it
-			if c.io.MouseClicked[0] {
-				x := c.io.dragStarted.X - b[0]
-				y := c.io.dragStarted.Y - b[1]
+			x := c.io.dragStarted.X - b[0]
+			y := c.io.dragStarted.Y - b[1]
 
-				t.StartInd = t.Editor.IndexAt(x, y)
-				t.Editor.Selection = true
-				t.Editor.StartSelection(t.StartInd)
-				c.SelectedTextStart = t
-				// Do not reuse the endpoint of a previous selection:
-				// otherwise the first frame of a new selection spans
-				// from the new anchor to the old endpoint.
-				c.SelectedTextEnd = nil
-				wnd.textRegions = wnd.textRegions[:0]
+			t.StartInd = t.Editor.IndexAt(x, y)
+			t.Editor.Selection = true
+			t.Editor.StartSelection(t.StartInd)
+			c.SelectedTextStart = t
+			// Do not reuse the endpoint of a previous selection:
+			// otherwise the first frame of a new selection spans
+			// from the new anchor to the old endpoint.
+			c.SelectedTextEnd = nil
+			wnd.textRegions = wnd.textRegions[:0]
+			continue
+		}
 
-				// If text start was founded, drag delta helps to find boundaries of selected texts
-			} else if c.SelectedTextStart != nil && wnd.capturedTextSelection {
+		// If text start was founded, drag delta helps to find boundaries of selected texts
+		if endpointText == t && c.SelectedTextStart != nil {
+			c.dragBehavior(wnd.outerRect, &wnd.capturedTextSelection)
+			if wnd.capturedTextSelection {
 				x := c.io.dragStarted.X + c.io.dragDelta.X - b[0]
 				y := c.io.dragStarted.Y + c.io.dragDelta.Y - b[1]
 

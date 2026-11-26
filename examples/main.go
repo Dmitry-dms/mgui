@@ -12,6 +12,7 @@ import (
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
 	"github.com/go-gl/gl/v4.2-core/gl"
+	"golang.org/x/image/font"
 	"image"
 	"image/png"
 	"math/rand"
@@ -39,7 +40,7 @@ var spriteSheet *sprite_packer.SpriteSheet
 var (
 	screenshotPath   = flag.String("screenshot", "", "render a few frames, save a PNG screenshot to this path and exit")
 	screenshotFrames = flag.Int("frames", 30, "number of frames to render before taking the screenshot")
-	fontPathFlag     = flag.String("font", "", "path to a TTF font (default: examples/assets/font.ttf, then C:/Windows/Fonts/times.ttf)")
+	fontPathFlag     = flag.String("font", "", "path to a TTF font (default: engine/assets/fonts/sans.ttf, then C:/Windows/Fonts/times.ttf)")
 	windowWidth      = flag.Int("width", 1280, "window width")
 	windowHeight     = flag.Int("height", 720, "window height")
 )
@@ -146,10 +147,21 @@ func initSpritePackerFont(fontPath string, size int) {
 	app.AddFont(font)
 }
 func initTtfFont(gpu *backendgl.Renderer, fontPath string, size int) {
-	font := fonts.NewFont(fontPath, size, 157, 32, 256)
-	font.Texture = gpu.TextureFromImage(font.Image, render.ColorSpaceLinear)
-	font.Type = "bitmap"
-	app.AddFont(font)
+	f, err := fonts.Load(fonts.Options{
+		Path:    fontPath,
+		SizePx:  size,
+		Hinting: font.HintingFull,
+		Padding: 1,
+		Filter:  render.FilterNearest,
+		Family:  "sans",
+		Weight:  fonts.WeightRegular,
+	})
+	if err != nil {
+		panic(err)
+	}
+	f.Texture = gpu.TextureFromImageFilter(f.Image, render.ColorSpaceLinear, render.FilterNearest)
+	f.Type = "bitmap"
+	app.AddFont(f)
 }
 
 func initializeFont(gpu *backendgl.Renderer, fontPath string, size int) {
@@ -157,9 +169,9 @@ func initializeFont(gpu *backendgl.Renderer, fontPath string, size int) {
 	//initMsdfFont(gpu, fontPath, size)
 
 	// Example of initializing font from [SpritePacker]
-	initSpritePackerFont(fontPath, size)
+	//initSpritePackerFont(fontPath, size)
 	// Example of initializing basic bitmap font from ttf
-	//initTtfFont(gpu, fontPath, size)
+	initTtfFont(gpu, fontPath, size)
 }
 
 var tex render.Texture
@@ -251,12 +263,12 @@ func main() {
 
 	fontPath := *fontPathFlag
 	if fontPath == "" {
-		fontPath = "examples/assets/font.ttf"
+		fontPath = "engine/assets/fonts/sans.ttf"
 		if _, statErr := os.Stat(fontPath); statErr != nil {
 			fontPath = "C:/Windows/Fonts/times.ttf"
 		}
 	}
-	fontSize := 40
+	fontSize := 16
 
 	spriteSheet, err = sprite_packer.GetSpriteSheetFromFile("examples/assets/atlas.json", "examples/assets/debug.png")
 	if err != nil {

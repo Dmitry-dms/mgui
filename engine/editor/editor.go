@@ -1326,9 +1326,18 @@ var (
 	hierarchyLockedColor    = mgl32.Vec4{160, 80, 80, 1}
 )
 
+// heading draws a panel title with the style's heading size and bold weight.
+func heading(c *ui.UiContext, id, text string) {
+	opts := []ui.WidgetOption{ui.Bold()}
+	if c.CurrentStyle != nil && c.CurrentStyle.HeadingFontSize > 0 {
+		opts = append(opts, ui.FontSize(c.CurrentStyle.HeadingFontSize))
+	}
+	c.Text(id, text, ui.DefaultTextFlag, opts...)
+}
+
 func (e *Editor) drawHierarchy(c *ui.UiContext) {
 	c.BeginWindow("Hierarchy", &e.openHierarchy)
-	c.Text("hierarchy-title", "Scene objects", ui.DefaultTextFlag)
+	heading(c, "hierarchy-title", "Scene objects")
 	c.TextInput("hierarchy-filter", 260, 30, &e.hierarchyFilter)
 	c.Row("hierarchy-tools", widgets.NoAlign, func() {
 		if c.Button("hierarchy-parent", ui.Label("Parent"), ui.Size(92, 28)) {
@@ -1459,7 +1468,7 @@ func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth
 
 func (e *Editor) drawViewport(c *ui.UiContext) {
 	c.BeginWindow("Viewport", &e.openViewport)
-	c.Text("viewport-title", "Game view", ui.DefaultTextFlag)
+	heading(c, "viewport-title", "Game view")
 
 	_, _, bw, bh := c.ContentRect()
 	if bw <= 0 || bh <= 0 {
@@ -1974,7 +1983,7 @@ func (e *Editor) pickAt(world mgl32.Vec2) *scene.GameObject {
 
 func (e *Editor) drawAssets(c *ui.UiContext) {
 	c.BeginWindow("Assets", &e.openAssets)
-	c.Text("assets-title", "Assets", ui.DefaultTextFlag)
+	heading(c, "assets-title", "Assets")
 	c.Row("assets-tools", widgets.NoAlign, func() {
 		if c.Button("assets-rescan", ui.Label("Rescan"), ui.Size(110, 30)) {
 			e.rescanAssets()
@@ -2023,7 +2032,7 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	}
 
 	c.VSpace("assets-prefabs-gap", 8)
-	c.Text("prefabs-title", "Prefabs", ui.DefaultTextFlag)
+	heading(c, "prefabs-title", "Prefabs")
 	c.TextInput("prefab-name", 260, 30, &e.prefabName)
 	c.Row("prefab-tools", widgets.NoAlign, func() {
 		if c.Button("prefab-save", ui.Label("Save sel"), ui.Size(110, 30)) {
@@ -2045,7 +2054,7 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	}
 
 	c.VSpace("assets-scenes-gap", 8)
-	c.Text("scenes-title", "Scenes", ui.DefaultTextFlag)
+	heading(c, "scenes-title", "Scenes")
 	c.Row("scene-tools", widgets.NoAlign, func() {
 		if c.Button("scene-new", ui.Label("New"), ui.Size(64, 30)) {
 			e.NewScene()

@@ -72,11 +72,23 @@ func NewEditor(f *fonts.Font, scale float32) *Editor {
 		Lines:     make([]Line, 1),
 		CharsInfo: make([]Character, 0, 10),
 		font:      f,
-		Scale:     scale,
+		Scale:     1,
 	}
 
 	return &e
 }
+
+// SetFont switches the layout font and re-flows the buffer.
+func (e *Editor) SetFont(f *fonts.Font) {
+	if f == nil || e.font == f {
+		return
+	}
+	e.font = f
+	e.retokenize()
+}
+
+// Font returns the font used for layout and rendering.
+func (e *Editor) Font() *fonts.Font { return e.font }
 
 type Line struct {
 	Begin, End    int
@@ -114,12 +126,12 @@ func (e *Editor) IndexAt(x, y float32) int {
 	if line.Begin >= line.End {
 		return line.Begin
 	}
-	if x <= e.CharsInfo[line.Begin].Xpos {
+	if x <= e.CharsInfo[line.Begin].PenX {
 		return line.Begin
 	}
 	for i := line.Begin; i < line.End; i++ {
 		char := e.CharsInfo[i]
-		if x <= char.Xpos+char.Width {
+		if x <= char.PenX+char.Width/2 {
 			return i
 		}
 	}
@@ -336,45 +348,59 @@ func (e *Editor) SetCursorAt(x, y float32) {
 // CursorPos returns the caret rectangle relative to the text origin.
 func (e *Editor) CursorPos() (x, y, w, h float32) {
 	if len(e.CharsInfo) == 0 || len(e.Lines) == 0 {
-		return 0, 0, 1.5, 0
+		return 0, 0, 1, 0
 	}
-	line := e.Lines[e.cursorRow()]
+	row := e.cursorRow()
+	line := e.Lines[row]
 	h = line.Height
-	w = 1.5
+	w = 1
 
 	if e.cursor >= len(e.CharsInfo) {
-		last := e.CharsInfo[len(e.CharsInfo)-1]
-		return last.PenX + last.Width, last.absoluteYpos, w, h
+		return line.Width, line.Ypos, w, h
+	}
+	if e.cursor <= line.Begin {
+		return 0, line.Ypos, w, h
 	}
 	char := e.CharsInfo[e.cursor]
-	return char.PenX, char.absoluteYpos, w, h
+	return char.PenX, line.Ypos, w, h
 }
 
 func (e *Editor) retokenize() {
-	e.linesCount = 1
-
-	fontSize := e.font.XHeight() * e.Scale
-	var line Line
-	line.Begin = 0
-	lines := e.Lines[:0]
-	var boundWidth, boundHeight float32
-	var maxDescend, baseline, maxWidth float32
-	baseline = fontSize
-	boundHeight = fontSize
-	var dx, ypos float32 = 0, 0
-	{
-		line.Xpos = 0
-		line.Ypos = ypos
-		line.Height = fontSize
+	if e.font == nil {
+		e.linesCount = 0
+		e.Lines = e.Lines[:0]
+		e.CharsInfo = e.CharsInfo[:0]
+		e.TextWidth, e.TextHeight = 0, 0
+		return
 	}
+
+	lineHeight := e.font.Metrics.LineHeight
+	if lineHeight <= 0 {
+		lineHeight = e.font.FontSize
+	}
+	if lineHeight <= 0 {
+		lineHeight = 1
+	}
+	ascent := e.font.Metrics.Ascent
+	if ascent <= 0 {
+		ascent = lineHeight * 4 / 5
+	}
+
+	e.linesCount = 1
+	lines := e.Lines[:0]
 	chars := e.CharsInfo[:0]
-	var char Character
-
-	srcString := e.Buff.Data
-
+	var maxWidth float32
+	dx := float32(0)
+	line := Line{
+		Begin:  0,
+		Xpos:   0,
+		Ypos:   0,
+		Height: float32(lineHeight),
+	}
+	baseline := float32(ascent)
 	prevR := rune(-1)
-	for i, r := range srcString {
-		var charWidth float32 = 0
+
+	for i, r := range e.Buff.Data {
 		if r == '\n' {
 			// Newline occupies an index in CharsInfo (cursor/selection are
 			// index-based) but has no glyph; selection text uses Rune.
@@ -382,79 +408,80 @@ func (e *Editor) retokenize() {
 				Rune:         '\n',
 				Xpos:         dx,
 				PenX:         dx,
-				Ypos:         line.Ypos,
+				Ypos:         baseline,
 				absoluteYpos: line.Ypos,
 			})
-			e.linesCount++
 			line.End = i
 			line.Width = dx
+			if dx > maxWidth {
+				maxWidth = dx
+			}
 			lines = append(lines, line)
-			dx = 0
-			line.Xpos = 0
-			line.Ypos = baseline
-			baseline += fontSize * e.Scale
-			line.Width = 0
-			boundHeight += fontSize
-			line.Begin = i + 1
 
-			prevR = rune(-1)
+			e.linesCount++
+			dx = 0
+			line = Line{
+				Begin:  i + 1,
+				Xpos:   0,
+				Ypos:   float32(e.linesCount-1) * float32(lineHeight),
+				Height: float32(lineHeight),
+			}
+			baseline = line.Ypos + float32(ascent)
+			prevR = -1
 			continue
 		}
 
-		char.PenX = dx
+		info := e.font.GetCharacter(r)
+		pen := dx
 		if prevR >= 0 {
-			kern := e.font.Face.Kern(prevR, r).Ceil()
-			dx += float32(kern)
-			charWidth += float32(kern)
+			pen += float32(e.font.Kern(prevR, r))
 		}
 
-		char.Rune = r
-		char.Info = e.font.GetCharacter(r)
+		char := Character{
+			Rune:         r,
+			Xpos:         pen,
+			PenX:         pen,
+			Ypos:         baseline,
+			absoluteYpos: line.Ypos,
+			Info:         info,
+		}
 
-		//if r != ' ' {
-		dx += float32(char.Info.LeftBearing)
-		charWidth += float32(char.Info.LeftBearing)
-		//}
-
-		yPos := baseline
-		xPos := dx
-		if char.Info.Descend != 0 {
-			d := float32(char.Info.Descend) * e.Scale
-			yPos += d
-			if d > maxDescend {
-				maxDescend = d
+		switch {
+		case r == '\t':
+			cell := e.font.CellWidth()
+			if cell <= 0 {
+				if space := e.font.GetCharacter(' '); space != nil {
+					cell = float32(space.Advance) * 4
+				}
 			}
+			char.Width = cell
+			dx = pen + cell
+			char.Info = nil
+		case info != nil:
+			char.Xpos = pen + float32(info.LeftBearing)
+			char.Ypos = baseline + float32(info.Descend)
+			char.Width = float32(info.Advance)
+			char.Height = float32(info.Height)
+			dx = pen + float32(info.Advance)
 		}
-
-		char.Xpos = xPos
-		char.Ypos = yPos
-		char.absoluteYpos = line.Ypos
-		char.Width = charWidth + float32(char.Info.Width)*e.Scale + float32(char.Info.RightBearing)
 
 		chars = append(chars, char)
-		dx += float32(char.Info.Width) * e.Scale
-		//if r != ' ' {
-		dx += float32(char.Info.RightBearing)
-		//}
-
 		prevR = r
-		boundWidth = dx
-		line.Width = boundWidth
-		if e.linesCount > 1 {
-			if boundWidth > maxWidth {
-				maxWidth = boundWidth
-			}
-		} else {
-			maxWidth = boundWidth
+		if dx > maxWidth {
+			maxWidth = dx
 		}
-
 	}
+
 	line.End = e.Buff.Len()
+	line.Width = dx
+	if dx > maxWidth {
+		maxWidth = dx
+	}
 	lines = append(lines, line)
+
 	e.Lines = lines
-	//boundHeight += maxDescend
 	e.TextWidth = maxWidth
-	e.TextHeight = boundHeight + maxDescend
+	e.TextHeight = float32(e.linesCount) * float32(lineHeight)
 	e.CharsInfo = chars
 }
 
