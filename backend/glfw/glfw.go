@@ -60,6 +60,17 @@ func (w *Window) OnContentScale(f func(x, y float32)) {
 		}
 	})
 }
+
+// OnCloseRequest registers a callback for the window close button. GLFW sets
+// the close flag before the callback, so callers cancel it with
+// SetShouldClose(false) to keep the window open.
+func (w *Window) OnCloseRequest(f func()) {
+	w.win.SetCloseCallback(func(_ *glfw.Window) {
+		if f != nil {
+			f()
+		}
+	})
+}
 func (w *Window) SetTitle(title string) { w.win.SetTitle(title) }
 
 // MakeContextCurrent makes this window's OpenGL context current.

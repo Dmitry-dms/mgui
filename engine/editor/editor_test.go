@@ -3,6 +3,7 @@ package editor
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -294,6 +295,159 @@ func TestEditorDuplicateGroup(t *testing.T) {
 	}
 	if !e.Undo() || len(e.World.Objects()) != 2 {
 		t.Fatalf("undo duplicate failed: %d objects", len(e.World.Objects()))
+	}
+}
+
+func TestUnsavedTracksSaveAndUndo(t *testing.T) {
+	e := newTestEditor(t)
+	if e.Unsaved() {
+		t.Fatal("a fresh editor must be clean")
+	}
+	e.AddEmptyObject()
+	if !e.Unsaved() {
+		t.Fatal("an edit did not mark the scene unsaved")
+	}
+	if err := e.SaveScene(); err != nil {
+		t.Fatal(err)
+	}
+	if e.Unsaved() {
+		t.Fatal("save did not clear the unsaved flag")
+	}
+	e.captureUndo() // the UI does this through the click journal
+	e.AddEmptyObject()
+	if !e.Unsaved() {
+		t.Fatal("the second edit was not detected")
+	}
+	if !e.Undo() {
+		t.Fatal("undo failed")
+	}
+	if e.Unsaved() {
+		t.Fatal("state equal to the saved scene must be clean")
+	}
+}
+
+func TestUnsavedPromptFlow(t *testing.T) {
+	e := newTestEditor(t)
+	e.AddEmptyObject()
+	count := len(e.World.Objects())
+
+	e.RequestNew()
+	if e.pendingAction != actionNew {
+		t.Fatalf("pending = %v, want actionNew", e.pendingAction)
+	}
+	if got := len(e.World.Objects()); got != count {
+		t.Fatal("the world changed before confirmation")
+	}
+	e.CancelPending()
+	if e.pendingAction != actionNone || len(e.World.Objects()) != count {
+		t.Fatal("cancel must keep the world and clear the prompt")
+	}
+
+	e.RequestNew()
+	e.ConfirmDiscard()
+	if got := len(e.World.Objects()); got != 0 {
+		t.Fatalf("new scene has %d objects", got)
+	}
+	if e.Unsaved() {
+		t.Fatal("a fresh scene must be clean")
+	}
+}
+
+func TestUnsavedQuitFlow(t *testing.T) {
+	e := newTestEditor(t)
+	e.AddEmptyObject()
+	e.RequestQuit()
+	if e.QuitRequested {
+		t.Fatal("quit must wait for confirmation")
+	}
+	e.ConfirmDiscard()
+	if !e.QuitRequested {
+		t.Fatal("discard did not quit")
+	}
+
+	clean := newTestEditor(t)
+	clean.RequestQuit()
+	if !clean.QuitRequested {
+		t.Fatal("a clean editor must quit immediately")
+	}
+}
+
+func TestConfirmSaveWritesAndContinues(t *testing.T) {
+	e := newTestEditor(t)
+	e.AddEmptyObject()
+	e.RequestNew()
+	if !e.ConfirmSave() {
+		t.Fatal("confirm save failed")
+	}
+	if _, err := os.Stat(e.ScenePath); err != nil {
+		t.Fatalf("scene file was not written: %v", err)
+	}
+	if got := len(e.World.Objects()); got != 0 {
+		t.Fatalf("new scene has %d objects", got)
+	}
+}
+
+func TestRequestLoadKeepsPendingPath(t *testing.T) {
+	e := newTestEditor(t)
+	saveWorld := func(name, objName string) string {
+		w := scene.NewWorld()
+		w.SetBounds(800, 450)
+		w.Add(scene.NewGameObject(objName, mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+		path := filepath.Join(e.SceneDir, name)
+		if err := w.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	pathA := saveWorld("a.json", "A")
+	pathB := saveWorld("b.json", "B")
+
+	e.AddEmptyObject() // marks the scene unsaved
+	e.RequestLoad(pathA)
+	if e.pendingAction != actionLoad {
+		t.Fatalf("pending = %v, want actionLoad", e.pendingAction)
+	}
+	e.RequestLoad(pathB) // must be ignored while the prompt is open
+	e.ConfirmDiscard()
+	objects := e.World.Objects()
+	if len(objects) != 1 || objects[0].Name != "A" {
+		t.Fatalf("loaded objects = %v, want the pending scene A", objects)
+	}
+	if e.ScenePath != pathA {
+		t.Fatalf("ScenePath = %q, want %q", e.ScenePath, pathA)
+	}
+}
+
+func TestSceneBoundsEditable(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.setSelection()
+	e.openInspector = true
+	h.Frame(nil)
+	h.Ctx.SetWindowPosition("Inspector", 20, 20)
+	h.Ctx.SetWindowSize("Inspector", 420, 400)
+	draw := func(c *ui.UiContext) { e.drawInspector(c) }
+	h.Frame(draw)
+
+	w, ok := h.Ctx.GetWidget("scene-bounds-x")
+	if !ok {
+		t.Fatal("scene bounds field is missing")
+	}
+	b := w.BoundingBox()
+	y := b[1] + b[3]/2
+	h.Move(b[0]+b[2]-2, y)
+	h.Frame(draw)
+	h.Click(b[0]+b[2]-2, y)
+	h.Frame(draw)
+	h.Move(b[0]+2, y)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	if got := e.World.Bounds.X(); got >= 800 {
+		t.Fatalf("world width = %v, want below 800 after dragging left", got)
 	}
 }
 

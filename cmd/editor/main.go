@@ -184,6 +184,11 @@ func main() {
 		applyScale()
 	})
 	win.OnContentScale(func(_, _ float32) { applyScale() })
+	// The close button goes through the editor so unsaved changes are not lost.
+	win.OnCloseRequest(func() {
+		win.SetShouldClose(false)
+		ed.RequestQuit()
+	})
 	win.BindInput(uiCtx.GetIo())
 
 	rendered := 0
@@ -195,8 +200,17 @@ func main() {
 		ed.Update(dt)
 		ed.RenderGame()
 	}
+	title := ""
 	application.OnUI = func(c *ui.UiContext) {
 		ed.DrawUI(c)
+		wantTitle := "MGUI Editor"
+		if ed.Unsaved() {
+			wantTitle += " *"
+		}
+		if wantTitle != title {
+			win.SetTitle(wantTitle)
+			title = wantTitle
+		}
 		if ed.QuitRequested {
 			win.SetShouldClose(true)
 		}

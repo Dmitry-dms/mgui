@@ -14,6 +14,9 @@ type Window interface {
 	// OnContentScale registers a callback that fires when the window moves to
 	// another monitor with a different DPI scale.
 	OnContentScale(f func(x, y float32))
+	// OnCloseRequest registers a callback for the window close button. The
+	// callback must call SetShouldClose(false) to keep the window open.
+	OnCloseRequest(f func())
 	SetTitle(title string)
 	SetCursor(cursor Cursor)
 	Close()

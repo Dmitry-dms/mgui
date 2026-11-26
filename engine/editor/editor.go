@@ -55,9 +55,15 @@ type Editor struct {
 	prefabName  string
 	// Status is a short message shown in the toolbar (saved, loaded, error).
 	Status string
-	// QuitRequested is set by Ctrl+Q; the host application closes the window
-	// after the frame finishes.
+	// QuitRequested is set by Ctrl+Q or the close button; the host application
+	// closes the window after the frame finishes.
 	QuitRequested bool
+
+	// savedDoc is the last saved state used by Unsaved.
+	savedDoc      scene.Document
+	pendingAction sceneAction
+	pendingPath   string
+	openPrompt    bool
 
 	dragAsset    string
 	dragStart    mgl32.Vec2
@@ -96,6 +102,16 @@ const (
 	gizmoMove
 	gizmoScale
 	gizmoRotate
+)
+
+// sceneAction is an action that must be confirmed when the scene is unsaved.
+type sceneAction int
+
+const (
+	actionNone sceneAction = iota
+	actionNew
+	actionLoad
+	actionQuit
 )
 
 // objectStart remembers an object's transform at the beginning of a drag.
@@ -163,7 +179,7 @@ const maxHistory = 64
 
 // New creates an editor around an existing world and renderer.
 func New(world *scene.World, store *assets.Store, target *render2d.Target, camera *render2d.Camera, renderer render2d.SceneRenderer) *Editor {
-	return &Editor{
+	e := &Editor{
 		World:         world,
 		Store:         store,
 		Target:        target,
@@ -183,7 +199,20 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		openViewport:  true,
 		openInspector: true,
 		openAssets:    true,
+		openPrompt:    true,
 	}
+	if world != nil {
+		e.savedDoc = world.Document()
+	}
+	return e
+}
+
+// Unsaved reports whether the editor world differs from the last saved scene.
+func (e *Editor) Unsaved() bool {
+	if e == nil || e.World == nil {
+		return false
+	}
+	return !reflect.DeepEqual(e.World.Document(), e.savedDoc)
 }
 
 // SetupWindows places the panels once, before the first frame.
@@ -323,6 +352,7 @@ func (e *Editor) DrawUI(c *ui.UiContext) {
 	e.drawViewport(c)
 	e.drawAssets(c)
 	e.drawInspector(c)
+	e.drawUnsavedPrompt(c)
 	e.drawDockPreview(c)
 	e.finishMouseEdit(c)
 }
@@ -528,6 +558,42 @@ func (e *Editor) restore(snap worldSnapshot, status string) {
 	e.Status = status
 }
 
+// drawUnsavedPrompt asks what to do with unsaved changes before a destructive
+// scene action. It is a floating window centered on the display.
+func (e *Editor) drawUnsavedPrompt(c *ui.UiContext) {
+	if e.pendingAction == actionNone {
+		return
+	}
+	const width, height = 460, 180
+	size := c.GetIo().DisplaySize
+	c.SetWindowPosition("Unsaved changes", (size.X-width)/2, (size.Y-height)/3)
+	c.SetWindowSize("Unsaved changes", width, height)
+	c.BeginWindow("Unsaved changes", &e.openPrompt)
+	heading(c, "unsaved-title", "Unsaved changes")
+	msg := "The scene has unsaved changes."
+	switch e.pendingAction {
+	case actionNew:
+		msg = "Create a new scene and lose unsaved changes?"
+	case actionLoad:
+		msg = "Load another scene and lose unsaved changes?"
+	case actionQuit:
+		msg = "Quit the editor and lose unsaved changes?"
+	}
+	c.TextFitted("unsaved-text", width-40, msg)
+	c.Row("unsaved-buttons", widgets.NoAlign, func() {
+		if textButton(c, "unsaved-save", "Save") {
+			e.ConfirmSave()
+		}
+		if textButton(c, "unsaved-discard", "Discard") {
+			e.ConfirmDiscard()
+		}
+		if textButton(c, "unsaved-cancel", "Cancel") {
+			e.CancelPending()
+		}
+	}, ui.RowGap(8))
+	c.EndWindow()
+}
+
 func (e *Editor) drawToolbar(c *ui.UiContext) {
 	c.BeginWindow("Toolbar", &e.openToolbar)
 	c.Row("toolbar-row", widgets.NoAlign, func() {
@@ -549,7 +615,7 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 			e.SaveScene()
 		}
 		if actionButton(c, "load", "Load") {
-			e.LoadScene()
+			e.RequestLoad(e.ScenePath)
 		}
 		if actionButton(c, "grid", "Grid") {
 			e.ShowGrid = !e.ShowGrid
@@ -565,6 +631,9 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 			state = "play"
 		} else if e.Runtime != nil {
 			state = "step preview"
+		}
+		if e.Unsaved() {
+			state += " *"
 		}
 		grid := "off"
 		if e.ShowGrid {
@@ -594,14 +663,16 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 	shift := io.IsKeyModPressed(ui.ModShift)
 	switch io.PressedKey {
 	case ui.GuiKey_Escape:
-		if e.Playing || e.Runtime != nil {
+		if e.pendingAction != actionNone {
+			e.CancelPending()
+		} else if e.Playing || e.Runtime != nil {
 			e.stopPlay()
 		} else {
 			e.setSelection()
 		}
 	case ui.GuiKey_Q:
 		if ctrl {
-			e.QuitRequested = true
+			e.RequestQuit()
 		}
 	case ui.GuiKey_Space:
 		e.TogglePlay()
@@ -695,8 +766,7 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		}
 	case ui.GuiKey_N:
 		if ctrl {
-			e.captureUndo()
-			e.NewScene()
+			e.requestNew(true)
 		}
 	case ui.GuiKey_S:
 		if ctrl {
@@ -704,10 +774,7 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		}
 	case ui.GuiKey_O:
 		if ctrl {
-			e.captureUndo()
-			if err := e.LoadScene(); err != nil {
-				e.dropUndo()
-			}
+			e.requestLoad(true, e.ScenePath)
 		}
 	}
 }
@@ -1278,6 +1345,7 @@ func (e *Editor) NewScene() {
 	e.setSelection()
 	e.Frames = 0
 	e.FitView()
+	e.savedDoc = e.World.Document()
 	e.Status = "new scene"
 	e.RefreshScenes()
 }
@@ -1387,6 +1455,7 @@ func (e *Editor) SaveScene() error {
 		e.Status = "save failed: " + err.Error()
 		return err
 	}
+	e.savedDoc = e.World.Document()
 	e.Status = "saved"
 	if dir := filepath.Dir(e.ScenePath); dir != "" && dir != "." {
 		e.SceneDir = dir
@@ -1404,11 +1473,120 @@ func (e *Editor) LoadScene() error {
 	}
 	e.stopPlay()
 	e.World = world
+	e.savedDoc = e.World.Document()
 	e.setSelection()
 	e.RefreshScenes()
 	e.FitView()
 	e.Status = "loaded"
 	return nil
+}
+
+// RequestNew replaces the scene, asking first when it has unsaved changes.
+func (e *Editor) RequestNew() { e.requestNew(false) }
+
+func (e *Editor) requestNew(capture bool) {
+	if e.pendingAction != actionNone {
+		return
+	}
+	if !e.Unsaved() {
+		if capture {
+			e.captureUndo()
+		}
+		e.NewScene()
+		return
+	}
+	e.startPending(actionNew, "")
+}
+
+// RequestLoad loads path (ScenePath when empty), asking first when the current
+// scene has unsaved changes.
+func (e *Editor) RequestLoad(path string) { e.requestLoad(false, path) }
+
+func (e *Editor) requestLoad(capture bool, path string) {
+	if e.pendingAction != actionNone {
+		return
+	}
+	if path == "" {
+		path = e.ScenePath
+	}
+	if !e.Unsaved() {
+		if capture {
+			e.captureUndo()
+		}
+		e.loadScenePath(path)
+		return
+	}
+	e.startPending(actionLoad, path)
+}
+
+// RequestQuit quits the editor, asking first when the scene is unsaved.
+func (e *Editor) RequestQuit() {
+	if e.pendingAction != actionNone {
+		return
+	}
+	if !e.Unsaved() {
+		e.QuitRequested = true
+		return
+	}
+	e.startPending(actionQuit, "")
+}
+
+// CancelPending dismisses the unsaved-changes prompt.
+func (e *Editor) CancelPending() {
+	if e.pendingAction == actionNone {
+		return
+	}
+	e.pendingAction = actionNone
+	e.pendingPath = ""
+	e.Status = "cancelled"
+}
+
+// ConfirmSave saves the scene and runs the pending action.
+func (e *Editor) ConfirmSave() bool {
+	if e.pendingAction == actionNone {
+		return false
+	}
+	if err := e.SaveScene(); err != nil {
+		return false
+	}
+	e.finishPending()
+	return true
+}
+
+// ConfirmDiscard runs the pending action without saving.
+func (e *Editor) ConfirmDiscard() {
+	if e.pendingAction == actionNone {
+		return
+	}
+	e.finishPending()
+}
+
+func (e *Editor) startPending(action sceneAction, path string) {
+	e.pendingAction = action
+	e.pendingPath = path
+	e.Status = "unsaved changes"
+}
+
+func (e *Editor) finishPending() {
+	action := e.pendingAction
+	path := e.pendingPath
+	e.pendingAction = actionNone
+	e.pendingPath = ""
+	switch action {
+	case actionNew:
+		e.NewScene()
+	case actionLoad:
+		e.loadScenePath(path)
+	case actionQuit:
+		e.QuitRequested = true
+	}
+}
+
+func (e *Editor) loadScenePath(path string) {
+	if path != "" {
+		e.ScenePath = path
+	}
+	_ = e.LoadScene()
 }
 
 // FitView frames the selection, or the whole play area when nothing is selected.
@@ -2212,13 +2390,13 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	heading(c, "scenes-title", "Scenes")
 	c.Row("scene-tools", widgets.NoAlign, func() {
 		if textButton(c, "scene-new", "New") {
-			e.NewScene()
+			e.RequestNew()
 		}
 		if textButton(c, "scene-save", "Save") {
 			e.SaveScene()
 		}
 		if textButton(c, "scene-load", "Load") {
-			e.LoadScene()
+			e.RequestLoad(e.ScenePath)
 		}
 		if textButton(c, "scene-find", "Find") {
 			e.RefreshScenes()
@@ -2228,8 +2406,7 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	for _, name := range e.sceneFiles {
 		name := name
 		if c.Button("scene-file-"+name, ui.Label(name), ui.Size(260, rowH)) {
-			e.ScenePath = filepath.Join(e.SceneDir, name)
-			e.LoadScene()
+			e.RequestLoad(filepath.Join(e.SceneDir, name))
 		}
 	}
 	if len(e.sceneFiles) == 0 {
@@ -2285,6 +2462,10 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 	obj := e.Selected
 	if obj == nil {
 		c.Text("inspector-empty", "Select an object", ui.DefaultTextFlag)
+		heading(c, "inspector-scene-title", "Scene")
+		c.Text("inspector-bounds-label", "World size", ui.DefaultTextFlag)
+		c.DragFloat2("scene-bounds", &e.World.Bounds[0], &e.World.Bounds[1], 1, 0, 10000)
+		c.Text("inspector-bounds-hint", "Bounds limit play and Fit (F).", ui.DefaultTextFlag)
 		c.EndWindow()
 		return
 	}
