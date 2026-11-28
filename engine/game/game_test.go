@@ -104,6 +104,19 @@ func TestCoinTriggerScoresAndRemoves(t *testing.T) {
 	}
 }
 
+func TestTriggerUsesColliderRect(t *testing.T) {
+	w, _ := testWorld()
+	coin := scene.NewGameObject("coin", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})
+	coin.Trigger, coin.Static = "coin", true
+	coin.Collider = &scene.Collider{OffsetX: 100, W: 20, H: 20}
+	w.Add(coin)
+	s := New(w, render2d.NewCamera(), 800, 450)
+	s.Update(1.0/60, Input{})
+	if s.Score != 1 {
+		t.Fatalf("collider trigger score = %d, want 1", s.Score)
+	}
+}
+
 func TestGoalAndHazard(t *testing.T) {
 	w, p := testWorld()
 	goal := scene.NewGameObject("goal", mgl32.Vec2{110, 0}, mgl32.Vec2{20, 20})

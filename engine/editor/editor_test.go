@@ -862,6 +862,24 @@ func TestPlayHotkeysAreGameplay(t *testing.T) {
 	}
 }
 
+func TestColliderToggles(t *testing.T) {
+	e := newTestEditor(t)
+	obj := e.Selected
+	scale := obj.Transform.Scale
+	if !e.ToggleCollider() || obj.Collider == nil {
+		t.Fatal("custom collider was not created")
+	}
+	if obj.Collider.W != scale.X() || obj.Collider.H != scale.Y() || obj.Collider.OffsetX != 0 {
+		t.Fatalf("collider = %+v", obj.Collider)
+	}
+	if !e.ToggleCollider() || obj.Collider != nil {
+		t.Fatal("collider was not reset to auto")
+	}
+	if !e.ToggleOneWay() || !obj.OneWay || !obj.Solid {
+		t.Fatalf("one-way = %v solid = %v", obj.OneWay, obj.Solid)
+	}
+}
+
 func TestGameplayToggles(t *testing.T) {
 	e := newTestEditor(t)
 	obj := e.Selected

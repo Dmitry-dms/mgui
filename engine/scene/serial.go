@@ -41,6 +41,8 @@ type ObjectData struct {
 	Solid    bool        `json:"solid,omitempty"`
 	Static   bool        `json:"static,omitempty"`
 	Gravity  bool        `json:"gravity,omitempty"`
+	Collider *Collider   `json:"collider,omitempty"`
+	OneWay   bool        `json:"one_way,omitempty"`
 	Player   bool        `json:"player,omitempty"`
 	Patrol   *PatrolData `json:"patrol,omitempty"`
 	Trigger  string      `json:"trigger,omitempty"`
@@ -78,6 +80,7 @@ func (w *World) Document() Document {
 			Solid:    obj.Solid,
 			Static:   obj.Static,
 			Gravity:  obj.Gravity,
+			OneWay:   obj.OneWay,
 			Player:   obj.Player,
 			Trigger:  obj.Trigger,
 			Hidden:   obj.Hidden,
@@ -86,6 +89,10 @@ func (w *World) Document() Document {
 		if obj.Patrol != nil {
 			p := *obj.Patrol
 			od.Patrol = &p
+		}
+		if obj.Collider != nil {
+			c := *obj.Collider
+			od.Collider = &c
 		}
 		if obj.parent != nil {
 			od.Parent = obj.parent.ID
@@ -199,11 +206,16 @@ func (d Document) World() *World {
 		obj.Solid = od.Solid
 		obj.Static = od.Static
 		obj.Gravity = od.Gravity
+		obj.OneWay = od.OneWay
 		obj.Player = od.Player
 		obj.Trigger = od.Trigger
 		if od.Patrol != nil {
 			p := *od.Patrol
 			obj.Patrol = &p
+		}
+		if od.Collider != nil {
+			c := *od.Collider
+			obj.Collider = &c
 		}
 		obj.Hidden = od.Hidden
 		obj.Locked = od.Locked

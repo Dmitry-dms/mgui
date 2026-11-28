@@ -114,6 +114,15 @@ type PatrolData struct {
 	Dir int `json:"dir,omitempty"`
 }
 
+// Collider overrides the physics AABB of an object. Offset is relative to the
+// transform's bottom-left corner. A zero W/H keeps the transform size.
+type Collider struct {
+	OffsetX float32 `json:"offset_x,omitempty"`
+	OffsetY float32 `json:"offset_y,omitempty"`
+	W       float32 `json:"w,omitempty"`
+	H       float32 `json:"h,omitempty"`
+}
+
 // GameSettings are the world-level knobs used by the game slice.
 type GameSettings struct {
 	// CameraTarget is the object ID followed by the play camera; 0 follows the
@@ -137,6 +146,10 @@ type GameObject struct {
 	Static bool
 	// Gravity applies World.Gravity to the object during Update.
 	Gravity bool
+	// Collider overrides the physics AABB; nil uses the transform size.
+	Collider *Collider
+	// OneWay makes a solid object collide only from above.
+	OneWay bool
 	// Player marks the object controlled by gameplay input.
 	Player bool
 	// Patrol moves the object between its bounds during play (nil = static).
@@ -159,6 +172,26 @@ func NewGameObject(name string, position, scale mgl32.Vec2) *GameObject {
 		Name:      name,
 		Transform: Transform{Position: position, Scale: scale},
 	}
+}
+
+// ColliderRect returns the physics AABB in world coordinates. Without a
+// collider override it is the transform rectangle.
+func (o *GameObject) ColliderRect() (min, max mgl32.Vec2) {
+	if o == nil {
+		return mgl32.Vec2{}, mgl32.Vec2{}
+	}
+	min = o.Transform.Position
+	size := o.Transform.Scale
+	if o.Collider != nil {
+		min = min.Add(mgl32.Vec2{o.Collider.OffsetX, o.Collider.OffsetY})
+		if o.Collider.W > 0 {
+			size[0] = o.Collider.W
+		}
+		if o.Collider.H > 0 {
+			size[1] = o.Collider.H
+		}
+	}
+	return min, min.Add(size)
 }
 
 // NewSprite returns a sprite with full UV and white color.
@@ -254,6 +287,10 @@ func (o *GameObject) Clone() *GameObject {
 	if o.Patrol != nil {
 		p := *o.Patrol
 		cp.Patrol = &p
+	}
+	if o.Collider != nil {
+		c := *o.Collider
+		cp.Collider = &c
 	}
 	return &cp
 }
@@ -442,10 +479,13 @@ const (
 // Update integrates simple velocities, applies gravity, bounces objects inside
 // Bounds and resolves overlaps between solid AABBs. Static objects are skipped.
 func (w *World) Update(dt float32) {
+	prevBottoms := make(map[*GameObject]float32, len(w.objects))
 	for _, obj := range w.objects {
 		if obj.Static {
 			continue
 		}
+		prevMin, _ := obj.ColliderRect()
+		prevBottoms[obj] = prevMin.Y()
 		if obj.Gravity {
 			obj.Velocity = obj.Velocity.Add(w.Gravity.Mul(dt))
 		}
@@ -455,23 +495,27 @@ func (w *World) Update(dt float32) {
 		obj.Transform.Position = obj.Transform.Position.Add(obj.Velocity.Mul(dt))
 
 		if w.Bounds.X() > 0 && w.Bounds.Y() > 0 {
-			if obj.Transform.Position.X() < 0 {
-				obj.Transform.Position[0] = 0
+			min, max := obj.ColliderRect()
+			if min.X() < 0 {
+				obj.Transform.Position[0] -= min.X()
 				obj.Velocity[0] = -obj.Velocity[0] * boundsRestitution
 			}
-			if obj.Transform.Position.X()+obj.Transform.Scale.X() > w.Bounds.X() {
-				obj.Transform.Position[0] = w.Bounds.X() - obj.Transform.Scale.X()
+			min, max = obj.ColliderRect()
+			if max.X() > w.Bounds.X() {
+				obj.Transform.Position[0] -= max.X() - w.Bounds.X()
 				obj.Velocity[0] = -obj.Velocity[0] * boundsRestitution
 			}
-			if obj.Transform.Position.Y() < 0 {
-				obj.Transform.Position[1] = 0
+			min, _ = obj.ColliderRect()
+			if min.Y() < 0 {
+				obj.Transform.Position[1] -= min.Y()
 				obj.Velocity[1] = -obj.Velocity[1] * boundsRestitution
 				if math.Abs(float64(obj.Velocity[1])) < float64(collisionRestSpeed) {
 					obj.Velocity[1] = 0
 				}
 			}
-			if obj.Transform.Position.Y()+obj.Transform.Scale.Y() > w.Bounds.Y() {
-				obj.Transform.Position[1] = w.Bounds.Y() - obj.Transform.Scale.Y()
+			_, max = obj.ColliderRect()
+			if max.Y() > w.Bounds.Y() {
+				obj.Transform.Position[1] -= max.Y() - w.Bounds.Y()
 				obj.Velocity[1] = -obj.Velocity[1] * boundsRestitution
 				if math.Abs(float64(obj.Velocity[1])) < float64(collisionRestSpeed) {
 					obj.Velocity[1] = 0
@@ -479,25 +523,37 @@ func (w *World) Update(dt float32) {
 			}
 		}
 	}
-	w.resolveCollisions()
+	w.resolveCollisions(prevBottoms)
 }
 
 // resolveCollisions separates overlapping solid AABBs and reflects their
-// velocities. It is an O(n²) pass, which is fine for the editor MVP.
-func (w *World) resolveCollisions() {
+// velocities. prevBottoms holds each dynamic object's collider bottom before
+// integration, which one-way platforms use to tell "from above" from "side".
+func (w *World) resolveCollisions(prevBottoms map[*GameObject]float32) {
 	for i := 0; i < len(w.objects); i++ {
 		ai := w.objects[i]
-		if !ai.Solid || ai.Transform.Scale.X() <= 0 || ai.Transform.Scale.Y() <= 0 {
+		if !ai.Solid {
+			continue
+		}
+		aMin, aMax := ai.ColliderRect()
+		if aMax.X() <= aMin.X() || aMax.Y() <= aMin.Y() {
 			continue
 		}
 		for j := i + 1; j < len(w.objects); j++ {
 			bj := w.objects[j]
-			if !bj.Solid || bj.Transform.Scale.X() <= 0 || bj.Transform.Scale.Y() <= 0 {
+			if !bj.Solid {
+				continue
+			}
+			bMin, bMax := bj.ColliderRect()
+			if bMax.X() <= bMin.X() || bMax.Y() <= bMin.Y() {
+				continue
+			}
+			if !oneWayAllows(ai, bj, bMax, prevBottoms) || !oneWayAllows(bj, ai, aMax, prevBottoms) {
 				continue
 			}
 
-			a := physics2d.NewBody(ai.Transform.Position, ai.Transform.Scale)
-			b := physics2d.NewBody(bj.Transform.Position, bj.Transform.Scale)
+			a := physics2d.NewBody(aMin, aMax.Sub(aMin))
+			b := physics2d.NewBody(bMin, bMax.Sub(bMin))
 			if ai.Static {
 				a.InvMass = 0
 			}
@@ -509,8 +565,8 @@ func (w *World) resolveCollisions() {
 			if !physics2d.Resolve(a, b, collisionRestitution) {
 				continue
 			}
-			ai.Transform.Position = a.Min()
-			bj.Transform.Position = b.Min()
+			ai.Transform.Position = a.Min().Sub(colliderOffset(ai))
+			bj.Transform.Position = b.Min().Sub(colliderOffset(bj))
 			ai.Velocity = a.Velocity
 			bj.Velocity = b.Velocity
 			// Damp micro-bounces so gravity does not make a resting body jitter.
@@ -522,4 +578,30 @@ func (w *World) resolveCollisions() {
 			}
 		}
 	}
+}
+
+// oneWayAllows reports whether the pair may collide when platform is one-way.
+// The mover must have been above the platform's top before integration and must
+// not be moving up.
+func oneWayAllows(mover, platform *GameObject, platformMax mgl32.Vec2, prevBottoms map[*GameObject]float32) bool {
+	if !platform.OneWay || mover.OneWay {
+		return true
+	}
+	if mover.Velocity.Y() > 0 {
+		return false
+	}
+	prev, ok := prevBottoms[mover]
+	if !ok {
+		// Static movers have no previous sample; use the current position.
+		min, _ := mover.ColliderRect()
+		prev = min.Y()
+	}
+	return prev >= platformMax.Y()-1
+}
+
+func colliderOffset(o *GameObject) mgl32.Vec2 {
+	if o == nil || o.Collider == nil {
+		return mgl32.Vec2{}
+	}
+	return mgl32.Vec2{o.Collider.OffsetX, o.Collider.OffsetY}
 }

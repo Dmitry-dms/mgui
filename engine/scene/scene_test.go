@@ -94,7 +94,9 @@ func TestWorldCloneCopiesGameplay(t *testing.T) {
 	obj := NewGameObject("player", mgl32.Vec2{10, 20}, mgl32.Vec2{32, 32})
 	obj.Player = true
 	obj.Trigger = "goal"
+	obj.OneWay = true
 	obj.Patrol = &PatrolData{MinX: 0, MaxX: 100, Speed: 40, Dir: -1}
+	obj.Collider = &Collider{OffsetX: 1, W: 20, H: 30}
 	w.Add(obj)
 
 	clone := w.Clone()
@@ -111,6 +113,13 @@ func TestWorldCloneCopiesGameplay(t *testing.T) {
 	obj.Patrol.Speed = 999
 	if co.Patrol.Speed == 999 {
 		t.Fatal("clone shares patrol state")
+	}
+	if !co.OneWay || co.Collider == nil || co.Collider == obj.Collider || *co.Collider != *obj.Collider {
+		t.Fatalf("clone collider = one-way %v collider %+v", co.OneWay, co.Collider)
+	}
+	obj.Collider.W = 999
+	if co.Collider.W == 999 {
+		t.Fatal("clone shares collider state")
 	}
 }
 
@@ -256,6 +265,76 @@ func TestWorldNonSolidObjectsPassThrough(t *testing.T) {
 
 	if a.Velocity.X() != 100 || b.Velocity.X() != -100 {
 		t.Fatalf("non-solid objects collided: %v %v", a.Velocity, b.Velocity)
+	}
+}
+
+func TestColliderRectDefaultsAndOverride(t *testing.T) {
+	obj := NewGameObject("box", mgl32.Vec2{10, 20}, mgl32.Vec2{64, 32})
+	min, max := obj.ColliderRect()
+	if min != (mgl32.Vec2{10, 20}) || max != (mgl32.Vec2{74, 52}) {
+		t.Fatalf("auto collider = %v..%v", min, max)
+	}
+
+	obj.Collider = &Collider{OffsetX: 4, OffsetY: 6, W: 20, H: 10}
+	min, max = obj.ColliderRect()
+	if min != (mgl32.Vec2{14, 26}) || max != (mgl32.Vec2{34, 36}) {
+		t.Fatalf("custom collider = %v..%v", min, max)
+	}
+
+	obj.Collider = &Collider{W: 16}
+	min, max = obj.ColliderRect()
+	if min != (mgl32.Vec2{10, 20}) || max != (mgl32.Vec2{26, 52}) {
+		t.Fatalf("partial collider = %v..%v", min, max)
+	}
+}
+
+func TestOneWayPlatformLandsFromAbove(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+	platform := NewGameObject("platform", mgl32.Vec2{0, 100}, mgl32.Vec2{200, 10})
+	platform.Solid, platform.Static, platform.OneWay = true, true, true
+	box := NewGameObject("box", mgl32.Vec2{50, 200}, mgl32.Vec2{20, 20})
+	box.Solid, box.Gravity = true, true
+	w.Add(platform)
+	w.Add(box)
+
+	for i := 0; i < 300; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if got := box.Transform.Position.Y(); math.Abs(float64(got-110)) > 1 {
+		t.Fatalf("box Y = %v, want it resting on top at 110", got)
+	}
+
+	// A mover at the platform's height must pass through from the side.
+	box.Transform.Position = mgl32.Vec2{250, 105}
+	box.Velocity = mgl32.Vec2{-140, 0}
+	box.Gravity = false
+	for i := 0; i < 60; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if box.Transform.Position.X() > 150 {
+		t.Fatalf("one-way platform blocked a side pass: %v", box.Transform.Position)
+	}
+}
+
+func TestCustomColliderOffsetsCollision(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	wall := NewGameObject("wall", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})
+	wall.Solid, wall.Static = true, true
+	wall.Collider = &Collider{OffsetX: 100, W: 10, H: 10}
+	box := NewGameObject("box", mgl32.Vec2{105, 0}, mgl32.Vec2{10, 10})
+	box.Solid = true
+	w.Add(wall)
+	w.Add(box)
+
+	w.Update(1.0 / 60.0)
+	if wall.Transform.Position != (mgl32.Vec2{0, 0}) {
+		t.Fatalf("static wall moved: %v", wall.Transform.Position)
+	}
+	if box.Transform.Position.X() != 110 {
+		t.Fatalf("box X = %v, want it pushed to 110 by the offset collider", box.Transform.Position.X())
 	}
 }
 

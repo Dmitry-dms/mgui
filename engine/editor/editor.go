@@ -266,8 +266,12 @@ func (e *Editor) RenderGame() {
 	if e.ShowColliders && e.Runtime == nil {
 		for _, obj := range world.Objects() {
 			if obj.Solid && !obj.Hidden {
-				e.Renderer.DrawOutline(obj.Transform.Position, obj.Transform.Scale,
-					1/zoom, colliderColor)
+				min, max := obj.ColliderRect()
+				clr := colliderColor
+				if obj.OneWay {
+					clr = oneWayColor
+				}
+				e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, clr)
 			}
 		}
 	}
@@ -1188,6 +1192,37 @@ func (e *Editor) ToggleCameraTarget() bool {
 	return true
 }
 
+// ToggleCollider switches between the automatic transform collider and a
+// custom rectangle initialized from the current size.
+func (e *Editor) ToggleCollider() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil {
+		return false
+	}
+	if obj.Collider != nil {
+		obj.Collider = nil
+		e.Status = "collider: auto"
+		return true
+	}
+	obj.Collider = &scene.Collider{W: obj.Transform.Scale.X(), H: obj.Transform.Scale.Y()}
+	e.Status = "collider: custom"
+	return true
+}
+
+// ToggleOneWay makes a solid object collide only from above.
+func (e *Editor) ToggleOneWay() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil {
+		return false
+	}
+	obj.OneWay = !obj.OneWay
+	if obj.OneWay {
+		obj.Solid = true
+	}
+	e.Status = "one-way toggled"
+	return true
+}
+
 // ToggleStatic flips the immovable flag for the whole selection.
 func (e *Editor) ToggleStatic() bool {
 	selected := e.Selection()
@@ -1836,6 +1871,7 @@ var (
 	lockedColor             = mgl32.Vec4{1, 0.35, 0.30, 1}
 	handleColor             = mgl32.Vec4{1, 0.88, 0.42, 1}
 	colliderColor           = mgl32.Vec4{0.20, 0.80, 0.45, 0.9}
+	oneWayColor             = mgl32.Vec4{1.00, 0.78, 0.25, 0.9}
 	marqueeColor            = mgl32.Vec4{0.75, 0.85, 1, 1}
 	marqueeFillColor        = mgl32.Vec4{0.35, 0.55, 0.95, 0.18}
 	hierarchySelectedColor  = mgl32.Vec4{210, 140, 50, 1}
@@ -2948,6 +2984,43 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 			e.ToggleCameraTarget()
 		}
 	}, ui.RowGap(6))
+	colliderLabel := "Collider auto"
+	if obj.Collider != nil {
+		colliderLabel = "Collider custom"
+	}
+	oneWay := "One-way off"
+	if obj.OneWay {
+		oneWay = "One-way on"
+	}
+	c.Row("inspector-collider", widgets.VerticalAlign, func() {
+		if textButton(c, "collider-toggle", colliderLabel) {
+			e.ToggleCollider()
+		}
+		if textButton(c, "oneway-toggle", oneWay) {
+			e.ToggleOneWay()
+		}
+	}, ui.RowGap(6))
+	if obj.Collider != nil {
+		c.Text("inspector-collider-label", "Collider offset / size", ui.DefaultTextFlag)
+		fields := []struct {
+			label string
+			value *float32
+		}{
+			{"X", &obj.Collider.OffsetX},
+			{"Y", &obj.Collider.OffsetY},
+			{"W", &obj.Collider.W},
+			{"H", &obj.Collider.H},
+		}
+		c.Row("inspector-collider-fields", widgets.NoAlign, func() {
+			for _, f := range fields {
+				f := f
+				c.Column("collider-col-"+f.label, func() {
+					c.Text("collider-label-"+f.label, f.label, ui.DefaultTextFlag)
+					c.DragFloat("collider-"+f.label, f.value, 1, -10000, 10000, ui.Size(84, 0))
+				})
+			}
+		}, ui.RowGap(6))
+	}
 	if obj.Patrol != nil {
 		c.Text("inspector-patrol-label", "Patrol range / speed", ui.DefaultTextFlag)
 		c.DragFloat2("patrol-range", &obj.Patrol.MinX, &obj.Patrol.MaxX, 1, -10000, 10000)

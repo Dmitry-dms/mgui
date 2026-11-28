@@ -162,16 +162,21 @@ func main() {
 	world.SetParent(obj, actors)
 	world.SetParent(goomba, actors)
 
-	addPlatform := func(x, y, w, h float32) {
+	addPlatform := func(x, y, w, h float32, oneWay bool) {
 		platform := scene.NewGameObject("Platform", mgl32.Vec2{x, y}, mgl32.Vec2{w, h})
 		platform.Sprite = scene.NewSprite("")
-		platform.Sprite.Color = mgl32.Vec4{0.55, 0.58, 0.62, 1}
+		if oneWay {
+			platform.Sprite.Color = mgl32.Vec4{0.85, 0.7, 0.3, 1}
+		} else {
+			platform.Sprite.Color = mgl32.Vec4{0.55, 0.58, 0.62, 1}
+		}
 		platform.Solid = true
 		platform.Static = true
+		platform.OneWay = oneWay
 		world.Add(platform)
 	}
-	addPlatform(250, 110, 150, 16)
-	addPlatform(470, 150, 150, 16)
+	addPlatform(250, 110, 150, 16, true)
+	addPlatform(470, 150, 150, 16, false)
 
 	addCoin := func(x, y float32) {
 		coin := scene.NewGameObject("Coin", mgl32.Vec2{x, y}, mgl32.Vec2{24, 24})

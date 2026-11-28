@@ -116,23 +116,20 @@ func (s *Session) applyPatrols() {
 
 func (s *Session) grounded(p *scene.GameObject) bool {
 	const eps float32 = 0.75
-	bottom := p.Transform.Position.Y()
+	pMin, pMax := p.ColliderRect()
+	bottom := pMin.Y()
 	if bottom <= eps {
 		return true
 	}
-	left := p.Transform.Position.X()
-	right := left + p.Transform.Scale.X()
 	for _, obj := range s.World.Objects() {
 		if obj == p || !obj.Solid || obj.Hidden {
 			continue
 		}
-		top := obj.Transform.Position.Y() + obj.Transform.Scale.Y()
-		if math.Abs(float64(top-bottom)) > float64(eps) {
+		oMin, oMax := obj.ColliderRect()
+		if math.Abs(float64(oMax.Y()-bottom)) > float64(eps) {
 			continue
 		}
-		objLeft := obj.Transform.Position.X()
-		objRight := objLeft + obj.Transform.Scale.X()
-		if right > objLeft && left < objRight {
+		if pMax.X() > oMin.X() && pMin.X() < oMax.X() {
 			return true
 		}
 	}
@@ -144,13 +141,13 @@ func (s *Session) resolveTriggers() {
 	if p == nil {
 		return
 	}
-	pMin, pMax := bounds(p)
+	pMin, pMax := p.ColliderRect()
 	objects := append([]*scene.GameObject(nil), s.World.Objects()...)
 	for _, obj := range objects {
 		if obj.Trigger == "" || !s.World.Contains(obj) {
 			continue
 		}
-		min, max := bounds(obj)
+		min, max := obj.ColliderRect()
 		if pMax.X() <= min.X() || max.X() <= pMin.X() || pMax.Y() <= min.Y() || max.Y() <= pMin.Y() {
 			continue
 		}
@@ -219,9 +216,4 @@ func followAxis(pos, world, view float32) float32 {
 		return max
 	}
 	return pos
-}
-
-func bounds(obj *scene.GameObject) (mgl32.Vec2, mgl32.Vec2) {
-	min := obj.Transform.Position
-	return min, min.Add(obj.Transform.Scale)
 }
