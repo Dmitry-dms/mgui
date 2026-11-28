@@ -32,6 +32,9 @@ type Editor struct {
 	// the whole multi-selection with Selected as its first element.
 	Selected  *scene.GameObject
 	selection []*scene.GameObject
+	// InspectorTab selects which inspector section is visible: 0 object,
+	// 1 sprite/animation, 2 gameplay/collider.
+	InspectorTab int
 
 	Playing bool
 	Frames  int
@@ -2012,6 +2015,7 @@ var (
 	hierarchyHiddenColor    = mgl32.Vec4{90, 90, 96, 1}
 	hierarchyLockedColor    = mgl32.Vec4{160, 80, 80, 1}
 	tileSelectionColor      = [4]float32{255, 210, 80, 1}
+	inspectorTabColor       = [4]float32{210, 140, 50, 1}
 )
 
 // heading draws a panel title with the style's heading size and bold weight.
@@ -3418,6 +3422,20 @@ func (e *Editor) snapPosition(p mgl32.Vec2) mgl32.Vec2 {
 	return p
 }
 
+// inspectorTab draws one tab button and switches the inspector section.
+func (e *Editor) inspectorTab(c *ui.UiContext, id, label string, index int) {
+	opts := []ui.WidgetOption{
+		ui.Label(label),
+		ui.Size(c.ControlWidth(label)+6, c.ControlHeight()),
+	}
+	if e.InspectorTab == index {
+		opts = append(opts, ui.Color(inspectorTabColor))
+	}
+	if c.Button(id, opts...) {
+		e.InspectorTab = index
+	}
+}
+
 func (e *Editor) drawInspector(c *ui.UiContext) {
 	c.BeginWindow("Inspector", &e.openInspector)
 	obj := e.Selected
@@ -3509,294 +3527,310 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 			e.ToggleSolid()
 		}
 	}, ui.RowGap(8))
+	c.Row("inspector-tabs", widgets.NoAlign, func() {
+		e.inspectorTab(c, "inspector-tab-object", "Object", 0)
+		e.inspectorTab(c, "inspector-tab-sprite", "Sprite", 1)
+		e.inspectorTab(c, "inspector-tab-game", "Game", 2)
+	}, ui.RowGap(6))
 
-	player := "Player off"
-	if obj.Player {
-		player = "Player on"
-	}
-	patrol := "Patrol off"
-	if obj.Patrol != nil {
-		patrol = "Patrol on"
-	}
-	trigger := "Trigger: -"
-	if obj.Trigger != "" {
-		trigger = "Trigger: " + obj.Trigger
-	}
-	cameraLabel := "Camera off"
-	if e.World.Game.CameraTarget == obj.ID {
-		cameraLabel = "Camera on"
-	}
-	c.Row("inspector-gameplay", widgets.VerticalAlign, func() {
-		if textButton(c, "player-toggle", player) {
-			e.TogglePlayer()
+	if e.InspectorTab == 2 {
+		player := "Player off"
+		if obj.Player {
+			player = "Player on"
 		}
-		if textButton(c, "patrol-toggle", patrol) {
-			e.TogglePatrol()
+		patrol := "Patrol off"
+		if obj.Patrol != nil {
+			patrol = "Patrol on"
 		}
-		if textButton(c, "trigger-cycle", trigger) {
-			e.CycleTrigger()
+		trigger := "Trigger: -"
+		if obj.Trigger != "" {
+			trigger = "Trigger: " + obj.Trigger
 		}
-	}, ui.RowGap(6))
-	c.Row("inspector-camera", widgets.VerticalAlign, func() {
-		if textButton(c, "camera-toggle", cameraLabel) {
-			e.ToggleCameraTarget()
+		cameraLabel := "Camera off"
+		if e.World.Game.CameraTarget == obj.ID {
+			cameraLabel = "Camera on"
 		}
-	}, ui.RowGap(6))
-	colliderLabel := "Collider auto"
-	if obj.Collider != nil {
-		colliderLabel = "Collider custom"
-	}
-	oneWay := "One-way off"
-	if obj.OneWay {
-		oneWay = "One-way on"
-	}
-	c.Row("inspector-collider", widgets.VerticalAlign, func() {
-		if textButton(c, "collider-toggle", colliderLabel) {
-			e.ToggleCollider()
-		}
-		if textButton(c, "oneway-toggle", oneWay) {
-			e.ToggleOneWay()
-		}
-	}, ui.RowGap(6))
-	if obj.Collider != nil {
-		c.Text("inspector-collider-label", "Collider offset / size", ui.DefaultTextFlag)
-		fields := []struct {
-			label string
-			value *float32
-		}{
-			{"X", &obj.Collider.OffsetX},
-			{"Y", &obj.Collider.OffsetY},
-			{"W", &obj.Collider.W},
-			{"H", &obj.Collider.H},
-		}
-		c.Row("inspector-collider-fields", widgets.NoAlign, func() {
-			for _, f := range fields {
-				f := f
-				c.Column("collider-col-"+f.label, func() {
-					c.Text("collider-label-"+f.label, f.label, ui.DefaultTextFlag)
-					c.DragFloat("collider-"+f.label, f.value, 1, -10000, 10000, ui.Size(84, 0))
-				})
+		c.Row("inspector-gameplay", widgets.VerticalAlign, func() {
+			if textButton(c, "player-toggle", player) {
+				e.TogglePlayer()
+			}
+			if textButton(c, "patrol-toggle", patrol) {
+				e.TogglePatrol()
+			}
+			if textButton(c, "trigger-cycle", trigger) {
+				e.CycleTrigger()
 			}
 		}, ui.RowGap(6))
-	}
-	if obj.Patrol != nil {
-		c.Text("inspector-patrol-label", "Patrol range / speed", ui.DefaultTextFlag)
-		c.DragFloat2("patrol-range", &obj.Patrol.MinX, &obj.Patrol.MaxX, 1, -10000, 10000)
-		c.DragFloat("patrol-speed", &obj.Patrol.Speed, 1, 0, 3000)
-	}
-	spriteLabel := "None"
-	if obj.Sprite != nil {
-		spriteLabel = obj.Sprite.Texture
-		if spriteLabel == "" {
-			spriteLabel = "(empty)"
+		c.Row("inspector-camera", widgets.VerticalAlign, func() {
+			if textButton(c, "camera-toggle", cameraLabel) {
+				e.ToggleCameraTarget()
+			}
+		}, ui.RowGap(6))
+		colliderLabel := "Collider auto"
+		if obj.Collider != nil {
+			colliderLabel = "Collider custom"
+		}
+		oneWay := "One-way off"
+		if obj.OneWay {
+			oneWay = "One-way on"
+		}
+		c.Row("inspector-collider", widgets.VerticalAlign, func() {
+			if textButton(c, "collider-toggle", colliderLabel) {
+				e.ToggleCollider()
+			}
+			if textButton(c, "oneway-toggle", oneWay) {
+				e.ToggleOneWay()
+			}
+		}, ui.RowGap(6))
+		if obj.Collider != nil {
+			c.Text("inspector-collider-label", "Collider offset / size", ui.DefaultTextFlag)
+			fields := []struct {
+				label string
+				value *float32
+			}{
+				{"X", &obj.Collider.OffsetX},
+				{"Y", &obj.Collider.OffsetY},
+				{"W", &obj.Collider.W},
+				{"H", &obj.Collider.H},
+			}
+			c.Row("inspector-collider-fields", widgets.NoAlign, func() {
+				for _, f := range fields {
+					f := f
+					c.Column("collider-col-"+f.label, func() {
+						c.Text("collider-label-"+f.label, f.label, ui.DefaultTextFlag)
+						c.DragFloat("collider-"+f.label, f.value, 1, -10000, 10000, ui.Size(84, 0))
+					})
+				}
+			}, ui.RowGap(6))
+		}
+		if obj.Patrol != nil {
+			c.Text("inspector-patrol-label", "Patrol range / speed", ui.DefaultTextFlag)
+			c.DragFloat2("patrol-range", &obj.Patrol.MinX, &obj.Patrol.MaxX, 1, -10000, 10000)
+			c.DragFloat("patrol-speed", &obj.Patrol.Speed, 1, 0, 3000)
 		}
 	}
-	c.Row("inspector-sprite", widgets.VerticalAlign, func() {
-		c.Text("inspector-sprite-label", "Sprite", ui.DefaultTextFlag)
-		if textButton(c, "sprite-cycle", spriteLabel) {
-			e.CycleSprite()
-		}
+
+	if e.InspectorTab == 1 {
+		spriteLabel := "None"
 		if obj.Sprite != nil {
-			if textButton(c, "sprite-none", "Remove") {
-				e.ClearSprite()
+			spriteLabel = obj.Sprite.Texture
+			if spriteLabel == "" {
+				spriteLabel = "(empty)"
 			}
 		}
-	}, ui.RowGap(6))
-	if obj.Sprite != nil {
-		c.Row("sprite-uv-head", widgets.VerticalAlign, func() {
-			c.Text("sprite-uv-label", "UV u0/v0/u1/v1", ui.DefaultTextFlag)
-			if textButton(c, "sprite-uv-reset", "Reset") {
-				e.ResetUV()
+		c.Row("inspector-sprite", widgets.VerticalAlign, func() {
+			c.Text("inspector-sprite-label", "Sprite", ui.DefaultTextFlag)
+			if textButton(c, "sprite-cycle", spriteLabel) {
+				e.CycleSprite()
+			}
+			if obj.Sprite != nil {
+				if textButton(c, "sprite-none", "Remove") {
+					e.ClearSprite()
+				}
 			}
 		}, ui.RowGap(6))
-		uvFields := []struct {
-			label string
-			value *float32
-		}{
-			{"U0", &obj.Sprite.UV[0]},
-			{"V0", &obj.Sprite.UV[1]},
-			{"U1", &obj.Sprite.UV[2]},
-			{"V1", &obj.Sprite.UV[3]},
-		}
-		c.Row("sprite-uv-fields", widgets.NoAlign, func() {
-			for _, f := range uvFields {
-				f := f
-				c.Column("sprite-uv-"+f.label, func() {
-					c.Text("sprite-uv-label-"+f.label, f.label, ui.DefaultTextFlag)
-					c.DragFloat("sprite-uv-"+f.label, f.value, 0.005, -4, 4, ui.Size(84, 0))
-				})
+		if obj.Sprite != nil {
+			c.Row("sprite-uv-head", widgets.VerticalAlign, func() {
+				c.Text("sprite-uv-label", "UV u0/v0/u1/v1", ui.DefaultTextFlag)
+				if textButton(c, "sprite-uv-reset", "Reset") {
+					e.ResetUV()
+				}
+			}, ui.RowGap(6))
+			uvFields := []struct {
+				label string
+				value *float32
+			}{
+				{"U0", &obj.Sprite.UV[0]},
+				{"V0", &obj.Sprite.UV[1]},
+				{"U1", &obj.Sprite.UV[2]},
+				{"V1", &obj.Sprite.UV[3]},
 			}
-		}, ui.RowGap(6))
+			c.Row("sprite-uv-fields", widgets.NoAlign, func() {
+				for _, f := range uvFields {
+					f := f
+					c.Column("sprite-uv-"+f.label, func() {
+						c.Text("sprite-uv-label-"+f.label, f.label, ui.DefaultTextFlag)
+						c.DragFloat("sprite-uv-"+f.label, f.value, 0.005, -4, 4, ui.Size(84, 0))
+					})
+				}
+			}, ui.RowGap(6))
 
-		animLabel := "Anim off"
-		if obj.Animation != nil {
-			animLabel = "Anim on"
-		}
-		loopLabel := "Loop off"
-		if obj.Animation != nil && obj.Animation.Loop {
-			loopLabel = "Loop on"
-		}
-		c.Row("sprite-anim", widgets.VerticalAlign, func() {
-			if textButton(c, "anim-toggle", animLabel) {
-				e.ToggleAnimation()
-			}
+			animLabel := "Anim off"
 			if obj.Animation != nil {
-				if textButton(c, "anim-loop", loopLabel) {
-					e.ToggleAnimationLoop()
-				}
-				statesLabel := "States off"
-				if obj.Animation.States {
-					statesLabel = "States on"
-				}
-				if textButton(c, "anim-states", statesLabel) {
-					e.ToggleAnimationStates()
-				}
+				animLabel = "Anim on"
 			}
-		}, ui.RowGap(6))
-		if obj.Animation != nil {
-			a := obj.Animation
-			frames := float32(a.Frames)
-			rows := float32(a.Rows)
-			if rows < 1 {
-				rows = 1
+			loopLabel := "Loop off"
+			if obj.Animation != nil && obj.Animation.Loop {
+				loopLabel = "Loop on"
 			}
-			row := float32(a.Row)
-			first := float32(a.First)
-			fps := a.FPS
-			c.Row("anim-grid", widgets.NoAlign, func() {
-				c.Column("anim-frames-col", func() {
-					c.Text("anim-frames-label", "Frames", ui.DefaultTextFlag)
-					c.DragFloat("anim-frames", &frames, 1, 1, 256, ui.Size(112, 0))
-				})
-				c.Column("anim-rows-col", func() {
-					c.Text("anim-rows-label", "Rows", ui.DefaultTextFlag)
-					c.DragFloat("anim-rows", &rows, 1, 1, 64, ui.Size(112, 0))
-				})
-				c.Column("anim-row-col", func() {
-					c.Text("anim-row-label", "Row", ui.DefaultTextFlag)
-					c.DragFloat("anim-row", &row, 1, 0, 63, ui.Size(112, 0))
-				})
+			c.Row("sprite-anim", widgets.VerticalAlign, func() {
+				if textButton(c, "anim-toggle", animLabel) {
+					e.ToggleAnimation()
+				}
+				if obj.Animation != nil {
+					if textButton(c, "anim-loop", loopLabel) {
+						e.ToggleAnimationLoop()
+					}
+					statesLabel := "States off"
+					if obj.Animation.States {
+						statesLabel = "States on"
+					}
+					if textButton(c, "anim-states", statesLabel) {
+						e.ToggleAnimationStates()
+					}
+				}
 			}, ui.RowGap(6))
-			c.Row("anim-clip", widgets.NoAlign, func() {
-				c.Column("anim-first-col", func() {
-					c.Text("anim-first-label", "First", ui.DefaultTextFlag)
-					c.DragFloat("anim-first", &first, 1, 0, 255, ui.Size(112, 0))
-				})
-				c.Column("anim-fps-col", func() {
-					c.Text("anim-fps-label", "FPS", ui.DefaultTextFlag)
-					c.DragFloat("anim-fps", &fps, 1, 0, 60, ui.Size(112, 0))
-				})
-			}, ui.RowGap(6))
-			a.Frames = int(frames)
-			if a.Frames < 1 {
-				a.Frames = 1
-			}
-			a.Rows = int(rows)
-			if a.Rows < 1 {
-				a.Rows = 1
-			}
-			a.Row = int(row)
-			if a.Row >= a.Rows {
-				a.Row = a.Rows - 1
-			}
-			a.First = int(first)
-			if a.First >= a.Frames {
-				a.First = a.Frames - 1
-			}
-			a.FPS = fps
+			if obj.Animation != nil {
+				a := obj.Animation
+				frames := float32(a.Frames)
+				rows := float32(a.Rows)
+				if rows < 1 {
+					rows = 1
+				}
+				row := float32(a.Row)
+				first := float32(a.First)
+				fps := a.FPS
+				c.Row("anim-grid", widgets.NoAlign, func() {
+					c.Column("anim-frames-col", func() {
+						c.Text("anim-frames-label", "Frames", ui.DefaultTextFlag)
+						c.DragFloat("anim-frames", &frames, 1, 1, 256, ui.Size(112, 0))
+					})
+					c.Column("anim-rows-col", func() {
+						c.Text("anim-rows-label", "Rows", ui.DefaultTextFlag)
+						c.DragFloat("anim-rows", &rows, 1, 1, 64, ui.Size(112, 0))
+					})
+					c.Column("anim-row-col", func() {
+						c.Text("anim-row-label", "Row", ui.DefaultTextFlag)
+						c.DragFloat("anim-row", &row, 1, 0, 63, ui.Size(112, 0))
+					})
+				}, ui.RowGap(6))
+				c.Row("anim-clip", widgets.NoAlign, func() {
+					c.Column("anim-first-col", func() {
+						c.Text("anim-first-label", "First", ui.DefaultTextFlag)
+						c.DragFloat("anim-first", &first, 1, 0, 255, ui.Size(112, 0))
+					})
+					c.Column("anim-fps-col", func() {
+						c.Text("anim-fps-label", "FPS", ui.DefaultTextFlag)
+						c.DragFloat("anim-fps", &fps, 1, 0, 60, ui.Size(112, 0))
+					})
+				}, ui.RowGap(6))
+				a.Frames = int(frames)
+				if a.Frames < 1 {
+					a.Frames = 1
+				}
+				a.Rows = int(rows)
+				if a.Rows < 1 {
+					a.Rows = 1
+				}
+				a.Row = int(row)
+				if a.Row >= a.Rows {
+					a.Row = a.Rows - 1
+				}
+				a.First = int(first)
+				if a.First >= a.Frames {
+					a.First = a.Frames - 1
+				}
+				a.FPS = fps
 
-			if a.States {
-				c.Text("anim-state-head", "State   row  first  count", ui.DefaultTextFlag)
-				drawClip := func(name string, clip *scene.Clip) {
-					clipRow := float32(clip.Row)
-					clipFirst := float32(clip.First)
-					clipCount := float32(clip.Count)
-					c.Row("anim-state-"+name, widgets.VerticalAlign, func() {
-						c.Text("anim-state-label-"+name, name, ui.DefaultTextFlag)
-						c.DragFloat("anim-state-"+name+"-row", &clipRow, 1, 0, 63, ui.Size(70, 0))
-						c.DragFloat("anim-state-"+name+"-first", &clipFirst, 1, 0, 255, ui.Size(70, 0))
-						c.DragFloat("anim-state-"+name+"-count", &clipCount, 1, 0, 255, ui.Size(70, 0))
-					}, ui.RowGap(6))
-					clip.Row = int(clipRow)
-					if clip.Row >= a.Rows {
-						clip.Row = a.Rows - 1
+				if a.States {
+					c.Text("anim-state-head", "State   row  first  count", ui.DefaultTextFlag)
+					drawClip := func(name string, clip *scene.Clip) {
+						clipRow := float32(clip.Row)
+						clipFirst := float32(clip.First)
+						clipCount := float32(clip.Count)
+						c.Row("anim-state-"+name, widgets.VerticalAlign, func() {
+							c.Text("anim-state-label-"+name, name, ui.DefaultTextFlag)
+							c.DragFloat("anim-state-"+name+"-row", &clipRow, 1, 0, 63, ui.Size(70, 0))
+							c.DragFloat("anim-state-"+name+"-first", &clipFirst, 1, 0, 255, ui.Size(70, 0))
+							c.DragFloat("anim-state-"+name+"-count", &clipCount, 1, 0, 255, ui.Size(70, 0))
+						}, ui.RowGap(6))
+						clip.Row = int(clipRow)
+						if clip.Row >= a.Rows {
+							clip.Row = a.Rows - 1
+						}
+						clip.First = int(clipFirst)
+						if clip.First >= a.Frames {
+							clip.First = a.Frames - 1
+						}
+						clip.Count = int(clipCount)
+						if clip.Count < 0 {
+							clip.Count = 0
+						}
 					}
-					clip.First = int(clipFirst)
-					if clip.First >= a.Frames {
-						clip.First = a.Frames - 1
-					}
-					clip.Count = int(clipCount)
-					if clip.Count < 0 {
-						clip.Count = 0
-					}
+					drawClip("Idle", &a.Idle)
+					drawClip("Run", &a.Run)
+					drawClip("Jump", &a.Jump)
+					drawClip("Fall", &a.Fall)
 				}
-				drawClip("Idle", &a.Idle)
-				drawClip("Run", &a.Run)
-				drawClip("Jump", &a.Jump)
-				drawClip("Fall", &a.Fall)
 			}
+		}
+
+		if obj.Sprite == nil {
+			c.Text("inspector-no-sprite", "No sprite: assign one above.", ui.DefaultTextFlag)
 		}
 	}
 
-	if len(e.selectionList()) > 1 {
-		c.Text("inspector-primary-note", "Transform fields edit the primary object", ui.DefaultTextFlag)
-	}
-	oldPos := obj.Transform.Position
-	oldScale := obj.Transform.Scale
-	oldRotation := obj.Transform.Rotation
-	c.Text("inspector-pos", "Position", ui.DefaultTextFlag)
-	c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, -10000, 10000)
-	c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)
-	c.DragFloat2("scale", &obj.Transform.Scale[0], &obj.Transform.Scale[1], 1, 0.01, 10000)
-	c.Text("inspector-rotation", "Rotation", ui.DefaultTextFlag)
-	rotation := obj.Transform.Rotation
-	c.DragFloat("rotation", &rotation, 0.5, 0, 360)
-	obj.Transform.Rotation = normalizeAngle(rotation)
-	e.propagateDescendants(obj, oldPos, oldScale, oldRotation)
+	if e.InspectorTab == 0 {
+		if len(e.selectionList()) > 1 {
+			c.Text("inspector-primary-note", "Transform fields edit the primary object", ui.DefaultTextFlag)
+		}
+		oldPos := obj.Transform.Position
+		oldScale := obj.Transform.Scale
+		oldRotation := obj.Transform.Rotation
+		c.Text("inspector-pos", "Position", ui.DefaultTextFlag)
+		c.DragFloat2("pos", &obj.Transform.Position[0], &obj.Transform.Position[1], 1, -10000, 10000)
+		c.Text("inspector-scale", "Scale", ui.DefaultTextFlag)
+		c.DragFloat2("scale", &obj.Transform.Scale[0], &obj.Transform.Scale[1], 1, 0.01, 10000)
+		c.Text("inspector-rotation", "Rotation", ui.DefaultTextFlag)
+		rotation := obj.Transform.Rotation
+		c.DragFloat("rotation", &rotation, 0.5, 0, 360)
+		obj.Transform.Rotation = normalizeAngle(rotation)
+		e.propagateDescendants(obj, oldPos, oldScale, oldRotation)
 
-	c.Row("inspector-physics", widgets.VerticalAlign, func() {
-		c.Text("inspector-velocity-label", "Velocity", ui.DefaultTextFlag)
-		static := "Static off"
-		if obj.Static {
-			static = "Static on"
-		}
-		if textButton(c, "static-toggle", static) {
-			e.ToggleStatic()
-		}
-		gravity := "Gravity off"
-		if obj.Gravity {
-			gravity = "Gravity on"
-		}
-		if textButton(c, "gravity-toggle", gravity) {
-			e.ToggleGravity()
-		}
-	}, ui.RowGap(8))
-	c.DragFloat2("velocity", &obj.Velocity[0], &obj.Velocity[1], 1, -5000, 5000)
-
-	if obj.Sprite != nil {
-		c.Text("inspector-color", "Color", ui.DefaultTextFlag)
-		channels := []struct {
-			label string
-			value *float32
-		}{
-			{"R", &obj.Sprite.Color[0]},
-			{"G", &obj.Sprite.Color[1]},
-			{"B", &obj.Sprite.Color[2]},
-			{"A", &obj.Sprite.Color[3]},
-		}
-		c.Row("inspector-color-row", widgets.NoAlign, func() {
-			for _, ch := range channels {
-				ch := ch
-				c.Column("inspector-color-"+ch.label, func() {
-					c.Text("inspector-color-"+ch.label+"-label", ch.label, ui.DefaultTextFlag)
-					c.DragFloat("inspector-color-"+ch.label, ch.value, 0.005, 0, 1, ui.Size(84, 0))
-				})
+		c.Row("inspector-physics", widgets.VerticalAlign, func() {
+			c.Text("inspector-velocity-label", "Velocity", ui.DefaultTextFlag)
+			static := "Static off"
+			if obj.Static {
+				static = "Static on"
 			}
-		}, ui.RowGap(6))
-		z := float32(obj.Sprite.Z)
-		c.Text("inspector-z", "Z index", ui.DefaultTextFlag)
-		c.DragFloat("z-index", &z, 0.1, -1000, 1000)
-		obj.Sprite.Z = int(z)
+			if textButton(c, "static-toggle", static) {
+				e.ToggleStatic()
+			}
+			gravity := "Gravity off"
+			if obj.Gravity {
+				gravity = "Gravity on"
+			}
+			if textButton(c, "gravity-toggle", gravity) {
+				e.ToggleGravity()
+			}
+		}, ui.RowGap(8))
+		c.DragFloat2("velocity", &obj.Velocity[0], &obj.Velocity[1], 1, -5000, 5000)
+
+		if obj.Sprite != nil {
+			c.Text("inspector-color", "Color", ui.DefaultTextFlag)
+			channels := []struct {
+				label string
+				value *float32
+			}{
+				{"R", &obj.Sprite.Color[0]},
+				{"G", &obj.Sprite.Color[1]},
+				{"B", &obj.Sprite.Color[2]},
+				{"A", &obj.Sprite.Color[3]},
+			}
+			c.Row("inspector-color-row", widgets.NoAlign, func() {
+				for _, ch := range channels {
+					ch := ch
+					c.Column("inspector-color-"+ch.label, func() {
+						c.Text("inspector-color-"+ch.label+"-label", ch.label, ui.DefaultTextFlag)
+						c.DragFloat("inspector-color-"+ch.label, ch.value, 0.005, 0, 1, ui.Size(84, 0))
+					})
+				}
+			}, ui.RowGap(6))
+			z := float32(obj.Sprite.Z)
+			c.Text("inspector-z", "Z index", ui.DefaultTextFlag)
+			c.DragFloat("z-index", &z, 0.1, -1000, 1000)
+			obj.Sprite.Z = int(z)
+		}
 	}
 	c.EndWindow()
 }
