@@ -869,6 +869,75 @@ func TestTileStrokeIsOneUndoStep(t *testing.T) {
 	}
 }
 
+func TestImportImageDrop(t *testing.T) {
+	e := newTestEditor(t)
+	root := t.TempDir()
+	var loaded string
+	store := assets.New(root, func(path string) (render.Texture, error) {
+		loaded = path
+		return render.NewTexture(3, 24, 16, [4]float32{0, 0, 1, 1}), nil
+	})
+	e.Store = store
+	path := filepath.Join(t.TempDir(), "hero.png")
+	if err := os.WriteFile(path, []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.ImportFiles([]string{path})
+
+	want := filepath.Join(root, "images", "hero.png")
+	if loaded != want {
+		t.Fatalf("loader path = %q, want the copied asset %q", loaded, want)
+	}
+	if data, err := os.ReadFile(want); err != nil || string(data) != "png" {
+		t.Fatalf("imported asset = %q, err %v", data, err)
+	}
+	if _, ok := store.Get("hero"); !ok {
+		t.Fatal("dropped texture was not stored")
+	}
+	obj := e.Selected
+	if obj == nil || obj.Sprite == nil || obj.Sprite.Texture != "hero" {
+		t.Fatalf("imported object = %+v", obj)
+	}
+	if obj.Transform.Scale != (mgl32.Vec2{48, 32}) {
+		t.Fatalf("import size = %v, want 48x32", obj.Transform.Scale)
+	}
+	if len(e.undo) != 1 {
+		t.Fatalf("undo steps = %d, want 1", len(e.undo))
+	}
+	if !e.Undo() || len(e.World.Objects()) != 1 {
+		t.Fatalf("undo did not remove the imported object: %d objects", len(e.World.Objects()))
+	}
+}
+
+func TestImportUnsupportedDrop(t *testing.T) {
+	e := newTestEditor(t)
+	e.ImportFiles([]string{"clip.mp4"})
+	if !strings.Contains(e.Status, "unsupported") {
+		t.Fatalf("status = %q, want an unsupported-file message", e.Status)
+	}
+	if len(e.World.Objects()) != 1 || len(e.undo) != 0 {
+		t.Fatalf("unsupported drop changed the scene: %d objects, %d undo steps",
+			len(e.World.Objects()), len(e.undo))
+	}
+}
+
+func TestImportSceneDrop(t *testing.T) {
+	e := newTestEditor(t)
+	w := scene.NewWorld()
+	w.SetBounds(320, 180)
+	path := filepath.Join(t.TempDir(), "other.json")
+	if err := w.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	e.ImportFiles([]string{path})
+	if e.World.Bounds != (mgl32.Vec2{320, 180}) {
+		t.Fatalf("bounds after scene drop = %v", e.World.Bounds)
+	}
+	if e.ScenePath != path {
+		t.Fatalf("ScenePath = %q, want %q", e.ScenePath, path)
+	}
+}
+
 func TestTilesPanelRendersPalette(t *testing.T) {
 	h, err := uitest.New(800, 600)
 	if err != nil {

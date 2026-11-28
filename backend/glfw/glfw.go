@@ -71,6 +71,16 @@ func (w *Window) OnCloseRequest(f func()) {
 		}
 	})
 }
+
+// OnDrop registers a callback for files dropped onto the window.
+func (w *Window) OnDrop(f func(paths []string)) {
+	w.win.SetDropCallback(func(_ *glfw.Window, paths []string) {
+		if f != nil {
+			f(paths)
+		}
+	})
+}
+
 func (w *Window) SetTitle(title string) { w.win.SetTitle(title) }
 
 // MakeContextCurrent makes this window's OpenGL context current.

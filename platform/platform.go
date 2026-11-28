@@ -17,6 +17,8 @@ type Window interface {
 	// OnCloseRequest registers a callback for the window close button. The
 	// callback must call SetShouldClose(false) to keep the window open.
 	OnCloseRequest(f func())
+	// OnDrop registers a callback for files dropped onto the window.
+	OnDrop(f func(paths []string))
 	SetTitle(title string)
 	SetCursor(cursor Cursor)
 	Close()

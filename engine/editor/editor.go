@@ -3071,6 +3071,7 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 			c.Text("assets-count", fmt.Sprintf("%d assets", len(e.Store.Keys())), ui.DefaultTextFlag)
 		}
 	}, ui.RowGap(8))
+	c.Text("assets-drop-hint", "Drop PNG/JPG or a scene", ui.DefaultTextFlag)
 
 	keys := []string(nil)
 	if e.Store != nil {
@@ -3302,6 +3303,82 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		}, ui.RowGap(4))
 		c.VSpace(fmt.Sprintf("tiles-row-gap-%d", start), 2)
 	}
+}
+
+// ImportFiles handles files dropped onto the editor window. Images are loaded
+// into the asset store and spawned at the viewport center; scene files open
+// through the usual unsaved-changes prompt.
+func (e *Editor) ImportFiles(paths []string) {
+	if e == nil || e.World == nil || len(paths) == 0 {
+		return
+	}
+	if e.Runtime != nil {
+		e.Status = "stop play to import"
+		return
+	}
+
+	center := e.viewportCenter()
+	imported, offset := 0, float32(0)
+	pushed := false
+	for _, path := range paths {
+		switch strings.ToLower(filepath.Ext(path)) {
+		case ".json", ".txt":
+			e.RequestLoad(path)
+			return
+		case ".png", ".jpg", ".jpeg":
+			if !pushed {
+				e.captureUndo()
+				pushed = true
+			}
+			pos := center.Add(mgl32.Vec2{offset, -offset})
+			if e.importImage(path, pos) {
+				imported++
+				offset += 24
+			}
+		default:
+			e.Status = "unsupported file: " + filepath.Base(path)
+		}
+	}
+	if pushed && imported == 0 {
+		e.dropUndo()
+	}
+}
+
+// importImage loads one image and adds a sprite object with a sensible size.
+func (e *Editor) importImage(path string, position mgl32.Vec2) bool {
+	if e.Store == nil {
+		e.Status = "no asset store"
+		return false
+	}
+	key := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	if key == "" {
+		key = "asset"
+	}
+	if err := e.Store.ImportFile(key, path, "images"); err != nil {
+		e.Status = "import failed: " + err.Error()
+		return false
+	}
+	tex, _ := e.Store.Get(key)
+	width, height := float32(128), float32(128)
+	if tex.Width() > 0 && tex.Height() > 0 {
+		width, height = float32(tex.Width()), float32(tex.Height())
+		long := width
+		if height > long {
+			long = height
+		}
+		switch {
+		case long < 48:
+			width, height = width*48/long, height*48/long
+		case long > 256:
+			width, height = width*256/long, height*256/long
+		}
+	}
+	obj := scene.NewGameObject(key, e.snapPosition(position), mgl32.Vec2{width, height})
+	obj.Sprite = scene.NewSprite(key)
+	e.World.Add(obj)
+	e.setSelection(obj)
+	e.Status = fmt.Sprintf("imported %s (%dx%d)", key, tex.Width(), tex.Height())
+	return true
 }
 
 // rescanAssets imports every image under engine/assets/images into the store.

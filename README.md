@@ -28,7 +28,9 @@ go run ./cmd/editor
 go run ./cmd/editor -screenshot docs/editor.png -frames 5
 ```
 
-Первый срез редактора: [`docs/editor.png`](docs/editor.png).
+Первый срез редактора: [`docs/editor.png`](docs/editor.png). PNG/JPG можно
+перетащить в окно редактора — файл скопируется в `engine/assets/images` и
+появится в сцене.
 
 Standalone-плеер сцены (без редактора):
 
