@@ -22,7 +22,9 @@ type Document struct {
 	Version int        `json:"version"`
 	Bounds  [2]float32 `json:"bounds"`
 	// Gravity is the world acceleration for objects with Gravity enabled.
-	Gravity [2]float32   `json:"gravity,omitempty"`
+	Gravity [2]float32 `json:"gravity,omitempty"`
+	// Game stores gameplay settings (camera target, run/jump speeds).
+	Game    GameSettings `json:"game,omitempty"`
 	NextID  int          `json:"next_id"`
 	Objects []ObjectData `json:"objects"`
 }
@@ -39,6 +41,9 @@ type ObjectData struct {
 	Solid    bool        `json:"solid,omitempty"`
 	Static   bool        `json:"static,omitempty"`
 	Gravity  bool        `json:"gravity,omitempty"`
+	Player   bool        `json:"player,omitempty"`
+	Patrol   *PatrolData `json:"patrol,omitempty"`
+	Trigger  string      `json:"trigger,omitempty"`
 	Hidden   bool        `json:"hidden,omitempty"`
 	Locked   bool        `json:"locked,omitempty"`
 	Sprite   *SpriteData `json:"sprite,omitempty"`
@@ -58,6 +63,7 @@ func (w *World) Document() Document {
 		Version: SerialVersion,
 		Bounds:  [2]float32{w.Bounds.X(), w.Bounds.Y()},
 		Gravity: [2]float32{w.Gravity.X(), w.Gravity.Y()},
+		Game:    w.Game,
 		NextID:  w.nextID,
 		Objects: make([]ObjectData, 0, len(w.objects)),
 	}
@@ -72,8 +78,14 @@ func (w *World) Document() Document {
 			Solid:    obj.Solid,
 			Static:   obj.Static,
 			Gravity:  obj.Gravity,
+			Player:   obj.Player,
+			Trigger:  obj.Trigger,
 			Hidden:   obj.Hidden,
 			Locked:   obj.Locked,
+		}
+		if obj.Patrol != nil {
+			p := *obj.Patrol
+			od.Patrol = &p
 		}
 		if obj.parent != nil {
 			od.Parent = obj.parent.ID
@@ -166,6 +178,13 @@ func (d Document) World() *World {
 	w := NewWorld()
 	w.SetBounds(d.Bounds[0], d.Bounds[1])
 	w.Gravity = mgl32.Vec2{d.Gravity[0], d.Gravity[1]}
+	w.Game = d.Game
+	if w.Game.PlayerSpeed <= 0 {
+		w.Game.PlayerSpeed = 260
+	}
+	if w.Game.JumpSpeed <= 0 {
+		w.Game.JumpSpeed = 520
+	}
 	next := d.NextID
 	byID := make(map[int]*GameObject, len(d.Objects))
 	for i, od := range d.Objects {
@@ -180,6 +199,12 @@ func (d Document) World() *World {
 		obj.Solid = od.Solid
 		obj.Static = od.Static
 		obj.Gravity = od.Gravity
+		obj.Player = od.Player
+		obj.Trigger = od.Trigger
+		if od.Patrol != nil {
+			p := *od.Patrol
+			obj.Patrol = &p
+		}
 		obj.Hidden = od.Hidden
 		obj.Locked = od.Locked
 		if od.Sprite != nil {

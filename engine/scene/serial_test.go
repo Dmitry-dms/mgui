@@ -13,7 +13,11 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(800, 450)
 	w.Gravity = mgl32.Vec2{0, 980}
+	w.Game = GameSettings{CameraTarget: 7, PlayerSpeed: 300, JumpSpeed: 600}
 	obj := NewGameObject("Mario", mgl32.Vec2{12, 34}, mgl32.Vec2{56, 78})
+	obj.Player = true
+	obj.Trigger = "coin"
+	obj.Patrol = &PatrolData{MinX: 10, MaxX: 90, Speed: 55, Dir: -1}
 	obj.Sprite = NewSprite("mario")
 	obj.Sprite.Color = mgl32.Vec4{1, 0.5, 0.25, 0.75}
 	obj.Sprite.Z = 3
@@ -41,6 +45,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if got.Gravity != (mgl32.Vec2{0, 980}) {
 		t.Fatalf("gravity = %v", got.Gravity)
 	}
+	if got.Game != w.Game {
+		t.Fatalf("game settings = %+v, want %+v", got.Game, w.Game)
+	}
 	objs := got.Objects()
 	if len(objs) != 1 {
 		t.Fatalf("objects = %d", len(objs))
@@ -57,6 +64,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		o.Gravity != obj.Gravity || o.Hidden != obj.Hidden || o.Locked != obj.Locked {
 		t.Fatalf("flags = velocity %v solid %v static %v gravity %v hidden %v locked %v",
 			o.Velocity, o.Solid, o.Static, o.Gravity, o.Hidden, o.Locked)
+	}
+	if !o.Player || o.Trigger != "coin" || o.Patrol == nil || *o.Patrol != *obj.Patrol {
+		t.Fatalf("gameplay = player %v trigger %q patrol %+v", o.Player, o.Trigger, o.Patrol)
 	}
 	if o.Sprite == nil || o.Sprite.Texture != "mario" || o.Sprite.Z != 3 || o.Sprite.Color != obj.Sprite.Color {
 		t.Fatalf("sprite = %+v", o.Sprite)

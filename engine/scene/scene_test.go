@@ -88,6 +88,32 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 	}
 }
 
+func TestWorldCloneCopiesGameplay(t *testing.T) {
+	w := NewWorld()
+	w.Game = GameSettings{CameraTarget: 3, PlayerSpeed: 300, JumpSpeed: 600}
+	obj := NewGameObject("player", mgl32.Vec2{10, 20}, mgl32.Vec2{32, 32})
+	obj.Player = true
+	obj.Trigger = "goal"
+	obj.Patrol = &PatrolData{MinX: 0, MaxX: 100, Speed: 40, Dir: -1}
+	w.Add(obj)
+
+	clone := w.Clone()
+	if clone.Game != w.Game {
+		t.Fatalf("clone game = %+v, want %+v", clone.Game, w.Game)
+	}
+	co := clone.Objects()[0]
+	if !co.Player || co.Trigger != "goal" || co.Patrol == nil {
+		t.Fatalf("clone gameplay = player %v trigger %q patrol %+v", co.Player, co.Trigger, co.Patrol)
+	}
+	if co.Patrol == obj.Patrol {
+		t.Fatal("clone shares the patrol pointer")
+	}
+	obj.Patrol.Speed = 999
+	if co.Patrol.Speed == 999 {
+		t.Fatal("clone shares patrol state")
+	}
+}
+
 func TestWorldHierarchyLinksAndClone(t *testing.T) {
 	w := NewWorld()
 	parent := w.Add(NewGameObject("group", mgl32.Vec2{100, 100}, mgl32.Vec2{64, 64}))

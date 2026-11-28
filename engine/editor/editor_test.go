@@ -711,6 +711,160 @@ func TestEditorToggleHiddenAndLocked(t *testing.T) {
 	}
 }
 
+func TestGameInputMapping(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.SetupWindows(h.Ctx)
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_D)
+	in := e.gameInput()
+	if in.Move != 1 || in.Jump {
+		t.Fatalf("D input = %+v", in)
+	}
+	h.KeyUp(ui.GuiKey_D)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_LeftArrow)
+	in = e.gameInput()
+	if in.Move != -1 {
+		t.Fatalf("left input = %+v", in)
+	}
+	h.KeyUp(ui.GuiKey_LeftArrow)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_Space)
+	in = e.gameInput()
+	if !in.Jump {
+		t.Fatalf("space input = %+v", in)
+	}
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+}
+
+func TestPlayHotkeysAreGameplay(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.SetupWindows(h.Ctx)
+	e.SetPlaying(true)
+	obj := e.Selected
+	pos := obj.Transform.Position
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_RightArrow)
+	e.handleHotkeys(h.Ctx)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+	if !e.Playing {
+		t.Fatal("an arrow key stopped play")
+	}
+	if obj.Transform.Position != pos {
+		t.Fatalf("arrow key nudged the editor world: %v -> %v", pos, obj.Transform.Position)
+	}
+
+	h.Ctx.NewFrame([2]float32{h.Width, h.Height})
+	h.KeyDown(ui.GuiKey_Escape)
+	e.handleHotkeys(h.Ctx)
+	h.Ctx.EndFrame([2]float32{h.Width, h.Height})
+	if e.Playing {
+		t.Fatal("Escape did not stop play")
+	}
+}
+
+func TestGameplayToggles(t *testing.T) {
+	e := newTestEditor(t)
+	obj := e.Selected
+	if !e.TogglePlayer() || !obj.Player || !obj.Solid || !obj.Gravity || obj.Static {
+		t.Fatalf("player toggle = %+v", obj)
+	}
+	if !e.ToggleCameraTarget() || e.World.Game.CameraTarget != obj.ID {
+		t.Fatalf("camera target = %d", e.World.Game.CameraTarget)
+	}
+	if !e.ToggleCameraTarget() || e.World.Game.CameraTarget != 0 {
+		t.Fatalf("camera target was not cleared: %d", e.World.Game.CameraTarget)
+	}
+	if !e.TogglePatrol() || obj.Patrol == nil {
+		t.Fatal("patrol was not added")
+	}
+	if obj.Patrol.MinX != obj.Transform.Position.X()-100 || obj.Patrol.MaxX != obj.Transform.Position.X()+100 {
+		t.Fatalf("patrol range = %+v", obj.Patrol)
+	}
+	if !e.TogglePatrol() || obj.Patrol != nil {
+		t.Fatal("patrol was not removed")
+	}
+	if !e.CycleTrigger() || obj.Trigger != "coin" {
+		t.Fatalf("trigger = %q", obj.Trigger)
+	}
+	if obj.Solid || !obj.Static {
+		t.Fatal("a trigger must be a non-solid marker")
+	}
+	e.CycleTrigger()
+	if obj.Trigger != "goal" {
+		t.Fatalf("trigger = %q, want goal", obj.Trigger)
+	}
+	e.CycleTrigger()
+	if obj.Trigger != "hazard" {
+		t.Fatalf("trigger = %q, want hazard", obj.Trigger)
+	}
+	e.CycleTrigger()
+	if obj.Trigger != "" {
+		t.Fatalf("trigger = %q, want empty", obj.Trigger)
+	}
+}
+
+func TestEditorPlaySessionCollectsCoin(t *testing.T) {
+	e := newTestEditor(t)
+	obj := e.Selected
+	if !e.TogglePlayer() {
+		t.Fatal("player toggle failed")
+	}
+	coin := scene.NewGameObject("coin", obj.Transform.Position, mgl32.Vec2{8, 8})
+	coin.Trigger = "coin"
+	e.World.Add(coin)
+	e.SetPlaying(true)
+	if e.Session == nil {
+		t.Fatal("play did not start a session")
+	}
+	e.Update(1.0 / 60)
+	if e.Session.Score != 1 {
+		t.Fatalf("score = %d, want 1", e.Session.Score)
+	}
+	if !e.World.Contains(coin) {
+		t.Fatal("playing removed the object from the editor world")
+	}
+	for _, o := range e.Runtime.Objects() {
+		if o.ID == coin.ID {
+			t.Fatal("collected coin is still in the runtime world")
+		}
+	}
+	e.stopPlay()
+	if e.Session != nil {
+		t.Fatal("stopPlay did not drop the session")
+	}
+}
+
+func TestSpawnSnapsToGrid(t *testing.T) {
+	e := newTestEditor(t)
+	e.ShowGrid, e.GridStep = true, 64
+	e.spawnAt("mario", mgl32.Vec2{70, 130})
+	objects := e.World.Objects()
+	if got := objects[len(objects)-1].Transform.Position; got != (mgl32.Vec2{64, 128}) {
+		t.Fatalf("snapped spawn = %v, want (64,128)", got)
+	}
+	e.ShowGrid = false
+	e.spawnAt("mario", mgl32.Vec2{70, 130})
+	objects = e.World.Objects()
+	if got := objects[len(objects)-1].Transform.Position; got != (mgl32.Vec2{70, 130}) {
+		t.Fatalf("free spawn = %v, want (70,130)", got)
+	}
+}
+
 func TestToggleStaticAndGravity(t *testing.T) {
 	e := newTestEditor(t)
 	obj := e.Selected

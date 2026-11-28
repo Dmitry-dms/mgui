@@ -12,6 +12,7 @@ import (
 
 	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/engine/assets"
+	"github.com/Dmitry-dms/mgui/engine/game"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/utils"
@@ -36,6 +37,10 @@ type Editor struct {
 	Frames  int
 	// Runtime is a snapshot used by Play/Step. nil means the editor world.
 	Runtime *scene.World
+	// Session drives the gameplay slice over Runtime (input, triggers, camera).
+	Session *game.Session
+	// io is captured from the UI context in SetupWindows for play input.
+	io *ui.Io
 
 	// ShowGrid toggles the world grid and axes in the game view.
 	ShowGrid bool
@@ -217,6 +222,7 @@ func (e *Editor) Unsaved() bool {
 
 // SetupWindows places the panels once, before the first frame.
 func (e *Editor) SetupWindows(c *ui.UiContext) {
+	e.io = c.GetIo()
 	if e.docks == nil {
 		e.docks = defaultDocks()
 	}
@@ -233,19 +239,23 @@ func (e *Editor) SetupWindows(c *ui.UiContext) {
 
 // RenderGame draws the active world (editor world or runtime snapshot).
 func (e *Editor) RenderGame() {
+	camera := e.Camera
+	if e.Session != nil && e.Session.Camera != nil {
+		camera = e.Session.Camera
+	}
 	e.Renderer.Begin(e.Target)
 	if e.ShowGrid {
-		e.Renderer.DrawGrid(e.Camera, e.GridStep, gridColor)
-		e.Renderer.DrawAxes(e.Camera, axisXColor, axisYColor)
+		e.Renderer.DrawGrid(camera, e.GridStep, gridColor)
+		e.Renderer.DrawAxes(camera, axisXColor, axisYColor)
 	}
 	world := e.activeWorld()
-	e.Renderer.Draw(world, e.Camera, e.Store)
+	e.Renderer.Draw(world, camera, e.Store)
 
-	zoom := e.Camera.Zoom
+	zoom := camera.Zoom
 	if zoom <= 0 {
 		zoom = 1
 	}
-	if e.ShowColliders {
+	if e.ShowColliders && e.Runtime == nil {
 		for _, obj := range world.Objects() {
 			if obj.Solid && !obj.Hidden {
 				e.Renderer.DrawOutline(obj.Transform.Position, obj.Transform.Scale,
@@ -284,17 +294,39 @@ func (e *Editor) RenderGame() {
 			e.Renderer.DrawOutline(min, size, 1/zoom, marqueeColor)
 		}
 	}
-	e.Renderer.Flush(e.Camera)
+	e.Renderer.Flush(camera)
 	e.Renderer.End()
 }
 
 // Update advances the runtime snapshot when Play is active.
 func (e *Editor) Update(dt float32) {
-	if !e.Playing || e.Runtime == nil {
+	if !e.Playing || e.Runtime == nil || e.Session == nil {
 		return
 	}
 	e.Frames++
-	e.Runtime.Update(dt)
+	e.Session.Update(dt, e.gameInput())
+}
+
+// gameInput maps the editor's input state to gameplay controls. It is read only
+// while a runtime snapshot is active.
+func (e *Editor) gameInput() game.Input {
+	if e.io == nil {
+		return game.Input{}
+	}
+	var in game.Input
+	if e.io.IsKeyPressed(ui.GuiKey_A) || e.io.IsKeyPressed(ui.GuiKey_LeftArrow) {
+		in.Move--
+	}
+	if e.io.IsKeyPressed(ui.GuiKey_D) || e.io.IsKeyPressed(ui.GuiKey_RightArrow) {
+		in.Move++
+	}
+	if e.io.KeyPressedThisFrame {
+		switch e.io.PressedKey {
+		case ui.GuiKey_Space, ui.GuiKey_W, ui.GuiKey_UpArrow:
+			in.Jump = true
+		}
+	}
+	return in
 }
 
 func (e *Editor) activeWorld() *scene.World {
@@ -308,6 +340,23 @@ func (e *Editor) startPlay() {
 	e.Runtime = e.World.Clone()
 	e.Playing = true
 	e.Frames = 0
+	e.Session = e.newSession()
+}
+
+// newSession frames a play camera on the player and starts the gameplay slice.
+func (e *Editor) newSession() *game.Session {
+	if e.Runtime == nil {
+		return nil
+	}
+	camera := render2d.NewCamera()
+	if e.Camera != nil {
+		camera.Zoom = e.Camera.Zoom
+	}
+	viewW, viewH := 800, 450
+	if e.Target != nil {
+		viewW, viewH = e.Target.Size()
+	}
+	return game.New(e.Runtime, camera, viewW, viewH)
 }
 
 // SetPlaying switches between the editor world and a fresh runtime snapshot.
@@ -322,6 +371,7 @@ func (e *Editor) SetPlaying(playing bool) {
 func (e *Editor) stopPlay() {
 	e.Playing = false
 	e.Runtime = nil
+	e.Session = nil
 }
 
 func (e *Editor) step() {
@@ -329,8 +379,13 @@ func (e *Editor) step() {
 	if e.Runtime == nil {
 		e.Runtime = e.World.Clone()
 	}
-	e.Runtime.Update(1.0 / 60.0)
-	e.Frames++
+	if e.Session == nil {
+		e.Session = e.newSession()
+	}
+	if e.Session != nil {
+		e.Session.Update(1.0/60.0, e.gameInput())
+		e.Frames++
+	}
 }
 
 // DrawUI renders all editor panels for the current frame.
@@ -639,8 +694,23 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 		if e.ShowGrid {
 			grid = "on"
 		}
-		c.Text("mode", fmt.Sprintf("%s   frames: %d   zoom: %.2f   grid: %s   %s",
-			state, e.Frames, e.Camera.Zoom, grid, e.Status), ui.DefaultTextFlag)
+		zoom := e.Camera.Zoom
+		extra := ""
+		if e.Session != nil {
+			if camera := e.Session.Camera; camera != nil {
+				zoom = camera.Zoom
+			}
+			extra = fmt.Sprintf("score: %d", e.Session.Score)
+			if e.Session.Deaths > 0 {
+				extra += fmt.Sprintf("   deaths: %d", e.Session.Deaths)
+			}
+			if e.Session.Won {
+				extra += "   level complete"
+			}
+			extra += "   "
+		}
+		c.Text("mode", fmt.Sprintf("%s   frames: %d   zoom: %.2f   grid: %s   %s%s",
+			state, e.Frames, zoom, grid, extra, e.Status), ui.DefaultTextFlag)
 	}, ui.RowGap(8))
 	c.EndWindow()
 }
@@ -659,20 +729,25 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		}
 		return
 	}
+	// Quit stays available in play mode; every other shortcut is gameplay input.
+	if io.IsKeyModPressed(ui.ModCtrl) && io.PressedKey == ui.GuiKey_Q {
+		e.RequestQuit()
+		return
+	}
+	if e.Playing || e.Runtime != nil {
+		if io.PressedKey == ui.GuiKey_Escape {
+			e.stopPlay()
+		}
+		return
+	}
 	ctrl := io.IsKeyModPressed(ui.ModCtrl)
 	shift := io.IsKeyModPressed(ui.ModShift)
 	switch io.PressedKey {
 	case ui.GuiKey_Escape:
 		if e.pendingAction != actionNone {
 			e.CancelPending()
-		} else if e.Playing || e.Runtime != nil {
-			e.stopPlay()
 		} else {
 			e.setSelection()
-		}
-	case ui.GuiKey_Q:
-		if ctrl {
-			e.RequestQuit()
 		}
 	case ui.GuiKey_Space:
 		e.TogglePlay()
@@ -844,7 +919,7 @@ func (e *Editor) AddEmptyObject() *scene.GameObject {
 	if e.Runtime != nil {
 		return nil
 	}
-	obj := scene.NewGameObject("Object", e.viewportCenter(), mgl32.Vec2{128, 128})
+	obj := scene.NewGameObject("Object", e.snapPosition(e.viewportCenter()), mgl32.Vec2{128, 128})
 	e.World.Add(obj)
 	obj.Name = fmt.Sprintf("Object %d", obj.ID)
 	e.setSelection(obj)
@@ -1004,6 +1079,85 @@ func (e *Editor) ToggleHidden() bool {
 		obj.Hidden = hidden
 	}
 	e.Status = "visibility changed"
+	return true
+}
+
+// TogglePlayer marks the primary object as the gameplay player.
+func (e *Editor) TogglePlayer() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil {
+		return false
+	}
+	obj.Player = !obj.Player
+	if obj.Player {
+		obj.Solid, obj.Gravity, obj.Static = true, true, false
+	}
+	e.Status = "player toggled"
+	return true
+}
+
+// TogglePatrol adds or removes a patrol path around the object's position.
+func (e *Editor) TogglePatrol() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil {
+		return false
+	}
+	if obj.Patrol != nil {
+		obj.Patrol = nil
+		e.Status = "patrol removed"
+		return true
+	}
+	x := obj.Transform.Position.X()
+	obj.Patrol = &scene.PatrolData{
+		MinX:  x - 100,
+		MaxX:  x + 100,
+		Speed: 60,
+		Dir:   1,
+	}
+	obj.Static = false
+	e.Status = "patrol added"
+	return true
+}
+
+// CycleTrigger switches the primary object between no trigger, coin, goal and
+// hazard. Triggers are non-solid markers.
+func (e *Editor) CycleTrigger() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil {
+		return false
+	}
+	switch obj.Trigger {
+	case "":
+		obj.Trigger = "coin"
+	case "coin":
+		obj.Trigger = "goal"
+	case "goal":
+		obj.Trigger = "hazard"
+	default:
+		obj.Trigger = ""
+	}
+	if obj.Trigger != "" {
+		obj.Solid = false
+		obj.Static = true
+	}
+	e.Status = "trigger: " + obj.Trigger
+	return true
+}
+
+// ToggleCameraTarget makes the play camera follow the primary object, or
+// clears the follow target when it is already set.
+func (e *Editor) ToggleCameraTarget() bool {
+	obj := e.Selected
+	if obj == nil {
+		return false
+	}
+	if e.World.Game.CameraTarget == obj.ID {
+		e.World.Game.CameraTarget = 0
+		e.Status = "camera: player"
+	} else {
+		e.World.Game.CameraTarget = obj.ID
+		e.Status = "camera follows " + obj.Name
+	}
 	return true
 }
 
@@ -1836,7 +1990,9 @@ func (e *Editor) drawViewport(c *ui.UiContext) {
 	}
 
 	io := c.GetIo()
-	if e.viewportRect[2] > 0 && e.viewportRect[3] > 0 && pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
+	// The play camera follows the player; panning and zooming would fight it.
+	if e.Session == nil && e.viewportRect[2] > 0 && e.viewportRect[3] > 0 &&
+		pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
 		tw, th := e.Target.Size()
 		sx := float32(tw) / e.viewportRect[2]
 		sy := float32(th) / e.viewportRect[3]
@@ -2478,11 +2634,23 @@ func (e *Editor) spawn(key string) {
 }
 
 func (e *Editor) spawnAt(key string, position mgl32.Vec2) {
-	obj := scene.NewGameObject(key, position, mgl32.Vec2{128, 128})
+	obj := scene.NewGameObject(key, e.snapPosition(position), mgl32.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite(key)
 	// New objects stay still and non-solid; physics is opt-in per object.
 	e.World.Add(obj)
 	e.setSelection(obj)
+}
+
+// snapPosition aligns a spawn point to the visible grid so hand-placed
+// platforms line up. Turn the grid off (G) for free placement.
+func (e *Editor) snapPosition(p mgl32.Vec2) mgl32.Vec2 {
+	if !e.ShowGrid || e.GridStep <= 0 {
+		return p
+	}
+	step := float64(e.GridStep)
+	p[0] = float32(math.Round(float64(p[0])/step) * step)
+	p[1] = float32(math.Round(float64(p[1])/step) * step)
+	return p
 }
 
 func (e *Editor) drawInspector(c *ui.UiContext) {
@@ -2495,7 +2663,12 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		c.DragFloat2("scene-bounds", &e.World.Bounds[0], &e.World.Bounds[1], 1, 0, 10000)
 		c.Text("inspector-gravity-label", "Gravity", ui.DefaultTextFlag)
 		c.DragFloat2("scene-gravity", &e.World.Gravity[0], &e.World.Gravity[1], 5, -5000, 5000)
-		c.Text("inspector-bounds-hint", "Bounds limit play and Fit (F); -Y gravity falls down.", ui.DefaultTextFlag)
+		c.Text("inspector-player-tune-label", "Run / jump speed", ui.DefaultTextFlag)
+		c.Row("scene-player-tune", widgets.NoAlign, func() {
+			c.DragFloat("scene-run-speed", &e.World.Game.PlayerSpeed, 5, 0, 3000, ui.Size(170, 0))
+			c.DragFloat("scene-jump-speed", &e.World.Game.JumpSpeed, 5, 0, 3000, ui.Size(170, 0))
+		}, ui.RowGap(6))
+		c.Text("inspector-bounds-hint", "Bounds limit play; -Y gravity; A/D + Space in play.", ui.DefaultTextFlag)
 		c.EndWindow()
 		return
 	}
@@ -2571,6 +2744,44 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 			e.ToggleSolid()
 		}
 	}, ui.RowGap(8))
+
+	player := "Player off"
+	if obj.Player {
+		player = "Player on"
+	}
+	patrol := "Patrol off"
+	if obj.Patrol != nil {
+		patrol = "Patrol on"
+	}
+	trigger := "Trigger: -"
+	if obj.Trigger != "" {
+		trigger = "Trigger: " + obj.Trigger
+	}
+	cameraLabel := "Camera off"
+	if e.World.Game.CameraTarget == obj.ID {
+		cameraLabel = "Camera on"
+	}
+	c.Row("inspector-gameplay", widgets.VerticalAlign, func() {
+		if textButton(c, "player-toggle", player) {
+			e.TogglePlayer()
+		}
+		if textButton(c, "patrol-toggle", patrol) {
+			e.TogglePatrol()
+		}
+		if textButton(c, "trigger-cycle", trigger) {
+			e.CycleTrigger()
+		}
+	}, ui.RowGap(6))
+	c.Row("inspector-camera", widgets.VerticalAlign, func() {
+		if textButton(c, "camera-toggle", cameraLabel) {
+			e.ToggleCameraTarget()
+		}
+	}, ui.RowGap(6))
+	if obj.Patrol != nil {
+		c.Text("inspector-patrol-label", "Patrol range / speed", ui.DefaultTextFlag)
+		c.DragFloat2("patrol-range", &obj.Patrol.MinX, &obj.Patrol.MaxX, 1, -10000, 10000)
+		c.DragFloat("patrol-speed", &obj.Patrol.Speed, 1, 0, 3000)
+	}
 	spriteLabel := "None"
 	if obj.Sprite != nil {
 		spriteLabel = obj.Sprite.Texture

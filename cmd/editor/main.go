@@ -142,18 +142,18 @@ func main() {
 	world := scene.NewWorld()
 	world.SetBounds(800, 450)
 	world.Gravity = mgl32.Vec2{0, -900}
-	obj := scene.NewGameObject("Mario", mgl32.Vec2{100, 100}, mgl32.Vec2{128, 128})
+	obj := scene.NewGameObject("Mario", mgl32.Vec2{60, 0}, mgl32.Vec2{96, 96})
 	obj.Sprite = scene.NewSprite("mario")
-	obj.Velocity = mgl32.Vec2{80, 60}
 	obj.Solid = true
 	obj.Gravity = true
+	obj.Player = true
 	world.Add(obj)
 
-	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{320, 150}, mgl32.Vec2{96, 96})
+	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{260, 0}, mgl32.Vec2{96, 96})
 	goomba.Sprite = scene.NewSprite("goomba")
-	goomba.Velocity = mgl32.Vec2{-60, 40}
 	goomba.Solid = true
 	goomba.Gravity = true
+	goomba.Patrol = &scene.PatrolData{MinX: 220, MaxX: 380, Speed: 60, Dir: 1}
 	world.Add(goomba)
 
 	// A group shows the hierarchy: moving it moves both actors.
@@ -161,6 +161,36 @@ func main() {
 	world.Add(actors)
 	world.SetParent(obj, actors)
 	world.SetParent(goomba, actors)
+
+	addPlatform := func(x, y, w, h float32) {
+		platform := scene.NewGameObject("Platform", mgl32.Vec2{x, y}, mgl32.Vec2{w, h})
+		platform.Sprite = scene.NewSprite("")
+		platform.Sprite.Color = mgl32.Vec4{0.55, 0.58, 0.62, 1}
+		platform.Solid = true
+		platform.Static = true
+		world.Add(platform)
+	}
+	addPlatform(250, 110, 150, 16)
+	addPlatform(470, 150, 150, 16)
+
+	addCoin := func(x, y float32) {
+		coin := scene.NewGameObject("Coin", mgl32.Vec2{x, y}, mgl32.Vec2{24, 24})
+		coin.Sprite = scene.NewSprite("")
+		coin.Sprite.Color = mgl32.Vec4{1, 0.85, 0.2, 1}
+		coin.Trigger = "coin"
+		coin.Static = true
+		world.Add(coin)
+	}
+	addCoin(290, 160)
+	addCoin(510, 200)
+	addCoin(680, 60)
+
+	goal := scene.NewGameObject("Goal", mgl32.Vec2{740, 0}, mgl32.Vec2{48, 120})
+	goal.Sprite = scene.NewSprite("")
+	goal.Sprite.Color = mgl32.Vec4{0.3, 0.95, 0.5, 1}
+	goal.Trigger = "goal"
+	goal.Static = true
+	world.Add(goal)
 
 	gfx, err := render2d.NewRenderer()
 	if err != nil {

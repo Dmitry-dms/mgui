@@ -105,6 +105,24 @@ type Sprite struct {
 	Z       int
 }
 
+// PatrolData moves an object back and forth between two world X positions.
+type PatrolData struct {
+	MinX  float32 `json:"min_x"`
+	MaxX  float32 `json:"max_x"`
+	Speed float32 `json:"speed"`
+	// Dir is -1 or 1 and is updated by the runtime.
+	Dir int `json:"dir,omitempty"`
+}
+
+// GameSettings are the world-level knobs used by the game slice.
+type GameSettings struct {
+	// CameraTarget is the object ID followed by the play camera; 0 follows the
+	// player.
+	CameraTarget int     `json:"camera_target,omitempty"`
+	PlayerSpeed  float32 `json:"player_speed,omitempty"`
+	JumpSpeed    float32 `json:"jump_speed,omitempty"`
+}
+
 // GameObject is a single entity in the world.
 type GameObject struct {
 	ID        int
@@ -119,6 +137,12 @@ type GameObject struct {
 	Static bool
 	// Gravity applies World.Gravity to the object during Update.
 	Gravity bool
+	// Player marks the object controlled by gameplay input.
+	Player bool
+	// Patrol moves the object between its bounds during play (nil = static).
+	Patrol *PatrolData
+	// Trigger fires when the player overlaps it: "coin", "goal" or "hazard".
+	Trigger string
 	// Hidden objects are not rendered. Locked objects cannot be edit-dragged.
 	Hidden bool
 	Locked bool
@@ -155,11 +179,13 @@ type World struct {
 	// Gravity is the acceleration applied to objects with Gravity enabled,
 	// in pixels per second squared.
 	Gravity mgl32.Vec2
+	// Game holds gameplay settings used by engine/game.
+	Game GameSettings
 }
 
-// NewWorld creates an empty world.
+// NewWorld creates an empty world with default gameplay tuning.
 func NewWorld() *World {
-	return &World{}
+	return &World{Game: GameSettings{PlayerSpeed: 260, JumpSpeed: 520}}
 }
 
 // SetBounds sets the play area used for bouncing objects.
@@ -225,6 +251,10 @@ func (o *GameObject) Clone() *GameObject {
 		s := *o.Sprite
 		cp.Sprite = &s
 	}
+	if o.Patrol != nil {
+		p := *o.Patrol
+		cp.Patrol = &p
+	}
 	return &cp
 }
 
@@ -234,6 +264,7 @@ func (w *World) Clone() *World {
 	cp := &World{
 		Bounds:  w.Bounds,
 		Gravity: w.Gravity,
+		Game:    w.Game,
 		nextID:  w.nextID,
 		objects: make([]*GameObject, 0, len(w.objects)),
 	}

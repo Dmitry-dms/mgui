@@ -38,6 +38,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `examples/` — демо; ассеты в `examples/assets`.
 - `engine/` — ядро бывшего Moon: `scene`, `assets`, `app`, `physics2d`, `render2d`, `editor`.
 - `engine/scene/` — мир, объекты, физика AABB и версионированный JSON сцены.
+- `engine/game/` — игровой слой поверх мира: ввод, патрули, триггеры, камера; без GL и UI.
 - `engine/render2d/` — единственное место игрового GL: FBO, спрайты, сетка, гизмо.
 - `engine/editor/` — панели редактора на MGUI (hierarchy, viewport, inspector, assets).
 - `cmd/editor/` — точка входа редактора: окно, игровой FBO, `c.ImageAspect`.
