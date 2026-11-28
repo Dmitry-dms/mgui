@@ -114,6 +114,11 @@ type GameObject struct {
 	Velocity  mgl32.Vec2
 	// Solid makes the object collide with other solid objects during Update.
 	Solid bool
+	// Static objects do not integrate velocity, ignore gravity and are treated
+	// as immovable during collisions.
+	Static bool
+	// Gravity applies World.Gravity to the object during Update.
+	Gravity bool
 	// Hidden objects are not rendered. Locked objects cannot be edit-dragged.
 	Hidden bool
 	Locked bool
@@ -147,6 +152,9 @@ type World struct {
 	nextID  int
 	// Bounds is the play area for simple velocity integration (0,0 disables it).
 	Bounds mgl32.Vec2
+	// Gravity is the acceleration applied to objects with Gravity enabled,
+	// in pixels per second squared.
+	Gravity mgl32.Vec2
 }
 
 // NewWorld creates an empty world.
@@ -225,6 +233,7 @@ func (o *GameObject) Clone() *GameObject {
 func (w *World) Clone() *World {
 	cp := &World{
 		Bounds:  w.Bounds,
+		Gravity: w.Gravity,
 		nextID:  w.nextID,
 		objects: make([]*GameObject, 0, len(w.objects)),
 	}
@@ -389,12 +398,26 @@ func (w *World) Instantiate(source *World, offset mgl32.Vec2) []*GameObject {
 	return roots
 }
 
-const collisionRestitution float32 = 0.5
+const (
+	collisionRestitution float32 = 0.5
+	// boundsRestitution damps bounces off the play area so gravity playtests
+	// settle instead of bouncing forever.
+	boundsRestitution float32 = 0.5
+	// collisionRestSpeed is the vertical speed below which a contact is treated
+	// as resting instead of bouncing.
+	collisionRestSpeed float32 = 40
+)
 
-// Update integrates simple velocities, bounces objects inside Bounds and
-// resolves overlaps between solid AABBs.
+// Update integrates simple velocities, applies gravity, bounces objects inside
+// Bounds and resolves overlaps between solid AABBs. Static objects are skipped.
 func (w *World) Update(dt float32) {
 	for _, obj := range w.objects {
+		if obj.Static {
+			continue
+		}
+		if obj.Gravity {
+			obj.Velocity = obj.Velocity.Add(w.Gravity.Mul(dt))
+		}
 		if obj.Velocity.LenSqr() == 0 {
 			continue
 		}
@@ -403,19 +426,25 @@ func (w *World) Update(dt float32) {
 		if w.Bounds.X() > 0 && w.Bounds.Y() > 0 {
 			if obj.Transform.Position.X() < 0 {
 				obj.Transform.Position[0] = 0
-				obj.Velocity[0] = -obj.Velocity[0]
+				obj.Velocity[0] = -obj.Velocity[0] * boundsRestitution
 			}
 			if obj.Transform.Position.X()+obj.Transform.Scale.X() > w.Bounds.X() {
 				obj.Transform.Position[0] = w.Bounds.X() - obj.Transform.Scale.X()
-				obj.Velocity[0] = -obj.Velocity[0]
+				obj.Velocity[0] = -obj.Velocity[0] * boundsRestitution
 			}
 			if obj.Transform.Position.Y() < 0 {
 				obj.Transform.Position[1] = 0
-				obj.Velocity[1] = -obj.Velocity[1]
+				obj.Velocity[1] = -obj.Velocity[1] * boundsRestitution
+				if math.Abs(float64(obj.Velocity[1])) < float64(collisionRestSpeed) {
+					obj.Velocity[1] = 0
+				}
 			}
 			if obj.Transform.Position.Y()+obj.Transform.Scale.Y() > w.Bounds.Y() {
 				obj.Transform.Position[1] = w.Bounds.Y() - obj.Transform.Scale.Y()
-				obj.Velocity[1] = -obj.Velocity[1]
+				obj.Velocity[1] = -obj.Velocity[1] * boundsRestitution
+				if math.Abs(float64(obj.Velocity[1])) < float64(collisionRestSpeed) {
+					obj.Velocity[1] = 0
+				}
 			}
 		}
 	}
@@ -438,6 +467,12 @@ func (w *World) resolveCollisions() {
 
 			a := physics2d.NewBody(ai.Transform.Position, ai.Transform.Scale)
 			b := physics2d.NewBody(bj.Transform.Position, bj.Transform.Scale)
+			if ai.Static {
+				a.InvMass = 0
+			}
+			if bj.Static {
+				b.InvMass = 0
+			}
 			a.Velocity = ai.Velocity
 			b.Velocity = bj.Velocity
 			if !physics2d.Resolve(a, b, collisionRestitution) {
@@ -447,6 +482,13 @@ func (w *World) resolveCollisions() {
 			bj.Transform.Position = b.Min()
 			ai.Velocity = a.Velocity
 			bj.Velocity = b.Velocity
+			// Damp micro-bounces so gravity does not make a resting body jitter.
+			if !ai.Static && math.Abs(float64(ai.Velocity.Y())) < float64(collisionRestSpeed) {
+				ai.Velocity[1] = 0
+			}
+			if !bj.Static && math.Abs(float64(bj.Velocity.Y())) < float64(collisionRestSpeed) {
+				bj.Velocity[1] = 0
+			}
 		}
 	}
 }

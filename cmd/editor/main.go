@@ -141,16 +141,19 @@ func main() {
 
 	world := scene.NewWorld()
 	world.SetBounds(800, 450)
+	world.Gravity = mgl32.Vec2{0, -900}
 	obj := scene.NewGameObject("Mario", mgl32.Vec2{100, 100}, mgl32.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite("mario")
 	obj.Velocity = mgl32.Vec2{80, 60}
 	obj.Solid = true
+	obj.Gravity = true
 	world.Add(obj)
 
 	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{320, 150}, mgl32.Vec2{96, 96})
 	goomba.Sprite = scene.NewSprite("goomba")
 	goomba.Velocity = mgl32.Vec2{-60, 40}
 	goomba.Solid = true
+	goomba.Gravity = true
 	world.Add(goomba)
 
 	// A group shows the hierarchy: moving it moves both actors.

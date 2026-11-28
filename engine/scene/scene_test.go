@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -229,6 +230,62 @@ func TestWorldNonSolidObjectsPassThrough(t *testing.T) {
 
 	if a.Velocity.X() != 100 || b.Velocity.X() != -100 {
 		t.Fatalf("non-solid objects collided: %v %v", a.Velocity, b.Velocity)
+	}
+}
+
+func TestWorldGravityMovesOnlyDynamicObjects(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -200}
+
+	falling := NewGameObject("falling", mgl32.Vec2{100, 500}, mgl32.Vec2{10, 10})
+	falling.Gravity = true
+	idle := NewGameObject("idle", mgl32.Vec2{200, 100}, mgl32.Vec2{10, 10})
+	frozen := NewGameObject("frozen", mgl32.Vec2{300, 100}, mgl32.Vec2{10, 10})
+	frozen.Gravity = true
+	frozen.Static = true
+	w.Add(falling)
+	w.Add(idle)
+	w.Add(frozen)
+
+	w.Update(0.5)
+
+	if falling.Velocity.Y() != -100 || falling.Transform.Position.Y() != 450 {
+		t.Fatalf("falling = velocity %v position %v, want -100 and 450",
+			falling.Velocity, falling.Transform.Position)
+	}
+	if idle.Velocity != (mgl32.Vec2{}) || idle.Transform.Position.Y() != 100 {
+		t.Fatalf("idle object moved: velocity %v position %v", idle.Velocity, idle.Transform.Position)
+	}
+	if frozen.Transform.Position.Y() != 100 {
+		t.Fatalf("static object moved: %v", frozen.Transform.Position)
+	}
+}
+
+func TestWorldGravityRestsOnStaticPlatform(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+
+	platform := NewGameObject("ground", mgl32.Vec2{0, 100}, mgl32.Vec2{400, 20})
+	platform.Solid, platform.Static = true, true
+	box := NewGameObject("box", mgl32.Vec2{150, 300}, mgl32.Vec2{20, 20})
+	box.Solid, box.Gravity = true, true
+	w.Add(platform)
+	w.Add(box)
+
+	for i := 0; i < 600; i++ {
+		w.Update(1.0 / 120.0)
+	}
+
+	if platform.Transform.Position != (mgl32.Vec2{0, 100}) {
+		t.Fatalf("static platform moved: %v", platform.Transform.Position)
+	}
+	if got := box.Transform.Position.Y(); got < 119 || got > 121 {
+		t.Fatalf("box Y = %v, want it resting at 120", got)
+	}
+	if math.Abs(float64(box.Velocity.Y())) > 1 {
+		t.Fatalf("box still moving: %v", box.Velocity)
 	}
 }
 

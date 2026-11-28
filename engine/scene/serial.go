@@ -19,8 +19,10 @@ const SerialVersion = 3
 
 // Document is the versioned, human-readable scene format.
 type Document struct {
-	Version int          `json:"version"`
-	Bounds  [2]float32   `json:"bounds"`
+	Version int        `json:"version"`
+	Bounds  [2]float32 `json:"bounds"`
+	// Gravity is the world acceleration for objects with Gravity enabled.
+	Gravity [2]float32   `json:"gravity,omitempty"`
 	NextID  int          `json:"next_id"`
 	Objects []ObjectData `json:"objects"`
 }
@@ -35,6 +37,8 @@ type ObjectData struct {
 	Rotation float32     `json:"rotation,omitempty"`
 	Velocity [2]float32  `json:"velocity,omitempty"`
 	Solid    bool        `json:"solid,omitempty"`
+	Static   bool        `json:"static,omitempty"`
+	Gravity  bool        `json:"gravity,omitempty"`
 	Hidden   bool        `json:"hidden,omitempty"`
 	Locked   bool        `json:"locked,omitempty"`
 	Sprite   *SpriteData `json:"sprite,omitempty"`
@@ -53,6 +57,7 @@ func (w *World) Document() Document {
 	doc := Document{
 		Version: SerialVersion,
 		Bounds:  [2]float32{w.Bounds.X(), w.Bounds.Y()},
+		Gravity: [2]float32{w.Gravity.X(), w.Gravity.Y()},
 		NextID:  w.nextID,
 		Objects: make([]ObjectData, 0, len(w.objects)),
 	}
@@ -65,6 +70,8 @@ func (w *World) Document() Document {
 			Rotation: obj.Transform.Rotation,
 			Velocity: [2]float32{obj.Velocity.X(), obj.Velocity.Y()},
 			Solid:    obj.Solid,
+			Static:   obj.Static,
+			Gravity:  obj.Gravity,
 			Hidden:   obj.Hidden,
 			Locked:   obj.Locked,
 		}
@@ -158,6 +165,7 @@ func Parse(data []byte) (*World, error) {
 func (d Document) World() *World {
 	w := NewWorld()
 	w.SetBounds(d.Bounds[0], d.Bounds[1])
+	w.Gravity = mgl32.Vec2{d.Gravity[0], d.Gravity[1]}
 	next := d.NextID
 	byID := make(map[int]*GameObject, len(d.Objects))
 	for i, od := range d.Objects {
@@ -170,6 +178,8 @@ func (d Document) World() *World {
 		obj.Transform.Rotation = od.Rotation
 		obj.Velocity = mgl32.Vec2{od.Velocity[0], od.Velocity[1]}
 		obj.Solid = od.Solid
+		obj.Static = od.Static
+		obj.Gravity = od.Gravity
 		obj.Hidden = od.Hidden
 		obj.Locked = od.Locked
 		if od.Sprite != nil {

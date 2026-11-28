@@ -711,6 +711,29 @@ func TestEditorToggleHiddenAndLocked(t *testing.T) {
 	}
 }
 
+func TestToggleStaticAndGravity(t *testing.T) {
+	e := newTestEditor(t)
+	obj := e.Selected
+	if obj.Static || obj.Gravity {
+		t.Fatal("the test object must start dynamic")
+	}
+	if !e.ToggleStatic() || !obj.Static {
+		t.Fatal("static toggle failed")
+	}
+	if !e.ToggleGravity() || !obj.Gravity {
+		t.Fatal("gravity toggle failed")
+	}
+
+	second := e.AddEmptyObject()
+	e.setSelection(obj, second)
+	if !e.ToggleGravity() {
+		t.Fatal("gravity toggle for a multi-selection failed")
+	}
+	if obj.Gravity || second.Gravity {
+		t.Fatal("gravity toggle did not apply to every selected object")
+	}
+}
+
 func TestEditorLockedObjectsIgnoreEdits(t *testing.T) {
 	e := newTestEditor(t)
 	first := e.Selected

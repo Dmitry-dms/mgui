@@ -12,6 +12,7 @@ import (
 func TestSaveLoadRoundTrip(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(800, 450)
+	w.Gravity = mgl32.Vec2{0, 980}
 	obj := NewGameObject("Mario", mgl32.Vec2{12, 34}, mgl32.Vec2{56, 78})
 	obj.Sprite = NewSprite("mario")
 	obj.Sprite.Color = mgl32.Vec4{1, 0.5, 0.25, 0.75}
@@ -19,6 +20,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.Transform.Rotation = 45
 	obj.Velocity = mgl32.Vec2{80, 60}
 	obj.Solid = true
+	obj.Static = true
+	obj.Gravity = true
 	obj.Hidden = true
 	obj.Locked = true
 	w.Add(obj)
@@ -35,6 +38,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if got.Bounds != (mgl32.Vec2{800, 450}) {
 		t.Fatalf("bounds = %v", got.Bounds)
 	}
+	if got.Gravity != (mgl32.Vec2{0, 980}) {
+		t.Fatalf("gravity = %v", got.Gravity)
+	}
 	objs := got.Objects()
 	if len(objs) != 1 {
 		t.Fatalf("objects = %d", len(objs))
@@ -47,9 +53,10 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		o.Transform.Rotation != obj.Transform.Rotation {
 		t.Fatalf("transform = %+v", o.Transform)
 	}
-	if o.Velocity != obj.Velocity || o.Solid != obj.Solid || o.Hidden != obj.Hidden || o.Locked != obj.Locked {
-		t.Fatalf("flags = velocity %v solid %v hidden %v locked %v",
-			o.Velocity, o.Solid, o.Hidden, o.Locked)
+	if o.Velocity != obj.Velocity || o.Solid != obj.Solid || o.Static != obj.Static ||
+		o.Gravity != obj.Gravity || o.Hidden != obj.Hidden || o.Locked != obj.Locked {
+		t.Fatalf("flags = velocity %v solid %v static %v gravity %v hidden %v locked %v",
+			o.Velocity, o.Solid, o.Static, o.Gravity, o.Hidden, o.Locked)
 	}
 	if o.Sprite == nil || o.Sprite.Texture != "mario" || o.Sprite.Z != 3 || o.Sprite.Color != obj.Sprite.Color {
 		t.Fatalf("sprite = %+v", o.Sprite)

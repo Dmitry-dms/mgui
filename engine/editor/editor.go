@@ -1007,6 +1007,34 @@ func (e *Editor) ToggleHidden() bool {
 	return true
 }
 
+// ToggleStatic flips the immovable flag for the whole selection.
+func (e *Editor) ToggleStatic() bool {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
+		return false
+	}
+	static := !selected[0].Static
+	for _, obj := range selected {
+		obj.Static = static
+	}
+	e.Status = "static changed"
+	return true
+}
+
+// ToggleGravity flips the gravity flag for the whole selection.
+func (e *Editor) ToggleGravity() bool {
+	selected := e.Selection()
+	if e.Runtime != nil || len(selected) == 0 {
+		return false
+	}
+	gravity := !selected[0].Gravity
+	for _, obj := range selected {
+		obj.Gravity = gravity
+	}
+	e.Status = "gravity changed"
+	return true
+}
+
 // ToggleSolid flips the collision flag for the whole selection.
 func (e *Editor) ToggleSolid() bool {
 	selected := e.Selection()
@@ -2465,7 +2493,9 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 		heading(c, "inspector-scene-title", "Scene")
 		c.Text("inspector-bounds-label", "World size", ui.DefaultTextFlag)
 		c.DragFloat2("scene-bounds", &e.World.Bounds[0], &e.World.Bounds[1], 1, 0, 10000)
-		c.Text("inspector-bounds-hint", "Bounds limit play and Fit (F).", ui.DefaultTextFlag)
+		c.Text("inspector-gravity-label", "Gravity", ui.DefaultTextFlag)
+		c.DragFloat2("scene-gravity", &e.World.Gravity[0], &e.World.Gravity[1], 5, -5000, 5000)
+		c.Text("inspector-bounds-hint", "Bounds limit play and Fit (F); -Y gravity falls down.", ui.DefaultTextFlag)
 		c.EndWindow()
 		return
 	}
@@ -2575,9 +2605,45 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 	obj.Transform.Rotation = normalizeAngle(rotation)
 	e.propagateDescendants(obj, oldPos, oldScale, oldRotation)
 
+	c.Row("inspector-physics", widgets.VerticalAlign, func() {
+		c.Text("inspector-velocity-label", "Velocity", ui.DefaultTextFlag)
+		static := "Static off"
+		if obj.Static {
+			static = "Static on"
+		}
+		if textButton(c, "static-toggle", static) {
+			e.ToggleStatic()
+		}
+		gravity := "Gravity off"
+		if obj.Gravity {
+			gravity = "Gravity on"
+		}
+		if textButton(c, "gravity-toggle", gravity) {
+			e.ToggleGravity()
+		}
+	}, ui.RowGap(8))
+	c.DragFloat2("velocity", &obj.Velocity[0], &obj.Velocity[1], 1, -5000, 5000)
+
 	if obj.Sprite != nil {
 		c.Text("inspector-color", "Color", ui.DefaultTextFlag)
-		c.ColorEdit4("color", &obj.Sprite.Color[0], &obj.Sprite.Color[1], &obj.Sprite.Color[2], &obj.Sprite.Color[3])
+		channels := []struct {
+			label string
+			value *float32
+		}{
+			{"R", &obj.Sprite.Color[0]},
+			{"G", &obj.Sprite.Color[1]},
+			{"B", &obj.Sprite.Color[2]},
+			{"A", &obj.Sprite.Color[3]},
+		}
+		c.Row("inspector-color-row", widgets.NoAlign, func() {
+			for _, ch := range channels {
+				ch := ch
+				c.Column("inspector-color-"+ch.label, func() {
+					c.Text("inspector-color-"+ch.label+"-label", ch.label, ui.DefaultTextFlag)
+					c.DragFloat("inspector-color-"+ch.label, ch.value, 0.005, 0, 1, ui.Size(84, 0))
+				})
+			}
+		}, ui.RowGap(6))
 		z := float32(obj.Sprite.Z)
 		c.Text("inspector-z", "Z index", ui.DefaultTextFlag)
 		c.DragFloat("z-index", &z, 0.1, -1000, 1000)

@@ -587,15 +587,26 @@ func (c *UiContext) TextButton(id string, msg string) bool {
 
 // DragFloat draws a compact numeric field. Dragging horizontally changes the
 // value; the window does not move because the field is a drag-block widget.
-func (c *UiContext) DragFloat(id string, v *float32, speed, min, max float32) {
+// Size(w, h) overrides the default 200px width and the control height.
+func (c *UiContext) DragFloat(id string, v *float32, speed, min, max float32, opts ...WidgetOption) {
 	id = c.resolveID(id)
 	wnd, ws := c.IsWidgetSpaceAvailable()
 	if ws == nil {
 		panic("mgui: no active widget space (call BeginWindow before drawing widgets)")
 	}
 
-	const width float32 = 200
+	o := widgetOptions{width: 200}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	width := o.width
+	if width <= 0 {
+		width = 200
+	}
 	height := c.ControlHeight(Mono())
+	if o.height > 0 {
+		height = o.height
+	}
 	btn, x, y, isRow, out := c.ButtonEX(ws, id, width, height)
 	if out {
 		return
@@ -629,9 +640,9 @@ func (c *UiContext) DragFloat(id string, v *float32, speed, min, max float32) {
 }
 
 // DragFloat2 draws two DragFloat fields stacked vertically.
-func (c *UiContext) DragFloat2(id string, x, y *float32, speed, min, max float32) {
-	c.DragFloat(id+"-x", x, speed, min, max)
-	c.DragFloat(id+"-y", y, speed, min, max)
+func (c *UiContext) DragFloat2(id string, x, y *float32, speed, min, max float32, opts ...WidgetOption) {
+	c.DragFloat(id+"-x", x, speed, min, max, opts...)
+	c.DragFloat(id+"-y", y, speed, min, max, opts...)
 }
 
 // ColorEdit4 draws four normalized RGBA DragFloat fields.
