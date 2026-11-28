@@ -320,6 +320,7 @@ platform.PollEvents
 - [x] Префабы: сохранение выбранного поддерева в `engine/prefabs`, нормализация к началу координат, список и спавн с новыми ID в центре вьюпорта.
 - [x] Физика для playtest: скорость в инспекторе, Static-платформы, гравитация мира, bounds сцены.
 - [x] Мини-игра: игровой ввод, Player/Patrol/Trigger, follow-камера, счёт и HUD в тулбаре.
+- [x] Stamp-кисть Paint: копирование выбранного объекта по сетке с линией и одним шагом undo.
 - [x] Документация управления: [`docs/EDITOR.md`](EDITOR.md).
 - [x] Основа текстового конвейера: атлас 1:1, Open Sans + JetBrains Mono 16 px, целые квады,
   `NEAREST`, `fonts.Manager`; осталось — плотность виджетов и DPI: [`docs/FONT_PLAN.md`](FONT_PLAN.md).

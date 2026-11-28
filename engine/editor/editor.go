@@ -77,6 +77,14 @@ type Editor struct {
 	drag    gizmoDrag
 	marquee marqueeDrag
 
+	// Stamp brush: PaintMode stamps copies of the selected object on the grid.
+	PaintMode    bool
+	paintSource  *scene.GameObject
+	paintCells   map[[2]int]bool
+	paintLast    [2]int
+	paintHasLast bool
+	paintActive  bool
+
 	docks           map[string]dockZone
 	draggingPanel   string
 	dropZone        dockZone
@@ -337,6 +345,10 @@ func (e *Editor) activeWorld() *scene.World {
 }
 
 func (e *Editor) startPlay() {
+	e.PaintMode = false
+	e.paintActive = false
+	e.paintSource = nil
+	e.paintCells = nil
 	e.Runtime = e.World.Clone()
 	e.Playing = true
 	e.Frames = 0
@@ -376,6 +388,10 @@ func (e *Editor) stopPlay() {
 
 func (e *Editor) step() {
 	e.Playing = false
+	e.PaintMode = false
+	e.paintActive = false
+	e.paintSource = nil
+	e.paintCells = nil
 	if e.Runtime == nil {
 		e.Runtime = e.World.Clone()
 	}
@@ -681,6 +697,13 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 		if actionButton(c, "dock", "Dock") {
 			e.ResetDockLayout()
 		}
+		paintLabel := "Paint"
+		if e.PaintMode {
+			paintLabel = "Paint on"
+		}
+		if actionButton(c, "paint", paintLabel) {
+			e.TogglePaintMode()
+		}
 		state := "editor"
 		if e.Playing {
 			state = "play"
@@ -746,9 +769,13 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 	case ui.GuiKey_Escape:
 		if e.pendingAction != actionNone {
 			e.CancelPending()
+		} else if e.PaintMode {
+			e.TogglePaintMode()
 		} else {
 			e.setSelection()
 		}
+	case ui.GuiKey_B:
+		e.TogglePaintMode()
 	case ui.GuiKey_Space:
 		e.TogglePlay()
 	case ui.GuiKey_Delete:
@@ -2007,7 +2034,11 @@ func (e *Editor) drawViewport(c *ui.UiContext) {
 		}
 	}
 	if e.Runtime == nil {
-		e.handleViewportMouse(io, clicked)
+		if e.PaintMode {
+			e.handlePaint(io)
+		} else {
+			e.handleViewportMouse(io, clicked)
+		}
 	}
 	c.EndWindow()
 }
@@ -2129,6 +2160,146 @@ func (e *Editor) handleViewportMouse(io *ui.Io, clicked bool) {
 			start.object.Transform.Rotation = normalizeAngle(start.rotation + delta)
 		}
 	}
+}
+
+// TogglePaintMode enables the stamp brush. While it is on, a click-drag in the
+// viewport paints copies of the selected object on the grid instead of
+// selecting. Undo treats the whole stroke as one step.
+func (e *Editor) TogglePaintMode() {
+	e.PaintMode = !e.PaintMode
+	e.paintActive = false
+	e.paintSource = nil
+	e.paintCells = nil
+	e.paintHasLast = false
+	if e.PaintMode {
+		if e.Selected == nil {
+			e.Status = "select an object to paint"
+		} else if !e.ShowGrid || e.GridStep <= 0 {
+			e.Status = "paint needs the grid (G)"
+		} else {
+			e.Status = "paint: " + e.Selected.Name
+		}
+		return
+	}
+	e.Status = "paint off"
+}
+
+func (e *Editor) handlePaint(io *ui.Io) {
+	if e.viewportRect[2] <= 0 || e.viewportRect[3] <= 0 {
+		return
+	}
+	inside := pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y)
+	if io.MouseClicked[0] {
+		if !inside {
+			return
+		}
+		if !e.ShowGrid || e.GridStep <= 0 {
+			e.Status = "paint needs the grid (G)"
+			return
+		}
+		if e.Selected == nil {
+			e.Status = "select an object to paint"
+			return
+		}
+		e.paintSource = e.Selected
+		e.paintCells = make(map[[2]int]bool)
+		e.paintHasLast = false
+		e.paintActive = true
+		e.paintAt(io.MousePos)
+	}
+	if !e.paintActive {
+		return
+	}
+	if io.MouseDown[0] && inside {
+		e.paintAt(io.MousePos)
+	}
+	if io.MouseReleased[0] || !io.MouseDown[0] {
+		e.paintActive = false
+		e.paintSource = nil
+		e.paintCells = nil
+		e.paintHasLast = false
+	}
+}
+
+func (e *Editor) paintAt(pos utils.Vec2) {
+	cell := e.paintCellAt(pos)
+	if e.paintHasLast {
+		e.paintLine(e.paintLast, cell)
+	} else {
+		e.paintCell(cell)
+	}
+	e.paintLast = cell
+	e.paintHasLast = true
+}
+
+func (e *Editor) paintCellAt(pos utils.Vec2) [2]int {
+	world := e.worldAt(pos.X, pos.Y)
+	step := float64(e.GridStep)
+	if step <= 0 {
+		return [2]int{}
+	}
+	return [2]int{
+		int(math.Floor(float64(world.X()) / step)),
+		int(math.Floor(float64(world.Y()) / step)),
+	}
+}
+
+func (e *Editor) paintCell(cell [2]int) {
+	if e.paintSource == nil || e.paintCells == nil {
+		return
+	}
+	if e.paintCells[cell] {
+		return
+	}
+	e.paintCells[cell] = true
+	copy := e.paintSource.Clone()
+	if copy == nil {
+		return
+	}
+	copy.ID = 0
+	copy.Locked = false
+	copy.Transform.Position = mgl32.Vec2{
+		float32(cell[0]) * e.GridStep,
+		float32(cell[1]) * e.GridStep,
+	}
+	e.World.Add(copy)
+	e.Status = fmt.Sprintf("painted %d", len(e.paintCells))
+}
+
+// paintLine fills the grid cells along a segment so a fast drag leaves no gaps.
+func (e *Editor) paintLine(from, to [2]int) {
+	dx := absInt(to[0] - from[0])
+	dy := -absInt(to[1] - from[1])
+	sx, sy := -1, -1
+	if from[0] < to[0] {
+		sx = 1
+	}
+	if from[1] < to[1] {
+		sy = 1
+	}
+	err := dx + dy
+	for {
+		e.paintCell(from)
+		if from[0] == to[0] && from[1] == to[1] {
+			return
+		}
+		e2 := 2 * err
+		if e2 >= dy {
+			err += dy
+			from[0] += sx
+		}
+		if e2 <= dx {
+			err += dx
+			from[1] += sy
+		}
+	}
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func (e *Editor) dragStarts() []objectStart {

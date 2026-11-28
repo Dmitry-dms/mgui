@@ -711,6 +711,91 @@ func TestEditorToggleHiddenAndLocked(t *testing.T) {
 	}
 }
 
+func TestPaintStampsClonesOnGrid(t *testing.T) {
+	e := newTestEditor(t)
+	e.ShowGrid, e.GridStep = true, 64
+	src := e.Selected
+	src.Solid = true
+	e.paintSource = src
+	e.paintCells = map[[2]int]bool{}
+	e.paintCell([2]int{2, 3})
+	e.paintCell([2]int{2, 3})
+
+	objects := e.World.Objects()
+	if len(objects) != 2 {
+		t.Fatalf("objects after paint = %d, want 2", len(objects))
+	}
+	painted := objects[len(objects)-1]
+	if painted == src || painted.ID == src.ID {
+		t.Fatal("paint must add a new object")
+	}
+	if painted.Transform.Position != (mgl32.Vec2{128, 192}) {
+		t.Fatalf("painted position = %v, want (128,192)", painted.Transform.Position)
+	}
+	if painted.Sprite == nil || painted.Sprite.Texture != src.Sprite.Texture || !painted.Solid {
+		t.Fatalf("painted object lost its data: %+v", painted)
+	}
+	if painted.Parent() != nil {
+		t.Fatal("painted object must be a root")
+	}
+}
+
+func TestPaintLineFillsCells(t *testing.T) {
+	e := newTestEditor(t)
+	e.ShowGrid, e.GridStep = true, 64
+	e.paintSource = e.Selected
+	e.paintCells = map[[2]int]bool{}
+	e.paintLine([2]int{0, 0}, [2]int{3, 0})
+	if got := len(e.World.Objects()); got != 5 {
+		t.Fatalf("objects after line = %d, want 5", got)
+	}
+}
+
+func TestPaintStrokeIsOneUndoStep(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.ShowGrid, e.GridStep = true, 64
+	h.Frame(nil)
+	h.Click(10, 10)
+	h.Frame(nil) // press frame: Io computes MouseClicked
+	e.beginMouseEdit(h.Ctx)
+	e.paintSource = e.Selected
+	e.paintCells = map[[2]int]bool{}
+	e.paintCell([2]int{0, 0})
+	e.paintCell([2]int{1, 0})
+	h.Release()
+	h.Frame(nil)
+	e.finishMouseEdit(h.Ctx)
+
+	if got := len(e.World.Objects()); got != 3 {
+		t.Fatalf("objects after stroke = %d, want 3", got)
+	}
+	if !e.Undo() {
+		t.Fatal("undo did not restore the stroke")
+	}
+	if got := len(e.World.Objects()); got != 1 {
+		t.Fatalf("objects after undo = %d, want 1", got)
+	}
+}
+
+func TestTogglePaintMode(t *testing.T) {
+	e := newTestEditor(t)
+	if e.PaintMode {
+		t.Fatal("paint mode must start off")
+	}
+	e.TogglePaintMode()
+	if !e.PaintMode {
+		t.Fatal("paint mode did not turn on")
+	}
+	e.TogglePaintMode()
+	if e.PaintMode {
+		t.Fatal("paint mode did not turn off")
+	}
+}
+
 func TestGameInputMapping(t *testing.T) {
 	h, err := uitest.New(800, 600)
 	if err != nil {
