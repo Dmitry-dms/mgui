@@ -614,7 +614,10 @@ func (c *UiContext) DragFloat(id string, v *float32, speed, min, max float32, op
 
 	hovered := IsHovered(wnd, ws, btn)
 	dragging := hovered && c.io.MouseDown[0]
-	if dragging {
+	// Ignore the pointer delta on the press frame: it is the approach motion,
+	// not a drag, and would otherwise jump the value when the mouse lands on
+	// the field and clicks in the same frame.
+	if dragging && !c.io.MouseClicked[0] {
 		*v += c.io.MouseDelta.X * speed
 		if *v < min {
 			*v = min

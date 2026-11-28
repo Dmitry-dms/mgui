@@ -153,6 +153,100 @@ func TestPressActivatesTopWindow(t *testing.T) {
 	}
 }
 
+// TestTextInputTypesPrintableKeys guards that punctuation, digits and shifted
+// symbols reach the editor instead of being mistaken for command keys.
+func TestTextInputTypesPrintableKeys(t *testing.T) {
+	h := newHarness(t)
+	open := true
+	value := ""
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.TextInput("inp", 320, 30, &value)
+		c.EndWindow()
+	}
+	h.Frame(nil)
+	h.Frame(draw)
+
+	w, ok := h.Ctx.GetWidget("inp")
+	if !ok {
+		t.Fatal("text input is missing")
+	}
+	b := w.BoundingBox()
+	h.Click(b[0]+10, b[1]+8)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	h.KeyDown(ui.GuiKey_End)
+	h.Frame(draw)
+	h.KeyUp(ui.GuiKey_End)
+
+	type stroke struct {
+		key   ui.GuiKey
+		shift bool
+	}
+	strokes := []stroke{
+		{ui.GuiKey_A, false},
+		{ui.GuiKey_1, false},
+		{ui.GuiKey_0, false},
+		{ui.GuiKey_Equal, false},
+		{ui.GuiKey_Comma, false},
+		{ui.GuiKey_Period, false},
+		{ui.GuiKey_Minus, false},
+		{ui.GuiKey_Equal, true},
+		{ui.GuiKey_1, true},
+		{ui.GuiKey_Space, false},
+	}
+	for _, st := range strokes {
+		if st.shift {
+			h.KeyDownMod(ui.GuiKey_LeftShift, ui.ModShift)
+		}
+		h.KeyDownMod(st.key, ui.UnknownMod)
+		h.Frame(draw)
+		h.KeyUpMod(st.key, ui.UnknownMod)
+		if st.shift {
+			h.KeyUpMod(ui.GuiKey_LeftShift, ui.ModShift)
+		}
+	}
+	if want := "a10=,.-+! "; value != want {
+		t.Fatalf("typed text = %q, want %q", value, want)
+	}
+}
+
+// TestDragFloatIgnoresPressDelta checks that moving the pointer onto a field and
+// pressing in the same frame does not apply the approach motion as a drag.
+func TestDragFloatIgnoresPressDelta(t *testing.T) {
+	h := newHarness(t)
+	open := true
+	value := float32(10)
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.DragFloat("num", &value, 1, 0, 100)
+		c.EndWindow()
+	}
+	h.Frame(nil)
+	h.Frame(draw)
+
+	w, ok := h.Ctx.GetWidget("num")
+	if !ok {
+		t.Fatal("drag field is missing")
+	}
+	b := w.BoundingBox()
+	h.Move(700, 500)
+	h.Frame(draw)
+	h.Click(b[0]+b[2]/2, b[1]+b[3]/2)
+	h.Frame(draw)
+	if value != 10 {
+		t.Fatalf("value jumped to %v on press", value)
+	}
+	h.Move(b[0]+b[2]/2+20, b[1]+b[3]/2)
+	h.Frame(draw)
+	if value <= 10 {
+		t.Fatalf("drag did not change the value: %v", value)
+	}
+	h.Release()
+	h.Frame(draw)
+}
+
 func TestControlMetricsFollowFont(t *testing.T) {
 	h := newHarness(t)
 	pad := h.Ctx.CurrentStyle.ControlPadding

@@ -9,7 +9,7 @@
 go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/... ./engine/scene/... ./engine/assets/... ./engine/app/... ./engine/physics2d/...
 
 # ядро + тесты
-go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/... ./engine/scene/... ./engine/assets/... ./engine/app/... ./engine/physics2d/...
+go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/... ./engine/scene/... ./engine/assets/... ./engine/app/... ./engine/physics2d/... ./cmd/uitest-mcp
 
 # GL-пример (нужен MinGW-w64 и gcc в PATH)
 go build ./backend/gl/... ./examples
@@ -34,6 +34,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `backend/null/` — запись `DrawList` в JSON, тесты без GPU.
 - `platform/` — контракт окна (`platform.Window`), независимый от GLFW и GL.
 - `uitest/` — headless-харнесс: скриптовый ввод, запись кадров, тесты виджетов без GL.
+- `cmd/uitest-mcp/` — MCP-сервер поверх `uitest`: JSON-сцена, клики, ввод, состояние и PNG-скриншоты без GPU; см. `docs/UITEST_MCP.md`.
 - `examples/` — демо; ассеты в `examples/assets`.
 - `engine/` — ядро бывшего Moon: `scene`, `assets`, `app`, `physics2d`, `render2d`, `editor`.
 - `engine/scene/` — мир, объекты, физика AABB и версионированный JSON сцены.
@@ -45,6 +46,7 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `docs/MODULE_SPLIT.md` — целевые модули и порядок выноса через `replace`.
 - `docs/EDITOR.md` — управление редактором, горячие клавиши, undo/redo.
 - `docs/FONT_PLAN.md` — план правильной работы со шрифтами и текстом (monospace).
+- `docs/UITEST_MCP.md` — MCP-сервер `cmd/uitest-mcp`: инструменты, DSL сцены, ограничения.
 
 ## Правила
 

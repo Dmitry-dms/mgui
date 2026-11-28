@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "uitest": {
+        "type": "local",
+        "command": ["go", "run", "./cmd/uitest-mcp"],
+        "cwd": ".",
+        "protocol": "legacy",
+        "codemode": true
+      }
+    }
+  }
+}

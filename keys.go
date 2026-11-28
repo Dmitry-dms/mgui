@@ -116,8 +116,23 @@ const (
 
 type ModKey int
 
+// IsCommandKey reports whether a key is a control key that must not insert
+// text. Printable keys (letters, digits, space, punctuation) return false.
 func IsCommandKey(key GuiKey) bool {
-	if key >= 514 && key < 537 || key >= 574 && key <= 601 {
+	switch key {
+	case GuiKey_Tab, GuiKey_LeftArrow, GuiKey_RightArrow, GuiKey_UpArrow, GuiKey_DownArrow,
+		GuiKey_PageUp, GuiKey_PageDown, GuiKey_Home, GuiKey_End, GuiKey_Insert, GuiKey_Delete,
+		GuiKey_Backspace, GuiKey_Enter, GuiKey_Escape,
+		GuiKey_LeftCtrl, GuiKey_LeftShift, GuiKey_LeftAlt, GuiKey_LeftSuper,
+		GuiKey_RightCtrl, GuiKey_RightShift, GuiKey_RightAlt, GuiKey_RightSuper,
+		GuiKey_Menu,
+		GuiKey_F1, GuiKey_F2, GuiKey_F3, GuiKey_F4, GuiKey_F5, GuiKey_F6,
+		GuiKey_F7, GuiKey_F8, GuiKey_F9, GuiKey_F10, GuiKey_F11, GuiKey_F12,
+		GuiKey_CapsLock, GuiKey_ScrollLock, GuiKey_NumLock, GuiKey_PrintScreen, GuiKey_Pause,
+		GuiKey_Keypad0, GuiKey_Keypad1, GuiKey_Keypad2, GuiKey_Keypad3, GuiKey_Keypad4,
+		GuiKey_Keypad5, GuiKey_Keypad6, GuiKey_Keypad7, GuiKey_Keypad8, GuiKey_Keypad9,
+		GuiKey_KeypadDecimal, GuiKey_KeypadDivide, GuiKey_KeypadMultiply,
+		GuiKey_KeypadSubtract, GuiKey_KeypadAdd, GuiKey_KeypadEnter, GuiKey_KeypadEqual:
 		return true
 	}
 	return false
