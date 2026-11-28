@@ -133,6 +133,7 @@ func main() {
 		{"goomba", "images/goomba.png"},
 		{"blend1", "images/blend1.png"},
 		{"blend2", "images/blend2.png"},
+		{"spritesheet", "images/spritesheet.png"},
 	} {
 		if err := store.Load(asset.key, asset.path); err != nil {
 			panic(err)
@@ -196,6 +197,14 @@ func main() {
 	goal.Trigger = "goal"
 	goal.Static = true
 	world.Add(goal)
+
+	// A floating sprite-sheet animation: 7 frames of 32x32 in one row.
+	spinner := scene.NewGameObject("Spinner", mgl32.Vec2{560, 260}, mgl32.Vec2{64, 64})
+	spinner.Sprite = scene.NewSprite("spritesheet")
+	spinner.Sprite.UV = [4]float32{0, 1, 1.0 / 7, 0}
+	spinner.Animation = &scene.Animation{Frames: 7, FPS: 8, Loop: true}
+	spinner.Static = true
+	world.Add(spinner)
 
 	gfx, err := render2d.NewRenderer()
 	if err != nil {

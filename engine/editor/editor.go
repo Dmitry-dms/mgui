@@ -1192,6 +1192,51 @@ func (e *Editor) ToggleCameraTarget() bool {
 	return true
 }
 
+// ToggleAnimation adds or removes a horizontal sprite-sheet animation. The
+// frame count is inferred from the texture when it is a square-frame strip.
+func (e *Editor) ToggleAnimation() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil || obj.Sprite == nil {
+		return false
+	}
+	if obj.Animation != nil {
+		obj.Animation = nil
+		e.Status = "animation off"
+		return true
+	}
+	frames := 4
+	if e.Store != nil {
+		if tex, ok := e.Store.Get(obj.Sprite.Texture); ok && tex.Height() > 0 {
+			if n := tex.Width() / tex.Height(); n > 0 {
+				frames = n
+			}
+		}
+	}
+	obj.Animation = &scene.Animation{Frames: frames, FPS: 8, Loop: true}
+	e.Status = "animation on"
+	return true
+}
+
+// ToggleAnimationLoop flips looping for the selected animation.
+func (e *Editor) ToggleAnimationLoop() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil || obj.Animation == nil {
+		return false
+	}
+	obj.Animation.Loop = !obj.Animation.Loop
+	return true
+}
+
+// ResetUV restores the full-texture UV rectangle.
+func (e *Editor) ResetUV() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil || obj.Sprite == nil {
+		return false
+	}
+	obj.Sprite.UV = [4]float32{0, 1, 1, 0}
+	return true
+}
+
 // ToggleCollider switches between the automatic transform collider and a
 // custom rectangle initialized from the current size.
 func (e *Editor) ToggleCollider() bool {
@@ -3044,6 +3089,81 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 			}
 		}
 	}, ui.RowGap(6))
+	if obj.Sprite != nil {
+		c.Row("sprite-uv-head", widgets.VerticalAlign, func() {
+			c.Text("sprite-uv-label", "UV u0/v0/u1/v1", ui.DefaultTextFlag)
+			if textButton(c, "sprite-uv-reset", "Reset") {
+				e.ResetUV()
+			}
+		}, ui.RowGap(6))
+		uvFields := []struct {
+			label string
+			value *float32
+		}{
+			{"U0", &obj.Sprite.UV[0]},
+			{"V0", &obj.Sprite.UV[1]},
+			{"U1", &obj.Sprite.UV[2]},
+			{"V1", &obj.Sprite.UV[3]},
+		}
+		c.Row("sprite-uv-fields", widgets.NoAlign, func() {
+			for _, f := range uvFields {
+				f := f
+				c.Column("sprite-uv-"+f.label, func() {
+					c.Text("sprite-uv-label-"+f.label, f.label, ui.DefaultTextFlag)
+					c.DragFloat("sprite-uv-"+f.label, f.value, 0.005, -4, 4, ui.Size(84, 0))
+				})
+			}
+		}, ui.RowGap(6))
+
+		animLabel := "Anim off"
+		if obj.Animation != nil {
+			animLabel = "Anim on"
+		}
+		loopLabel := "Loop off"
+		if obj.Animation != nil && obj.Animation.Loop {
+			loopLabel = "Loop on"
+		}
+		c.Row("sprite-anim", widgets.VerticalAlign, func() {
+			if textButton(c, "anim-toggle", animLabel) {
+				e.ToggleAnimation()
+			}
+			if obj.Animation != nil {
+				if textButton(c, "anim-loop", loopLabel) {
+					e.ToggleAnimationLoop()
+				}
+			}
+		}, ui.RowGap(6))
+		if obj.Animation != nil {
+			c.Text("anim-fields-label", "Frames / first / fps", ui.DefaultTextFlag)
+			frames := float32(obj.Animation.Frames)
+			first := float32(obj.Animation.First)
+			fps := obj.Animation.FPS
+			c.Row("anim-fields", widgets.NoAlign, func() {
+				c.Column("anim-frames-col", func() {
+					c.Text("anim-frames-label", "Frames", ui.DefaultTextFlag)
+					c.DragFloat("anim-frames", &frames, 1, 1, 64, ui.Size(112, 0))
+				})
+				c.Column("anim-first-col", func() {
+					c.Text("anim-first-label", "First", ui.DefaultTextFlag)
+					c.DragFloat("anim-first", &first, 1, 0, 63, ui.Size(112, 0))
+				})
+				c.Column("anim-fps-col", func() {
+					c.Text("anim-fps-label", "FPS", ui.DefaultTextFlag)
+					c.DragFloat("anim-fps", &fps, 1, 0, 60, ui.Size(112, 0))
+				})
+			}, ui.RowGap(6))
+			obj.Animation.Frames = int(frames)
+			if obj.Animation.Frames < 1 {
+				obj.Animation.Frames = 1
+			}
+			obj.Animation.First = int(first)
+			if obj.Animation.First >= obj.Animation.Frames {
+				obj.Animation.First = obj.Animation.Frames - 1
+			}
+			obj.Animation.FPS = fps
+		}
+	}
+
 	if len(e.selectionList()) > 1 {
 		c.Text("inspector-primary-note", "Transform fields edit the primary object", ui.DefaultTextFlag)
 	}

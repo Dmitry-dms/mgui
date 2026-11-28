@@ -97,6 +97,7 @@ func TestWorldCloneCopiesGameplay(t *testing.T) {
 	obj.OneWay = true
 	obj.Patrol = &PatrolData{MinX: 0, MaxX: 100, Speed: 40, Dir: -1}
 	obj.Collider = &Collider{OffsetX: 1, W: 20, H: 30}
+	obj.Animation = &Animation{Frames: 4, FPS: 6, Loop: true}
 	w.Add(obj)
 
 	clone := w.Clone()
@@ -120,6 +121,13 @@ func TestWorldCloneCopiesGameplay(t *testing.T) {
 	obj.Collider.W = 999
 	if co.Collider.W == 999 {
 		t.Fatal("clone shares collider state")
+	}
+	if co.Animation == nil || co.Animation == obj.Animation || *co.Animation != *obj.Animation {
+		t.Fatalf("clone animation = %+v", co.Animation)
+	}
+	obj.Animation.FPS = 999
+	if co.Animation.FPS == 999 {
+		t.Fatal("clone shares animation state")
 	}
 }
 

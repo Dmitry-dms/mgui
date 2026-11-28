@@ -862,6 +862,30 @@ func TestPlayHotkeysAreGameplay(t *testing.T) {
 	}
 }
 
+func TestAnimationToggles(t *testing.T) {
+	e := newTestEditor(t)
+	obj := e.Selected
+	if obj.Sprite == nil {
+		t.Fatal("test object needs a sprite")
+	}
+	if !e.ToggleAnimation() || obj.Animation == nil {
+		t.Fatal("animation was not created")
+	}
+	if obj.Animation.Frames < 1 || obj.Animation.FPS <= 0 || !obj.Animation.Loop {
+		t.Fatalf("animation = %+v", obj.Animation)
+	}
+	if !e.ToggleAnimationLoop() || obj.Animation.Loop {
+		t.Fatal("loop toggle failed")
+	}
+	obj.Sprite.UV = [4]float32{0.1, 0.9, 0.5, 0.2}
+	if !e.ResetUV() || obj.Sprite.UV != [4]float32{0, 1, 1, 0} {
+		t.Fatalf("reset UV = %v", obj.Sprite.UV)
+	}
+	if !e.ToggleAnimation() || obj.Animation != nil {
+		t.Fatal("animation was not removed")
+	}
+}
+
 func TestColliderToggles(t *testing.T) {
 	e := newTestEditor(t)
 	obj := e.Selected

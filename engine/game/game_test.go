@@ -104,6 +104,49 @@ func TestCoinTriggerScoresAndRemoves(t *testing.T) {
 	}
 }
 
+func TestAnimationAdvancesAndLoops(t *testing.T) {
+	w := scene.NewWorld()
+	obj := scene.NewGameObject("anim", mgl32.Vec2{0, 0}, mgl32.Vec2{32, 32})
+	obj.Sprite = scene.NewSprite("sheet")
+	obj.Animation = &scene.Animation{Frames: 7, FPS: 10, Loop: true}
+	w.Add(obj)
+	s := New(w, render2d.NewCamera(), 800, 450)
+
+	if got := obj.Sprite.UV[0]; got != 0 {
+		t.Fatalf("initial frame u0 = %v, want 0", got)
+	}
+	s.Update(0.15, Input{})
+	if got, want := obj.Sprite.UV[0], float32(1)/7; math.Abs(float64(got-want)) > 1e-6 {
+		t.Fatalf("frame 1 u0 = %v, want %v", got, want)
+	}
+	s.Update(0.6, Input{})
+	if got := obj.Sprite.UV[0]; got != 0 {
+		t.Fatalf("loop wrap u0 = %v, want 0", got)
+	}
+}
+
+func TestAnimationClampsAndStartsAtFirst(t *testing.T) {
+	w := scene.NewWorld()
+	clamped := scene.NewGameObject("clamped", mgl32.Vec2{}, mgl32.Vec2{32, 32})
+	clamped.Sprite = scene.NewSprite("sheet")
+	clamped.Animation = &scene.Animation{Frames: 3, FPS: 10, Loop: false}
+	w.Add(clamped)
+
+	clipped := scene.NewGameObject("clipped", mgl32.Vec2{}, mgl32.Vec2{32, 32})
+	clipped.Sprite = scene.NewSprite("sheet")
+	clipped.Animation = &scene.Animation{Frames: 7, First: 4, FPS: 10, Loop: true}
+	w.Add(clipped)
+
+	s := New(w, render2d.NewCamera(), 800, 450)
+	if got, want := clipped.Sprite.UV[0], float32(4)/7; math.Abs(float64(got-want)) > 1e-6 {
+		t.Fatalf("first clip frame u0 = %v, want %v", got, want)
+	}
+	s.Update(1.0, Input{})
+	if got, want := clamped.Sprite.UV[0], float32(2)/3; math.Abs(float64(got-want)) > 1e-6 {
+		t.Fatalf("non-looping u0 = %v, want last frame %v", got, want)
+	}
+}
+
 func TestTriggerUsesColliderRect(t *testing.T) {
 	w, _ := testWorld()
 	coin := scene.NewGameObject("coin", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})

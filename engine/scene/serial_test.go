@@ -20,6 +20,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.OneWay = true
 	obj.Patrol = &PatrolData{MinX: 10, MaxX: 90, Speed: 55, Dir: -1}
 	obj.Collider = &Collider{OffsetX: 2, OffsetY: 3, W: 40, H: 50}
+	obj.Animation = &Animation{Frames: 7, First: 1, FPS: 9, Loop: true}
 	obj.Sprite = NewSprite("mario")
 	obj.Sprite.Color = mgl32.Vec4{1, 0.5, 0.25, 0.75}
 	obj.Sprite.Z = 3
@@ -72,6 +73,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 	if !o.OneWay || o.Collider == nil || *o.Collider != *obj.Collider {
 		t.Fatalf("collider = one-way %v collider %+v", o.OneWay, o.Collider)
+	}
+	if o.Animation == nil || *o.Animation != *obj.Animation {
+		t.Fatalf("animation = %+v", o.Animation)
 	}
 	if o.Sprite == nil || o.Sprite.Texture != "mario" || o.Sprite.Z != 3 || o.Sprite.Color != obj.Sprite.Color {
 		t.Fatalf("sprite = %+v", o.Sprite)

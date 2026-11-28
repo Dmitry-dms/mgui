@@ -31,24 +31,25 @@ type Document struct {
 
 // ObjectData is the serialized form of a GameObject.
 type ObjectData struct {
-	ID       int         `json:"id"`
-	Name     string      `json:"name"`
-	Parent   int         `json:"parent,omitempty"`
-	Position [2]float32  `json:"position"`
-	Scale    [2]float32  `json:"scale"`
-	Rotation float32     `json:"rotation,omitempty"`
-	Velocity [2]float32  `json:"velocity,omitempty"`
-	Solid    bool        `json:"solid,omitempty"`
-	Static   bool        `json:"static,omitempty"`
-	Gravity  bool        `json:"gravity,omitempty"`
-	Collider *Collider   `json:"collider,omitempty"`
-	OneWay   bool        `json:"one_way,omitempty"`
-	Player   bool        `json:"player,omitempty"`
-	Patrol   *PatrolData `json:"patrol,omitempty"`
-	Trigger  string      `json:"trigger,omitempty"`
-	Hidden   bool        `json:"hidden,omitempty"`
-	Locked   bool        `json:"locked,omitempty"`
-	Sprite   *SpriteData `json:"sprite,omitempty"`
+	ID        int         `json:"id"`
+	Name      string      `json:"name"`
+	Parent    int         `json:"parent,omitempty"`
+	Position  [2]float32  `json:"position"`
+	Scale     [2]float32  `json:"scale"`
+	Rotation  float32     `json:"rotation,omitempty"`
+	Velocity  [2]float32  `json:"velocity,omitempty"`
+	Solid     bool        `json:"solid,omitempty"`
+	Static    bool        `json:"static,omitempty"`
+	Gravity   bool        `json:"gravity,omitempty"`
+	Animation *Animation  `json:"animation,omitempty"`
+	Collider  *Collider   `json:"collider,omitempty"`
+	OneWay    bool        `json:"one_way,omitempty"`
+	Player    bool        `json:"player,omitempty"`
+	Patrol    *PatrolData `json:"patrol,omitempty"`
+	Trigger   string      `json:"trigger,omitempty"`
+	Hidden    bool        `json:"hidden,omitempty"`
+	Locked    bool        `json:"locked,omitempty"`
+	Sprite    *SpriteData `json:"sprite,omitempty"`
 }
 
 // SpriteData is the serialized form of a Sprite.
@@ -93,6 +94,10 @@ func (w *World) Document() Document {
 		if obj.Collider != nil {
 			c := *obj.Collider
 			od.Collider = &c
+		}
+		if obj.Animation != nil {
+			a := *obj.Animation
+			od.Animation = &a
 		}
 		if obj.parent != nil {
 			od.Parent = obj.parent.ID
@@ -216,6 +221,10 @@ func (d Document) World() *World {
 		if od.Collider != nil {
 			c := *od.Collider
 			obj.Collider = &c
+		}
+		if od.Animation != nil {
+			a := *od.Animation
+			obj.Animation = &a
 		}
 		obj.Hidden = od.Hidden
 		obj.Locked = od.Locked

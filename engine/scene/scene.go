@@ -114,6 +114,19 @@ type PatrolData struct {
 	Dir int `json:"dir,omitempty"`
 }
 
+// Animation cycles through equal-width frames of a horizontal sprite sheet.
+// The sprite's UV is replaced by the current frame while playing.
+type Animation struct {
+	// Frames is the number of equal frames in the sheet row.
+	Frames int `json:"frames"`
+	// First is the first frame of this clip.
+	First int `json:"first,omitempty"`
+	// FPS is the playback speed.
+	FPS float32 `json:"fps,omitempty"`
+	// Loop repeats the clip; otherwise it stops on the last frame.
+	Loop bool `json:"loop,omitempty"`
+}
+
 // Collider overrides the physics AABB of an object. Offset is relative to the
 // transform's bottom-left corner. A zero W/H keeps the transform size.
 type Collider struct {
@@ -146,6 +159,8 @@ type GameObject struct {
 	Static bool
 	// Gravity applies World.Gravity to the object during Update.
 	Gravity bool
+	// Animation cycles the sprite through a horizontal sheet row.
+	Animation *Animation
 	// Collider overrides the physics AABB; nil uses the transform size.
 	Collider *Collider
 	// OneWay makes a solid object collide only from above.
@@ -291,6 +306,10 @@ func (o *GameObject) Clone() *GameObject {
 	if o.Collider != nil {
 		c := *o.Collider
 		cp.Collider = &c
+	}
+	if o.Animation != nil {
+		a := *o.Animation
+		cp.Animation = &a
 	}
 	return &cp
 }

@@ -31,11 +31,12 @@ type Session struct {
 
 	spawn        mgl32.Vec2
 	viewW, viewH int
+	anim         map[*scene.GameObject]float32
 }
 
 // New starts a session and frames the camera on the player immediately.
 func New(world *scene.World, camera *render2d.Camera, viewW, viewH int) *Session {
-	s := &Session{World: world, Camera: camera, viewW: viewW, viewH: viewH}
+	s := &Session{World: world, Camera: camera, viewW: viewW, viewH: viewH, anim: map[*scene.GameObject]float32{}}
 	if world != nil {
 		for _, obj := range world.Objects() {
 			if obj.Player {
@@ -45,6 +46,7 @@ func New(world *scene.World, camera *render2d.Camera, viewW, viewH int) *Session
 			}
 		}
 	}
+	s.applyAnimations(0)
 	s.follow()
 	return s
 }
@@ -61,9 +63,59 @@ func (s *Session) Update(dt float32, in Input) {
 		s.applyPlayer(in)
 		s.applyPatrols()
 	}
+	s.applyAnimations(dt)
 	s.World.Update(dt)
 	s.resolveTriggers()
 	s.follow()
+}
+
+// applyAnimations advances sprite UVs on animated objects. It runs on the
+// runtime clone, so the editor world keeps its authored frame.
+func (s *Session) applyAnimations(dt float32) {
+	if s.anim == nil {
+		s.anim = make(map[*scene.GameObject]float32)
+	}
+	for _, obj := range s.World.Objects() {
+		anim := obj.Animation
+		if anim == nil || obj.Sprite == nil || anim.Frames <= 0 {
+			continue
+		}
+		if dt > 0 {
+			s.anim[obj] += dt
+		}
+		frames := anim.Frames
+		first := anim.First
+		if first < 0 {
+			first = 0
+		}
+		if first >= frames {
+			first = frames - 1
+		}
+		count := frames - first
+		if count <= 0 {
+			count = 1
+		}
+		fps := anim.FPS
+		if fps <= 0 {
+			fps = 8
+		}
+		step := int(s.anim[obj] * fps)
+		if anim.Loop {
+			step %= count
+		} else if step >= count {
+			step = count - 1
+		}
+		if step < 0 {
+			step = 0
+		}
+		frame := first + step
+		obj.Sprite.UV = [4]float32{
+			float32(frame) / float32(frames),
+			1,
+			float32(frame+1) / float32(frames),
+			0,
+		}
+	}
 }
 
 func (s *Session) applyPlayer(in Input) {
