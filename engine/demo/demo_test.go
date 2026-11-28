@@ -10,11 +10,11 @@ import (
 
 func TestWorldHasPlayableContent(t *testing.T) {
 	w := NewWorld()
-	var player bool
+	var player *scene.GameObject
 	var patrol, coins, goal, animation int
 	for _, obj := range w.Objects() {
 		if obj.Player {
-			player = true
+			player = obj
 		}
 		if obj.Patrol != nil {
 			patrol++
@@ -29,11 +29,17 @@ func TestWorldHasPlayableContent(t *testing.T) {
 			animation++
 		}
 	}
-	if !player {
+	if player == nil {
 		t.Fatal("demo has no player")
 	}
 	if patrol == 0 || coins == 0 || goal == 0 || animation == 0 {
 		t.Fatalf("demo content = patrol %d coins %d goal %d animation %d", patrol, coins, goal, animation)
+	}
+	if player.Animation == nil || !player.Animation.States || player.Animation.Rows != 2 {
+		t.Fatalf("player animation = %+v, want a two-row state animation", player.Animation)
+	}
+	if player.Animation.Run.Count == 0 {
+		t.Fatalf("player run clip is empty: %+v", player.Animation.Run)
 	}
 }
 

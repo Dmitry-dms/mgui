@@ -160,6 +160,72 @@ func TestSessionCountsCoins(t *testing.T) {
 	}
 }
 
+func TestAnimationMultiRowUV(t *testing.T) {
+	w := scene.NewWorld()
+	obj := scene.NewGameObject("sheet", mgl32.Vec2{}, mgl32.Vec2{16, 16})
+	obj.Sprite = scene.NewSprite("sheet")
+	obj.Animation = &scene.Animation{Frames: 4, Rows: 2, Row: 1, FPS: 10, Loop: true}
+	w.Add(obj)
+	New(w, render2d.NewCamera(), 800, 450)
+
+	uv := obj.Sprite.UV
+	if uv[1] != 1 || uv[3] != 0.5 {
+		t.Fatalf("bottom-row v = %v..%v, want 1..0.5", uv[1], uv[3])
+	}
+	if uv[0] != 0 || math.Abs(float64(uv[2]-0.25)) > 1e-6 {
+		t.Fatalf("first frame u = %v..%v, want 0..0.25", uv[0], uv[2])
+	}
+}
+
+func TestAnimationStatesFollowMotion(t *testing.T) {
+	w := scene.NewWorld()
+	w.SetBounds(1000, 1000)
+	obj := scene.NewGameObject("actor", mgl32.Vec2{100, 0}, mgl32.Vec2{16, 16})
+	obj.Sprite = scene.NewSprite("sheet")
+	obj.Solid = true
+	obj.Player = true
+	obj.Animation = &scene.Animation{
+		Frames: 8,
+		Rows:   2,
+		FPS:    10,
+		Loop:   true,
+		States: true,
+		Idle:   scene.Clip{Row: 0, First: 0, Count: 1},
+		Run:    scene.Clip{Row: 0, First: 2, Count: 3},
+		Jump:   scene.Clip{Row: 1, First: 6, Count: 1},
+		Fall:   scene.Clip{Row: 1, First: 7, Count: 1},
+	}
+	w.Add(obj)
+	s := New(w, render2d.NewCamera(), 800, 450)
+
+	s.Update(1.0/60, Input{})
+	if got := obj.Sprite.UV[0]; got != 0 {
+		t.Fatalf("idle u0 = %v, want 0", got)
+	}
+
+	s.Update(1.0/60, Input{Move: 1})
+	if got, want := obj.Sprite.UV[0], float32(2)/8; math.Abs(float64(got-want)) > 1e-6 {
+		t.Fatalf("run u0 = %v, want %v", got, want)
+	}
+
+	s.Update(1.0/60, Input{Jump: true})
+	if got, want := obj.Sprite.UV[0], float32(6)/8; math.Abs(float64(got-want)) > 1e-6 {
+		t.Fatalf("jump u0 = %v, want %v", got, want)
+	}
+	if obj.Sprite.UV[1] != 1 {
+		t.Fatalf("jump v0 = %v, want 1 (bottom of the second row)", obj.Sprite.UV[1])
+	}
+	if obj.Sprite.UV[3] != 0.5 {
+		t.Fatalf("jump v1 = %v, want 0.5 (top of the second row)", obj.Sprite.UV[3])
+	}
+
+	obj.Velocity = mgl32.Vec2{0, -100}
+	s.Update(1.0/60, Input{})
+	if got, want := obj.Sprite.UV[0], float32(7)/8; math.Abs(float64(got-want)) > 1e-6 {
+		t.Fatalf("fall u0 = %v, want %v", got, want)
+	}
+}
+
 func TestTriggerUsesColliderRect(t *testing.T) {
 	w, _ := testWorld()
 	coin := scene.NewGameObject("coin", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})

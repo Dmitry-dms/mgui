@@ -862,6 +862,28 @@ func TestPlayHotkeysAreGameplay(t *testing.T) {
 	}
 }
 
+func TestAnimationGridInference(t *testing.T) {
+	cases := []struct {
+		name             string
+		width, height    int
+		uv               [4]float32
+		frames, rowsWant int
+	}{
+		{"sheet cell", 224, 32, [4]float32{0, 0.5, 1.0 / 14, 0}, 14, 2},
+		{"strip cell", 224, 32, [4]float32{0, 1, 1.0 / 7, 0}, 7, 1},
+		{"full sheet", 224, 32, [4]float32{0, 1, 1, 0}, 7, 1},
+		{"single sprite", 32, 32, [4]float32{0, 1, 1, 0}, 1, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			frames, rows := animationGrid(tc.width, tc.height, tc.uv)
+			if frames != tc.frames || rows != tc.rowsWant {
+				t.Fatalf("grid = %dx%d, want %dx%d", frames, rows, tc.frames, tc.rowsWant)
+			}
+		})
+	}
+}
+
 func TestAnimationToggles(t *testing.T) {
 	e := newTestEditor(t)
 	obj := e.Selected
@@ -876,6 +898,16 @@ func TestAnimationToggles(t *testing.T) {
 	}
 	if !e.ToggleAnimationLoop() || obj.Animation.Loop {
 		t.Fatal("loop toggle failed")
+	}
+	if !e.ToggleAnimationStates() || !obj.Animation.States {
+		t.Fatal("states were not enabled")
+	}
+	a := obj.Animation
+	if a.Run.Count == 0 || a.Jump.Count == 0 || a.Fall.Count == 0 {
+		t.Fatalf("state clips were not filled: %+v", a)
+	}
+	if !e.ToggleAnimationStates() || obj.Animation.States {
+		t.Fatal("states were not disabled")
 	}
 	obj.Sprite.UV = [4]float32{0.1, 0.9, 0.5, 0.2}
 	if !e.ResetUV() || obj.Sprite.UV != [4]float32{0, 1, 1, 0} {

@@ -33,11 +33,26 @@ func NewWorld() *scene.World {
 	world.SetBounds(800, 450)
 	world.Gravity = mgl32.Vec2{0, -900}
 
+	// The 224x32 sheet is a 14x2 grid of 16x16 frames: the top row is Mario,
+	// the bottom row is a recolourable enemy reel.
 	player := scene.NewGameObject("Mario", mgl32.Vec2{60, 0}, mgl32.Vec2{96, 96})
-	player.Sprite = scene.NewSprite("mario")
+	player.Sprite = scene.NewSprite("spritesheet")
+	player.Sprite.UV = [4]float32{0, 0.5, 1.0 / 14, 0}
 	player.Solid = true
 	player.Gravity = true
 	player.Player = true
+	player.Animation = &scene.Animation{
+		Frames: 14,
+		Rows:   2,
+		Row:    0,
+		FPS:    10,
+		Loop:   true,
+		States: true,
+		Idle:   scene.Clip{Row: 0, First: 0, Count: 1},
+		Run:    scene.Clip{Row: 0, First: 1, Count: 6},
+		Jump:   scene.Clip{Row: 0, First: 4, Count: 1},
+		Fall:   scene.Clip{Row: 0, First: 13, Count: 1},
+	}
 	world.Add(player)
 
 	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{260, 0}, mgl32.Vec2{96, 96})
@@ -88,13 +103,13 @@ func NewWorld() *scene.World {
 	goal.Static = true
 	world.Add(goal)
 
-	// A floating sprite-sheet animation: 7 frames of 32x32 in one row.
-	spinner := scene.NewGameObject("Spinner", mgl32.Vec2{560, 260}, mgl32.Vec2{64, 64})
-	spinner.Sprite = scene.NewSprite("spritesheet")
-	spinner.Sprite.UV = [4]float32{0, 1, 1.0 / 7, 0}
-	spinner.Animation = &scene.Animation{Frames: 7, FPS: 8, Loop: true}
-	spinner.Static = true
-	world.Add(spinner)
+	// A floating reel on the sheet's bottom row: 14 frames of 16x16.
+	reel := scene.NewGameObject("Reel", mgl32.Vec2{560, 260}, mgl32.Vec2{64, 64})
+	reel.Sprite = scene.NewSprite("spritesheet")
+	reel.Sprite.UV = [4]float32{0, 1, 1.0 / 14, 0.5}
+	reel.Animation = &scene.Animation{Frames: 14, Rows: 2, Row: 1, FPS: 8, Loop: true}
+	reel.Static = true
+	world.Add(reel)
 
 	return world
 }

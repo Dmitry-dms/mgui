@@ -97,7 +97,11 @@ func TestWorldCloneCopiesGameplay(t *testing.T) {
 	obj.OneWay = true
 	obj.Patrol = &PatrolData{MinX: 0, MaxX: 100, Speed: 40, Dir: -1}
 	obj.Collider = &Collider{OffsetX: 1, W: 20, H: 30}
-	obj.Animation = &Animation{Frames: 4, FPS: 6, Loop: true}
+	obj.Animation = &Animation{
+		Frames: 4, Rows: 2, Row: 1, FPS: 6, Loop: true, States: true,
+		Idle: Clip{Row: 0, Count: 1},
+		Run:  Clip{Row: 0, First: 1, Count: 3},
+	}
 	w.Add(obj)
 
 	clone := w.Clone()

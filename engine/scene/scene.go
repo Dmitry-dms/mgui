@@ -114,17 +114,36 @@ type PatrolData struct {
 	Dir int `json:"dir,omitempty"`
 }
 
-// Animation cycles through equal-width frames of a horizontal sprite sheet.
-// The sprite's UV is replaced by the current frame while playing.
+// Clip selects a range of equal frames inside one row of a sprite sheet.
+// A zero Count means "to the end of the row".
+type Clip struct {
+	Row   int `json:"row,omitempty"`
+	First int `json:"first,omitempty"`
+	Count int `json:"count,omitempty"`
+}
+
+// Animation cycles through equal frames of a sprite-sheet grid. The sprite's
+// UV is replaced by the current frame while playing.
 type Animation struct {
-	// Frames is the number of equal frames in the sheet row.
+	// Frames is the number of equal frames in one sheet row.
 	Frames int `json:"frames"`
-	// First is the first frame of this clip.
+	// Rows is the number of rows in the grid (0/1 = single row).
+	Rows int `json:"rows,omitempty"`
+	// Row is the base row when States is off.
+	Row int `json:"row,omitempty"`
+	// First is the first frame of the base clip.
 	First int `json:"first,omitempty"`
 	// FPS is the playback speed.
 	FPS float32 `json:"fps,omitempty"`
 	// Loop repeats the clip; otherwise it stops on the last frame.
 	Loop bool `json:"loop,omitempty"`
+	// States picks idle/run/jump/fall clips from the object's motion.
+	States bool `json:"states,omitempty"`
+	// State clips used when States is on.
+	Idle Clip `json:"idle,omitempty"`
+	Run  Clip `json:"run,omitempty"`
+	Jump Clip `json:"jump,omitempty"`
+	Fall Clip `json:"fall,omitempty"`
 }
 
 // Collider overrides the physics AABB of an object. Offset is relative to the

@@ -20,7 +20,13 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.OneWay = true
 	obj.Patrol = &PatrolData{MinX: 10, MaxX: 90, Speed: 55, Dir: -1}
 	obj.Collider = &Collider{OffsetX: 2, OffsetY: 3, W: 40, H: 50}
-	obj.Animation = &Animation{Frames: 7, First: 1, FPS: 9, Loop: true}
+	obj.Animation = &Animation{
+		Frames: 14, Rows: 2, Row: 1, First: 1, FPS: 9, Loop: true, States: true,
+		Idle: Clip{Row: 0, First: 0, Count: 1},
+		Run:  Clip{Row: 0, First: 1, Count: 6},
+		Jump: Clip{Row: 1, First: 4, Count: 2},
+		Fall: Clip{Row: 1, First: 6, Count: 1},
+	}
 	obj.Sprite = NewSprite("mario")
 	obj.Sprite.Color = mgl32.Vec4{1, 0.5, 0.25, 0.75}
 	obj.Sprite.Z = 3

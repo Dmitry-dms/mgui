@@ -34,11 +34,19 @@ type Session struct {
 	spawn        mgl32.Vec2
 	viewW, viewH int
 	anim         map[*scene.GameObject]float32
+	states       map[*scene.GameObject]string
 }
 
 // New starts a session and frames the camera on the player immediately.
 func New(world *scene.World, camera *render2d.Camera, viewW, viewH int) *Session {
-	s := &Session{World: world, Camera: camera, viewW: viewW, viewH: viewH, anim: map[*scene.GameObject]float32{}}
+	s := &Session{
+		World:  world,
+		Camera: camera,
+		viewW:  viewW,
+		viewH:  viewH,
+		anim:   map[*scene.GameObject]float32{},
+		states: map[*scene.GameObject]string{},
+	}
 	if world != nil {
 		for _, obj := range world.Objects() {
 			if obj.Trigger == "coin" {
@@ -73,36 +81,93 @@ func (s *Session) Update(dt float32, in Input) {
 	s.follow()
 }
 
+// animationState maps an object's motion to one of the named clips.
+func animationState(obj *scene.GameObject) string {
+	switch {
+	case obj.Velocity.Y() > 1:
+		return "jump"
+	case obj.Velocity.Y() < -1:
+		return "fall"
+	case math.Abs(float64(obj.Velocity.X())) > 1:
+		return "run"
+	}
+	return "idle"
+}
+
+// stateClip returns the configured clip for a state.
+func stateClip(anim *scene.Animation, state string) scene.Clip {
+	switch state {
+	case "run":
+		return anim.Run
+	case "jump":
+		return anim.Jump
+	case "fall":
+		return anim.Fall
+	}
+	return anim.Idle
+}
+
 // applyAnimations advances sprite UVs on animated objects. It runs on the
 // runtime clone, so the editor world keeps its authored frame.
 func (s *Session) applyAnimations(dt float32) {
 	if s.anim == nil {
 		s.anim = make(map[*scene.GameObject]float32)
 	}
+	if s.states == nil {
+		s.states = make(map[*scene.GameObject]string)
+	}
 	for _, obj := range s.World.Objects() {
 		anim := obj.Animation
 		if anim == nil || obj.Sprite == nil || anim.Frames <= 0 {
 			continue
 		}
-		if dt > 0 {
-			s.anim[obj] += dt
+
+		rows := anim.Rows
+		if rows < 1 {
+			rows = 1
 		}
-		frames := anim.Frames
-		first := anim.First
+		row, first, count := anim.Row, anim.First, anim.Frames-anim.First
+		fps := anim.FPS
+		state := ""
+		if anim.States {
+			state = animationState(obj)
+			clip := stateClip(anim, state)
+			row, first, count = clip.Row, clip.First, clip.Count
+			if count <= 0 {
+				count = anim.Frames - first
+			}
+		}
+
+		if row < 0 {
+			row = 0
+		}
+		if row >= rows {
+			row = rows - 1
+		}
 		if first < 0 {
 			first = 0
 		}
-		if first >= frames {
-			first = frames - 1
+		if first >= anim.Frames {
+			first = anim.Frames - 1
 		}
-		count := frames - first
-		if count <= 0 {
+		if count < 1 {
 			count = 1
 		}
-		fps := anim.FPS
+		if first+count > anim.Frames {
+			count = anim.Frames - first
+		}
 		if fps <= 0 {
 			fps = 8
 		}
+
+		if dt > 0 {
+			s.anim[obj] += dt
+		}
+		if s.states[obj] != state {
+			s.anim[obj] = 0
+			s.states[obj] = state
+		}
+
 		step := int(s.anim[obj] * fps)
 		if anim.Loop {
 			step %= count
@@ -113,12 +178,13 @@ func (s *Session) applyAnimations(dt float32) {
 			step = 0
 		}
 		frame := first + step
-		obj.Sprite.UV = [4]float32{
-			float32(frame) / float32(frames),
-			1,
-			float32(frame+1) / float32(frames),
-			0,
-		}
+		u0 := float32(frame) / float32(anim.Frames)
+		u1 := float32(frame+1) / float32(anim.Frames)
+		// Sprite UVs address the atlas with v=0 at the top row. The array is
+		// {u0, vBottom, u1, vTop}: bottom-left uses index 1, top-left index 3.
+		vTop := float32(row) / float32(rows)
+		vBottom := float32(row+1) / float32(rows)
+		obj.Sprite.UV = [4]float32{u0, vBottom, u1, vTop}
 	}
 }
 

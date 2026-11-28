@@ -1204,17 +1204,41 @@ func (e *Editor) ToggleAnimation() bool {
 		e.Status = "animation off"
 		return true
 	}
-	frames := 4
+	frames, rows := 4, 1
 	if e.Store != nil {
-		if tex, ok := e.Store.Get(obj.Sprite.Texture); ok && tex.Height() > 0 {
-			if n := tex.Width() / tex.Height(); n > 0 {
-				frames = n
-			}
+		if tex, ok := e.Store.Get(obj.Sprite.Texture); ok {
+			frames, rows = animationGrid(tex.Width(), tex.Height(), obj.Sprite.UV)
 		}
 	}
-	obj.Animation = &scene.Animation{Frames: frames, FPS: 8, Loop: true}
+	obj.Animation = &scene.Animation{Frames: frames, Rows: rows, FPS: 8, Loop: true}
 	e.Status = "animation on"
 	return true
+}
+
+// animationGrid infers the frame grid from the sprite's current UV cell. When
+// the UV covers the whole texture it falls back to the square-strip heuristic
+// (width/height frames in one row).
+func animationGrid(width, height int, uv [4]float32) (frames, rows int) {
+	frames, rows = 4, 1
+	if width <= 0 || height <= 0 {
+		return frames, rows
+	}
+	if n := width / height; n > 0 {
+		frames = n
+	}
+	cellW := int(math.Round(math.Abs(float64(uv[2]-uv[0])) * float64(width)))
+	cellH := int(math.Round(math.Abs(float64(uv[3]-uv[1])) * float64(height)))
+	if cellW > 0 && cellH > 0 && cellW <= width && cellH <= height &&
+		width%cellW == 0 && height%cellH == 0 {
+		f, r := width/cellW, height/cellH
+		if f > 0 && (f != 1 || r != 1) {
+			return f, r
+		}
+	}
+	if frames < 1 {
+		frames = 1
+	}
+	return frames, rows
 }
 
 // ToggleAnimationLoop flips looping for the selected animation.
@@ -1224,6 +1248,41 @@ func (e *Editor) ToggleAnimationLoop() bool {
 		return false
 	}
 	obj.Animation.Loop = !obj.Animation.Loop
+	return true
+}
+
+// ToggleAnimationStates enables idle/run/jump/fall clips. Turning it on with
+// empty clips fills a sensible default: four rows if the sheet has them, or a
+// single frame for idle and the last frame for jump/fall otherwise.
+func (e *Editor) ToggleAnimationStates() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil || obj.Animation == nil {
+		return false
+	}
+	a := obj.Animation
+	a.States = !a.States
+	if a.States && a.Run.Count == 0 && a.Jump.Count == 0 && a.Fall.Count == 0 {
+		rows := a.Rows
+		if rows < 1 {
+			rows = 1
+		}
+		if rows < 2 {
+			a.Idle = scene.Clip{Row: 0, First: 0, Count: 1}
+			a.Run = scene.Clip{Row: 0, First: 0, Count: a.Frames}
+			a.Jump = scene.Clip{Row: 0, First: a.Frames - 1, Count: 1}
+			a.Fall = scene.Clip{Row: 0, First: a.Frames - 1, Count: 1}
+		} else {
+			a.Idle = scene.Clip{Row: 0, Count: a.Frames}
+			a.Run = scene.Clip{Row: min(1, rows-1), Count: a.Frames}
+			a.Jump = scene.Clip{Row: min(2, rows-1), Count: a.Frames}
+			a.Fall = scene.Clip{Row: min(3, rows-1), Count: a.Frames}
+		}
+	}
+	if a.States {
+		e.Status = "animation states on"
+	} else {
+		e.Status = "animation states off"
+	}
 	return true
 }
 
@@ -3156,36 +3215,97 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 				if textButton(c, "anim-loop", loopLabel) {
 					e.ToggleAnimationLoop()
 				}
+				statesLabel := "States off"
+				if obj.Animation.States {
+					statesLabel = "States on"
+				}
+				if textButton(c, "anim-states", statesLabel) {
+					e.ToggleAnimationStates()
+				}
 			}
 		}, ui.RowGap(6))
 		if obj.Animation != nil {
-			c.Text("anim-fields-label", "Frames / first / fps", ui.DefaultTextFlag)
-			frames := float32(obj.Animation.Frames)
-			first := float32(obj.Animation.First)
-			fps := obj.Animation.FPS
-			c.Row("anim-fields", widgets.NoAlign, func() {
+			a := obj.Animation
+			frames := float32(a.Frames)
+			rows := float32(a.Rows)
+			if rows < 1 {
+				rows = 1
+			}
+			row := float32(a.Row)
+			first := float32(a.First)
+			fps := a.FPS
+			c.Row("anim-grid", widgets.NoAlign, func() {
 				c.Column("anim-frames-col", func() {
 					c.Text("anim-frames-label", "Frames", ui.DefaultTextFlag)
-					c.DragFloat("anim-frames", &frames, 1, 1, 64, ui.Size(112, 0))
+					c.DragFloat("anim-frames", &frames, 1, 1, 256, ui.Size(112, 0))
 				})
+				c.Column("anim-rows-col", func() {
+					c.Text("anim-rows-label", "Rows", ui.DefaultTextFlag)
+					c.DragFloat("anim-rows", &rows, 1, 1, 64, ui.Size(112, 0))
+				})
+				c.Column("anim-row-col", func() {
+					c.Text("anim-row-label", "Row", ui.DefaultTextFlag)
+					c.DragFloat("anim-row", &row, 1, 0, 63, ui.Size(112, 0))
+				})
+			}, ui.RowGap(6))
+			c.Row("anim-clip", widgets.NoAlign, func() {
 				c.Column("anim-first-col", func() {
 					c.Text("anim-first-label", "First", ui.DefaultTextFlag)
-					c.DragFloat("anim-first", &first, 1, 0, 63, ui.Size(112, 0))
+					c.DragFloat("anim-first", &first, 1, 0, 255, ui.Size(112, 0))
 				})
 				c.Column("anim-fps-col", func() {
 					c.Text("anim-fps-label", "FPS", ui.DefaultTextFlag)
 					c.DragFloat("anim-fps", &fps, 1, 0, 60, ui.Size(112, 0))
 				})
 			}, ui.RowGap(6))
-			obj.Animation.Frames = int(frames)
-			if obj.Animation.Frames < 1 {
-				obj.Animation.Frames = 1
+			a.Frames = int(frames)
+			if a.Frames < 1 {
+				a.Frames = 1
 			}
-			obj.Animation.First = int(first)
-			if obj.Animation.First >= obj.Animation.Frames {
-				obj.Animation.First = obj.Animation.Frames - 1
+			a.Rows = int(rows)
+			if a.Rows < 1 {
+				a.Rows = 1
 			}
-			obj.Animation.FPS = fps
+			a.Row = int(row)
+			if a.Row >= a.Rows {
+				a.Row = a.Rows - 1
+			}
+			a.First = int(first)
+			if a.First >= a.Frames {
+				a.First = a.Frames - 1
+			}
+			a.FPS = fps
+
+			if a.States {
+				c.Text("anim-state-head", "State   row  first  count", ui.DefaultTextFlag)
+				drawClip := func(name string, clip *scene.Clip) {
+					clipRow := float32(clip.Row)
+					clipFirst := float32(clip.First)
+					clipCount := float32(clip.Count)
+					c.Row("anim-state-"+name, widgets.VerticalAlign, func() {
+						c.Text("anim-state-label-"+name, name, ui.DefaultTextFlag)
+						c.DragFloat("anim-state-"+name+"-row", &clipRow, 1, 0, 63, ui.Size(70, 0))
+						c.DragFloat("anim-state-"+name+"-first", &clipFirst, 1, 0, 255, ui.Size(70, 0))
+						c.DragFloat("anim-state-"+name+"-count", &clipCount, 1, 0, 255, ui.Size(70, 0))
+					}, ui.RowGap(6))
+					clip.Row = int(clipRow)
+					if clip.Row >= a.Rows {
+						clip.Row = a.Rows - 1
+					}
+					clip.First = int(clipFirst)
+					if clip.First >= a.Frames {
+						clip.First = a.Frames - 1
+					}
+					clip.Count = int(clipCount)
+					if clip.Count < 0 {
+						clip.Count = 0
+					}
+				}
+				drawClip("Idle", &a.Idle)
+				drawClip("Run", &a.Run)
+				drawClip("Jump", &a.Jump)
+				drawClip("Fall", &a.Fall)
+			}
 		}
 	}
 
