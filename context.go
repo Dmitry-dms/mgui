@@ -330,6 +330,9 @@ func (c *UiContext) NewFrame(displaySize [2]float32) {
 
 	c.io.SetDisplaySize(displaySize[0], displaySize[1])
 
+	// Resolve the window under the pointer before widgets run: a press on an
+	// inactive or overlapping window must reach that window in the same frame.
+	c.findHoveredWindow()
 }
 func (c *UiContext) pushWindowFront(w *Window) {
 	for i := len(c.sortedWindows) - 1; i >= 0; i-- {
@@ -345,38 +348,30 @@ func (c *UiContext) pushWindowFront(w *Window) {
 }
 
 func (c *UiContext) findHoveredWindow() {
-	var hovered *Window
 	if len(c.sortedWindows) == 0 {
 		return
 	}
 
-	for i := 0; i <= len(c.sortedWindows)-1; i++ {
+	// The topmost window under the pointer wins, even when it overlaps the
+	// currently active window. sortedWindows is back-to-front, so the last
+	// match is on top.
+	var top *Window
+	for i := len(c.sortedWindows) - 1; i >= 0; i-- {
 		window := c.sortedWindows[i]
-		bb := window.outerRect
-
-		if !bb.Contains(c.io.MousePos) {
-			continue
+		if window.outerRect.Contains(c.io.MousePos) {
+			top = window
+			break
 		}
-		if c.io.MouseClicked[0] && c.ActiveWindow != window {
-			if !utils.PointInRect(c.io.MousePos, c.ActiveWindow.outerRect) {
-				c.ActiveWindow = window
-				c.pushWindowFront(window)
-			}
-		}
-
-		if c.ActiveWindow == window {
-			hovered = window
-		} else {
-			hovered = c.LastHoveredWindow
-		}
-		c.LastHoveredWindow = window
-
+	}
+	if top != nil && c.io.MouseClicked[0] && c.ActiveWindow != top {
+		c.ActiveWindow = top
+		c.pushWindowFront(top)
 	}
 	if c.ActiveWindow == nil {
 		c.ActiveWindow = c.sortedWindows[len(c.sortedWindows)-1]
 	}
-	c.HoveredWindow = hovered
-
+	c.HoveredWindow = top
+	c.LastHoveredWindow = top
 }
 
 func (c *UiContext) UpdateMouseInputs() {
@@ -464,11 +459,6 @@ func (c *UiContext) EndFrame(size [2]float32) {
 		c.sortedWindows = copyWindows(c.Windows)
 		c.lastWindowLen = len(c.Windows)
 	}
-
-	c.findHoveredWindow()
-	//if len(c.sortedWindows) == 0 {
-	//	return
-	//}
 
 	c.frameBuffer.Reset()
 	srgb := true

@@ -96,6 +96,63 @@ func TestFallbackGlyphsUseTheirOwnAtlas(t *testing.T) {
 
 // TestControlMetricsFollowFont guards the rule that button and field sizes are
 // derived from the text metrics and Style.ControlPadding, not hardcoded.
+// TestPressActivatesTopWindow checks that the first press on an overlapping
+// floating window reaches its widgets, even when the click point is inside the
+// currently active window.
+func TestPressActivatesTopWindow(t *testing.T) {
+	h := newHarness(t)
+	open := true
+	var frontClicks int
+	showFront := false
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("back", &open)
+		c.Button("back-btn", ui.Label("Back"), ui.Size(120, 30))
+		c.EndWindow()
+		if !showFront {
+			return
+		}
+		c.BeginWindow("front", &open)
+		if c.Button("front-btn", ui.Label("Front"), ui.Size(120, 30)) {
+			frontClicks++
+		}
+		c.EndWindow()
+	}
+
+	h.Frame(nil) // warm up input durations
+	h.Ctx.SetWindowPosition("back", 10, 10)
+	h.Ctx.SetWindowSize("back", 420, 300)
+	h.Ctx.SetWindowPosition("front", 60, 60)
+	h.Ctx.SetWindowSize("front", 240, 160)
+	h.Frame(draw)
+
+	// Activate the back window by clicking a point that only it covers.
+	h.Click(20, 200)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	if h.Ctx.ActiveWindow == nil || h.Ctx.ActiveWindow.Id != "back" {
+		t.Fatalf("active window = %v, want back", h.Ctx.ActiveWindow)
+	}
+
+	// A new window is created on top but stays inactive; its button must react
+	// to the very first press.
+	showFront = true
+	h.Frame(draw)
+	w, ok := h.Ctx.GetWidget("front-btn")
+	if !ok {
+		t.Fatal("front button is missing")
+	}
+	b := w.BoundingBox()
+	h.Click(b[0]+b[2]/2, b[1]+b[3]/2)
+	h.Frame(draw)
+	if frontClicks != 1 {
+		t.Fatalf("front clicks = %d, want 1: the press activated the window but was not delivered", frontClicks)
+	}
+	if h.Ctx.ActiveWindow == nil || h.Ctx.ActiveWindow.Id != "front" {
+		t.Fatalf("active window = %v, want front", h.Ctx.ActiveWindow)
+	}
+}
+
 func TestControlMetricsFollowFont(t *testing.T) {
 	h := newHarness(t)
 	pad := h.Ctx.CurrentStyle.ControlPadding
