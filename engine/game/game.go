@@ -255,6 +255,18 @@ func (s *Session) grounded(p *scene.GameObject) bool {
 			return true
 		}
 	}
+	if tm := s.World.Tilemap; tm != nil && tm.Solid && tm.TileW > 0 && tm.TileH > 0 {
+		row := int(math.Floor(float64((bottom - eps - tm.Y) / float32(tm.TileH))))
+		if row >= 0 && row < tm.Rows {
+			first := int(math.Floor(float64((pMin.X() - tm.X) / float32(tm.TileW))))
+			last := int(math.Floor(float64((pMax.X() - tm.X - 0.001) / float32(tm.TileW))))
+			for col := first; col <= last; col++ {
+				if tm.TileAt(col, row) >= 0 {
+					return true
+				}
+			}
+		}
+	}
 	return false
 }
 

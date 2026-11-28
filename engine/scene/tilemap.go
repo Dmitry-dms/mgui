@@ -19,6 +19,8 @@ type Tilemap struct {
 	Y float32 `json:"y,omitempty"`
 	// Hidden keeps the grid in the scene but skips rendering.
 	Hidden bool `json:"hidden,omitempty"`
+	// Solid makes every non-empty tile collide with solid dynamic objects.
+	Solid bool `json:"solid,omitempty"`
 	// Tiles stores Cols*Rows atlas indices in row-major order; -1 is empty.
 	Tiles []int `json:"tiles,omitempty"`
 }

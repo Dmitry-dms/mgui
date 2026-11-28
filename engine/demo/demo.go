@@ -112,14 +112,9 @@ func NewWorld() *scene.World {
 	reel.Static = true
 	world.Add(reel)
 
-	// An invisible solid floor plus a decorative tile band underneath it: the
-	// tilemap is visual only, so collision stays on objects.
-	floor := scene.NewGameObject("Floor", mgl32.Vec2{0, 0}, mgl32.Vec2{800, 32})
-	floor.Solid = true
-	floor.Static = true
-	world.Add(floor)
-
+	// The floor is the tilemap itself: two rows of grass and bricks, solid.
 	tiles := scene.NewTilemap("decorations", 16, 16, 50, 2, 7, 12)
+	tiles.Solid = true
 	for col := 0; col < tiles.Cols; col++ {
 		tiles.SetTile(col, 0, 5)  // brown bricks (atlas row 0, col 5)
 		tiles.SetTile(col, 1, 36) // green grass (atlas row 5, col 1)

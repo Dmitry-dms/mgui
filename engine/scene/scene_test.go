@@ -309,6 +309,77 @@ func TestColliderRectDefaultsAndOverride(t *testing.T) {
 	}
 }
 
+func TestSolidTilemapStopsFallingBody(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+	tm := NewTilemap("atlas", 16, 16, 3, 3, 4, 4)
+	tm.Solid = true
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 3; col++ {
+			tm.SetTile(col, row, 0)
+		}
+	}
+	w.Tilemap = tm
+	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
+	box.Solid, box.Gravity = true, true
+	w.Add(box)
+
+	for i := 0; i < 300; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if got := box.Transform.Position.Y(); math.Abs(float64(got-48)) > 1 {
+		t.Fatalf("box Y = %v, want it resting on the 3-row tile block at 48", got)
+	}
+}
+
+func TestSolidTilemapBlocksHorizontalMove(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	tm := NewTilemap("atlas", 16, 16, 3, 3, 4, 4)
+	tm.Solid = true
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 3; col++ {
+			tm.SetTile(col, row, 0)
+		}
+	}
+	w.Tilemap = tm
+	box := NewGameObject("box", mgl32.Vec2{70, 20}, mgl32.Vec2{20, 20})
+	box.Solid = true
+	box.Velocity = mgl32.Vec2{-120, 0}
+	w.Add(box)
+
+	for i := 0; i < 120; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if box.Transform.Position.X() < 47.5 {
+		t.Fatalf("box X = %v, want it stopped at the tile wall x=48", box.Transform.Position.X())
+	}
+}
+
+func TestNonSolidTilemapDoesNotCollide(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+	tm := NewTilemap("atlas", 16, 16, 3, 3, 4, 4)
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 3; col++ {
+			tm.SetTile(col, row, 0)
+		}
+	}
+	w.Tilemap = tm
+	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
+	box.Solid, box.Gravity = true, true
+	w.Add(box)
+
+	for i := 0; i < 300; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if got := box.Transform.Position.Y(); math.Abs(float64(got)) > 1 {
+		t.Fatalf("box Y = %v, want it to fall through the visual-only tilemap to 0", got)
+	}
+}
+
 func TestOneWayPlatformLandsFromAbove(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)

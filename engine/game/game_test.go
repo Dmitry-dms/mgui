@@ -147,6 +147,36 @@ func TestAnimationClampsAndStartsAtFirst(t *testing.T) {
 	}
 }
 
+func TestGroundedOnSolidTilemap(t *testing.T) {
+	w := scene.NewWorld()
+	w.SetBounds(1000, 450)
+	w.Gravity = mgl32.Vec2{0, -900}
+	tm := scene.NewTilemap("atlas", 16, 16, 20, 1, 4, 4)
+	tm.Solid = true
+	for col := 0; col < tm.Cols; col++ {
+		tm.SetTile(col, 0, 0)
+	}
+	w.Tilemap = tm
+	p := scene.NewGameObject("player", mgl32.Vec2{100, 16}, mgl32.Vec2{32, 32})
+	p.Player, p.Solid, p.Gravity = true, true, true
+	w.Add(p)
+
+	s := New(w, render2d.NewCamera(), 800, 450)
+	if !s.grounded(p) {
+		t.Fatal("player standing on a solid tilemap is not grounded")
+	}
+	s.Update(1.0/60, Input{Jump: true})
+	if p.Velocity.Y() <= 0 {
+		t.Fatalf("jump from a tilemap did not lift the player: %v", p.Velocity.Y())
+	}
+	for i := 0; i < 240; i++ {
+		s.Update(1.0/60, Input{})
+	}
+	if got := p.Transform.Position.Y(); math.Abs(float64(got-16)) > 1 {
+		t.Fatalf("player Y = %v, want it back on the tile floor at 16", got)
+	}
+}
+
 func TestSessionCountsCoins(t *testing.T) {
 	w, _ := testWorld()
 	for i := 0; i < 3; i++ {

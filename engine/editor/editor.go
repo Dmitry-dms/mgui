@@ -283,6 +283,10 @@ func (e *Editor) RenderGame() {
 				e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, clr)
 			}
 		}
+		if tm := world.Tilemap; tm != nil && tm.Solid {
+			min, max := tm.WorldBounds()
+			e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, colliderColor)
+		}
 	}
 	if e.Runtime == nil {
 		for i, obj := range e.selectionList() {
@@ -3200,13 +3204,22 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 
 	c.Text("tiles-info", fmt.Sprintf("%s   %dpx   %dx%d cells",
 		tm.Texture, tm.TileW, tm.Cols, tm.Rows), ui.DefaultTextFlag)
-	if !e.TileMode {
-		c.Row("tiles-open", widgets.VerticalAlign, func() {
+	c.Row("tiles-mode", widgets.VerticalAlign, func() {
+		solid := "Solid off"
+		if tm.Solid {
+			solid = "Solid on"
+		}
+		if textButton(c, "tiles-solid", solid) {
+			tm.Solid = !tm.Solid
+		}
+		if !e.TileMode {
 			if textButton(c, "tiles-open-btn", "Edit tiles") {
 				e.ToggleTileMode()
 			}
-			c.Text("tiles-mode-hint", "or press T", ui.DefaultTextFlag)
-		}, ui.RowGap(6))
+			c.Text("tiles-mode-hint", "or T", ui.DefaultTextFlag)
+		}
+	}, ui.RowGap(6))
+	if !e.TileMode {
 		return
 	}
 	c.Row("tiles-actions", widgets.VerticalAlign, func() {

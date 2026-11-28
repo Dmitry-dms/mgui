@@ -565,6 +565,7 @@ func (w *World) Update(dt float32) {
 		}
 	}
 	w.resolveCollisions(prevBottoms)
+	w.resolveTilemap()
 }
 
 // resolveCollisions separates overlapping solid AABBs and reflects their
@@ -645,4 +646,74 @@ func colliderOffset(o *GameObject) mgl32.Vec2 {
 		return mgl32.Vec2{}
 	}
 	return mgl32.Vec2{o.Collider.OffsetX, o.Collider.OffsetY}
+}
+
+// resolveTilemap separates solid dynamic objects from a solid tilemap. Tiles
+// are merged into horizontal runs per row, so a wide floor behaves as one
+// rectangle instead of pushing the object sideways at every tile seam.
+func (w *World) resolveTilemap() {
+	tm := w.Tilemap
+	if tm == nil || !tm.Solid || tm.TileW <= 0 || tm.TileH <= 0 || tm.Cols <= 0 || tm.Rows <= 0 {
+		return
+	}
+	for _, obj := range w.objects {
+		if obj.Static || !obj.Solid {
+			continue
+		}
+		min, max := obj.ColliderRect()
+		if max.X() <= min.X() || max.Y() <= min.Y() {
+			continue
+		}
+		firstCol := int(math.Floor(float64((min.X() - tm.X) / float32(tm.TileW))))
+		lastCol := int(math.Floor(float64((max.X() - tm.X - 0.001) / float32(tm.TileW))))
+		firstRow := int(math.Floor(float64((min.Y() - tm.Y) / float32(tm.TileH))))
+		lastRow := int(math.Floor(float64((max.Y() - tm.Y - 0.001) / float32(tm.TileH))))
+		if firstCol < 0 {
+			firstCol = 0
+		}
+		if lastCol >= tm.Cols {
+			lastCol = tm.Cols - 1
+		}
+		if firstRow < 0 {
+			firstRow = 0
+		}
+		if lastRow >= tm.Rows {
+			lastRow = tm.Rows - 1
+		}
+
+		for row := firstRow; row <= lastRow; row++ {
+			col := firstCol
+			for col <= lastCol {
+				if tm.TileAt(col, row) < 0 {
+					col++
+					continue
+				}
+				start := col
+				for col <= lastCol && tm.TileAt(col, row) >= 0 {
+					col++
+				}
+				runMin := mgl32.Vec2{
+					tm.X + float32(start*tm.TileW),
+					tm.Y + float32(row*tm.TileH),
+				}
+				runSize := mgl32.Vec2{
+					float32((col - start) * tm.TileW),
+					float32(tm.TileH),
+				}
+				objMin, objMax := obj.ColliderRect()
+				a := physics2d.NewBody(objMin, objMax.Sub(objMin))
+				b := physics2d.NewBody(runMin, runSize)
+				b.InvMass = 0
+				a.Velocity = obj.Velocity
+				if !physics2d.Resolve(a, b, collisionRestitution) {
+					continue
+				}
+				obj.Transform.Position = a.Min().Sub(colliderOffset(obj))
+				obj.Velocity = a.Velocity
+				if math.Abs(float64(obj.Velocity.Y())) < float64(collisionRestSpeed) {
+					obj.Velocity[1] = 0
+				}
+			}
+		}
+	}
 }
