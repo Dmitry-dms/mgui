@@ -89,9 +89,12 @@ type Editor struct {
 	paintActive  bool
 
 	// Tile brush: TileMode paints the selected atlas tile into World.Tilemap.
+	// AutoTile treats the selected tile as the center of a 3x3 border block.
 	TileMode    bool
 	TileIndex   int
 	TileTexture string
+	AutoTile    bool
+	AutoCenter  int
 	tileLast    [2]int
 	tileHasLast bool
 	tileActive  bool
@@ -2589,6 +2592,10 @@ func (e *Editor) paintTileCell(cell [2]int) {
 	if tm == nil || !tm.InBounds(cell[0], cell[1]) {
 		return
 	}
+	if e.AutoTile {
+		e.paintAutoTileCell(cell)
+		return
+	}
 	tile := e.TileIndex
 	if tile >= tm.AtlasTileCount() {
 		tile = -1
@@ -2602,6 +2609,97 @@ func (e *Editor) paintTileCell(cell [2]int) {
 		return
 	}
 	e.Status = fmt.Sprintf("tile %d at %d,%d", tile, cell[0], cell[1])
+}
+
+// autoTemplateFits reports whether center has a full 3x3 block around it.
+func autoTemplateFits(tm *scene.Tilemap, center int) bool {
+	if tm == nil || tm.AtlasCols < 3 || tm.AtlasRows < 3 || center < 0 || center >= tm.AtlasTileCount() {
+		return false
+	}
+	col, row := center%tm.AtlasCols, center/tm.AtlasCols
+	return col >= 1 && col < tm.AtlasCols-1 && row >= 1 && row < tm.AtlasRows-1
+}
+
+// inAutoBlock reports whether tile belongs to the 3x3 block centered on center.
+func inAutoBlock(tm *scene.Tilemap, tile, center int) bool {
+	if tm == nil || tile < 0 || center < 0 {
+		return false
+	}
+	centerCol, centerRow := center%tm.AtlasCols, center/tm.AtlasCols
+	col, row := tile%tm.AtlasCols, tile/tm.AtlasCols
+	return col >= centerCol-1 && col <= centerCol+1 &&
+		row >= centerRow-1 && row <= centerRow+1
+}
+
+// paintAutoTileCell fills a cell and re-tiles the neighboring cells that
+// belong to the same 3x3 block. With TileIndex < 0 it erases and fixes edges.
+func (e *Editor) paintAutoTileCell(cell [2]int) {
+	tm := e.World.Tilemap
+	if tm == nil || !tm.InBounds(cell[0], cell[1]) {
+		return
+	}
+	center := e.TileIndex
+	if center < 0 {
+		center = e.AutoCenter
+		tm.SetTile(cell[0], cell[1], -1)
+		if autoTemplateFits(tm, center) {
+			e.retileAutoBlock(tm, cell, center, false)
+		}
+		e.Status = fmt.Sprintf("autotile erase %d,%d", cell[0], cell[1])
+		return
+	}
+	if !autoTemplateFits(tm, center) {
+		e.Status = "autotile needs a 3x3 block around the selected tile"
+		return
+	}
+	e.AutoCenter = center
+	tm.SetTile(cell[0], cell[1], center)
+	e.retileAutoBlock(tm, cell, center, true)
+	e.Status = fmt.Sprintf("autotile at %d,%d", cell[0], cell[1])
+}
+
+// retileAutoBlock recalculates the painted cell and its neighbors that still
+// carry a tile from the same 3x3 block.
+func (e *Editor) retileAutoBlock(tm *scene.Tilemap, cell [2]int, center int, includeCenter bool) {
+	for dy := -1; dy <= 1; dy++ {
+		for dx := -1; dx <= 1; dx++ {
+			col, row := cell[0]+dx, cell[1]+dy
+			if !tm.InBounds(col, row) {
+				continue
+			}
+			if dx == 0 && dy == 0 {
+				if includeCenter {
+					tm.Autotile3x3At(col, row, center)
+				}
+				continue
+			}
+			if inAutoBlock(tm, tm.TileAt(col, row), center) {
+				tm.Autotile3x3At(col, row, center)
+			}
+		}
+	}
+}
+
+// ToggleAutoTile switches the 3x3 border brush on or off.
+func (e *Editor) ToggleAutoTile() {
+	if e.World == nil || e.World.Tilemap == nil {
+		return
+	}
+	e.AutoTile = !e.AutoTile
+	if !e.AutoTile {
+		e.Status = "autotile off"
+		return
+	}
+	if e.TileIndex < 0 {
+		e.Status = "autotile: pick the center tile"
+		return
+	}
+	if !autoTemplateFits(e.World.Tilemap, e.TileIndex) {
+		e.Status = "autotile: the center needs a full 3x3 block"
+		return
+	}
+	e.AutoCenter = e.TileIndex
+	e.Status = "autotile on: select the center tile"
 }
 
 func (e *Editor) hasTexture(key string) bool {
@@ -2672,6 +2770,8 @@ func (e *Editor) CreateTilemap() bool {
 	}
 	e.World.Tilemap = scene.NewTilemap(key, tileW, tileH, cols, rows, atlasCols, atlasRows)
 	e.TileIndex = 0
+	e.AutoTile = false
+	e.AutoCenter = 0
 	e.Status = fmt.Sprintf("tilemap %dx%d from %s", cols, rows, key)
 	return true
 }
@@ -2693,6 +2793,8 @@ func (e *Editor) RemoveTilemap() bool {
 	}
 	e.World.Tilemap = nil
 	e.TileMode = false
+	e.AutoTile = false
+	e.AutoCenter = 0
 	e.Status = "tilemap removed"
 	return true
 }
@@ -3257,12 +3359,22 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 				e.ToggleTileMode()
 			}
 		}
+		auto := "Auto off"
+		if e.AutoTile {
+			auto = "Auto on"
+		}
+		if textButton(c, "tiles-auto", auto) {
+			e.ToggleAutoTile()
+		}
 		label := fmt.Sprintf("Tile %d", e.TileIndex)
 		if e.TileIndex < 0 {
 			label = "Tile: erase"
 		}
 		c.Text("tiles-selected", label, ui.DefaultTextFlag)
 	}, ui.RowGap(6))
+	if e.AutoTile {
+		c.Text("tiles-auto-hint", "3x3 border: selected tile is the center", ui.DefaultTextFlag)
+	}
 
 	if e.Store == nil {
 		return
@@ -3288,6 +3400,9 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 				id := fmt.Sprintf("tiles-%s-%d", tm.Texture, i)
 				if c.Image(id, tileSize, tileSize, tex.WithUV(tm.AtlasUV(i))) {
 					e.TileIndex = i
+					if e.AutoTile {
+						e.AutoCenter = i
+					}
 					if !e.TileMode {
 						e.ToggleTileMode()
 					}

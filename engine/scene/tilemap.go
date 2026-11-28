@@ -123,6 +123,48 @@ func (t *Tilemap) AtlasUV(tile int) [4]float32 {
 	return [4]float32{u0, vBottom, u1, vTop}
 }
 
+// Autotile3x3 selects a tile from a 3x3 border block whose center is center.
+// Open sides select the matching row/column; corners follow from both axes.
+// When both sides of an axis are open the first one wins, so a 1-cell-wide
+// strip cannot show two opposite borders.
+func Autotile3x3(center, atlasCols int, northOpen, southOpen, westOpen, eastOpen bool) int {
+	if atlasCols < 3 {
+		return center
+	}
+	row := 1
+	if northOpen {
+		row = 0
+	} else if southOpen {
+		row = 2
+	}
+	col := 1
+	if westOpen {
+		col = 0
+	} else if eastOpen {
+		col = 2
+	}
+	base := center - atlasCols - 1
+	return base + row*atlasCols + col
+}
+
+// Autotile3x3At re-tiles one cell from the current map occupancy using the
+// 3x3 block centered on center. Out-of-bounds neighbors count as empty.
+func (t *Tilemap) Autotile3x3At(col, row, center int) bool {
+	if t == nil || t.AtlasCols < 3 || t.AtlasRows < 3 || !t.InBounds(col, row) {
+		return false
+	}
+	centerCol, centerRow := center%t.AtlasCols, center/t.AtlasCols
+	if centerCol < 1 || centerCol >= t.AtlasCols-1 || centerRow < 1 || centerRow >= t.AtlasRows-1 {
+		return false
+	}
+	north := t.TileAt(col, row+1) < 0
+	south := t.TileAt(col, row-1) < 0
+	west := t.TileAt(col-1, row) < 0
+	east := t.TileAt(col+1, row) < 0
+	t.SetTile(col, row, Autotile3x3(center, t.AtlasCols, north, south, west, east))
+	return true
+}
+
 // AtlasTileCount returns how many tiles the atlas grid holds.
 func (t *Tilemap) AtlasTileCount() int {
 	if t == nil || t.AtlasCols <= 0 || t.AtlasRows <= 0 {

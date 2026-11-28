@@ -112,12 +112,25 @@ func NewWorld() *scene.World {
 	reel.Static = true
 	world.Add(reel)
 
-	// The floor is the tilemap itself: two rows of grass and bricks, solid.
-	tiles := scene.NewTilemap("decorations", 16, 16, 50, 2, 7, 12)
+	// The tilemap covers the world: rows 0-1 are the solid floor, the rest is
+	// empty except for a floating platform.
+	tiles := scene.NewTilemap("decorations", 16, 16, 50, 28, 7, 12)
 	tiles.Solid = true
 	for col := 0; col < tiles.Cols; col++ {
 		tiles.SetTile(col, 0, 5)  // brown bricks (atlas row 0, col 5)
 		tiles.SetTile(col, 1, 36) // green grass (atlas row 5, col 1)
+	}
+	// A floating platform autotiled from the 3x3 green block centered on 71.
+	const autoCenter = 71
+	for row := 12; row <= 13; row++ {
+		for col := 40; col <= 43; col++ {
+			tiles.SetTile(col, row, autoCenter)
+		}
+	}
+	for row := 12; row <= 13; row++ {
+		for col := 40; col <= 43; col++ {
+			tiles.Autotile3x3At(col, row, autoCenter)
+		}
 	}
 	world.Tilemap = tiles
 

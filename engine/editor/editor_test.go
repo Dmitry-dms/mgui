@@ -841,6 +841,41 @@ func TestTilemapCreatePaintAndRemove(t *testing.T) {
 	}
 }
 
+func TestAutotileBrushUpdatesNeighbours(t *testing.T) {
+	e := newTestEditor(t)
+	tm := scene.NewTilemap("decorations", 16, 16, 10, 10, 7, 12)
+	e.World.Tilemap = tm
+	e.TileMode = true
+	e.AutoTile = true
+	e.TileIndex = 71
+	e.AutoCenter = 71
+
+	for _, cell := range [][2]int{{2, 1}, {3, 1}, {2, 2}, {3, 2}} {
+		e.paintTileCell(cell)
+	}
+	want := map[[2]int]int{
+		{2, 2}: 63, {3, 2}: 65,
+		{2, 1}: 77, {3, 1}: 79,
+	}
+	for cell, tile := range want {
+		if got := tm.TileAt(cell[0], cell[1]); got != tile {
+			t.Fatalf("cell %v = %d, want %d", cell, got, tile)
+		}
+	}
+
+	e.TileIndex = -1
+	e.paintTileCell([2]int{2, 2})
+	if got := tm.TileAt(2, 2); got != -1 {
+		t.Fatalf("erased cell = %d, want -1", got)
+	}
+	if got := tm.TileAt(3, 2); got != 63 {
+		t.Fatalf("neighbour after erase = %d, want 63", got)
+	}
+	if got := tm.TileAt(2, 1); got != 63 {
+		t.Fatalf("lower neighbour after erase = %d, want 63", got)
+	}
+}
+
 func TestTileStrokeIsOneUndoStep(t *testing.T) {
 	h, err := uitest.New(800, 600)
 	if err != nil {

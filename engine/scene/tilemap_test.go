@@ -56,6 +56,59 @@ func TestTilemapAtlasUV(t *testing.T) {
 	}
 }
 
+func TestAutotile3x3Masks(t *testing.T) {
+	cases := []struct {
+		name                     string
+		north, south, west, east bool
+		want                     int
+	}{
+		{"single cell", true, true, true, true, 63},
+		{"interior", false, false, false, false, 71},
+		{"top edge", true, false, false, false, 64},
+		{"bottom edge", false, true, false, false, 78},
+		{"left edge", false, false, true, false, 70},
+		{"right edge", false, false, false, true, 72},
+		{"top right corner", true, false, false, true, 65},
+		{"bottom left corner", false, true, true, false, 77},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Autotile3x3(71, 7, tc.north, tc.south, tc.west, tc.east); got != tc.want {
+				t.Fatalf("tile = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAutotile3x3AtFillsRectangle(t *testing.T) {
+	tm := NewTilemap("atlas", 16, 16, 10, 10, 7, 12)
+	const center = 71
+	for row := 3; row <= 4; row++ {
+		for col := 2; col <= 5; col++ {
+			tm.SetTile(col, row, center)
+		}
+	}
+	for row := 3; row <= 4; row++ {
+		for col := 2; col <= 5; col++ {
+			if !tm.Autotile3x3At(col, row, center) {
+				t.Fatalf("autotile failed at %d,%d", col, row)
+			}
+		}
+	}
+	want := map[[2]int]int{
+		{2, 4}: 63, {3, 4}: 64, {5, 4}: 65,
+		{2, 3}: 77, {3, 3}: 78, {5, 3}: 79,
+	}
+	for cell, tile := range want {
+		if got := tm.TileAt(cell[0], cell[1]); got != tile {
+			t.Fatalf("cell %v = %d, want %d", cell, got, tile)
+		}
+	}
+	if tm.Autotile3x3At(0, 0, 0) {
+		t.Fatal("autotile accepted a center without a 3x3 block")
+	}
+}
+
 func TestTilemapCloneAndResize(t *testing.T) {
 	tm := NewTilemap("atlas", 16, 16, 3, 2, 2, 2)
 	tm.SetTile(0, 0, 1)

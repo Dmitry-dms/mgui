@@ -41,9 +41,23 @@ func TestWorldHasPlayableContent(t *testing.T) {
 	if player.Animation.Run.Count == 0 {
 		t.Fatalf("player run clip is empty: %+v", player.Animation.Run)
 	}
-	if w.Tilemap == nil || w.Tilemap.Rows != 2 || !w.Tilemap.Solid ||
-		w.Tilemap.TileAt(0, 0) < 0 || w.Tilemap.TileAt(0, 1) < 0 {
-		t.Fatalf("demo tilemap = %+v", w.Tilemap)
+	tm := w.Tilemap
+	if tm == nil || tm.Rows != 28 || !tm.Solid ||
+		tm.TileAt(0, 0) < 0 || tm.TileAt(0, 1) < 0 {
+		t.Fatalf("demo tilemap = %+v", tm)
+	}
+	// The 4x2 floating platform uses the 3x3 green border block (63..79).
+	corners := map[[2]int]int{
+		{40, 13}: 63, {43, 13}: 65,
+		{40, 12}: 77, {43, 12}: 79,
+	}
+	for cell, want := range corners {
+		if got := tm.TileAt(cell[0], cell[1]); got != want {
+			t.Fatalf("autotile cell %v = %d, want %d", cell, got, want)
+		}
+	}
+	if got := tm.TileAt(41, 13); got != 64 {
+		t.Fatalf("platform top edge = %d, want 64", got)
 	}
 }
 
