@@ -39,6 +39,11 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.Locked = true
 	w.Add(obj)
 
+	w.Tilemap = NewTilemap("decorations", 16, 16, 4, 2, 7, 12)
+	w.Tilemap.X, w.Tilemap.Y = 8, -32
+	w.Tilemap.SetTile(0, 0, 5)
+	w.Tilemap.SetTile(3, 1, 36)
+
 	path := filepath.Join(t.TempDir(), "scene.json")
 	if err := w.Save(path); err != nil {
 		t.Fatal(err)
@@ -56,6 +61,14 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 	if got.Game != w.Game {
 		t.Fatalf("game settings = %+v, want %+v", got.Game, w.Game)
+	}
+	if got.Tilemap == nil || got.Tilemap.Texture != "decorations" ||
+		got.Tilemap.TileW != 16 || got.Tilemap.Cols != 4 || got.Tilemap.Rows != 2 ||
+		got.Tilemap.AtlasCols != 7 || got.Tilemap.AtlasRows != 12 ||
+		got.Tilemap.X != 8 || got.Tilemap.Y != -32 ||
+		got.Tilemap.TileAt(0, 0) != 5 || got.Tilemap.TileAt(3, 1) != 36 ||
+		got.Tilemap.TileAt(1, 0) != -1 {
+		t.Fatalf("tilemap = %+v", got.Tilemap)
 	}
 	objs := got.Objects()
 	if len(objs) != 1 {

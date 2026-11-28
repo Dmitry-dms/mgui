@@ -1,0 +1,166 @@
+package scene
+
+import "github.com/go-gl/mathgl/mgl32"
+
+// Tilemap is a grid of tiles sampled from one texture atlas. Cell (0,0) is at
+// (X,Y) in world space and rows grow upward. Tiles are a visual layer for now:
+// they are drawn behind objects and do not take part in physics.
+type Tilemap struct {
+	Texture string `json:"texture,omitempty"`
+	TileW   int    `json:"tile_w"`
+	TileH   int    `json:"tile_h"`
+	Cols    int    `json:"cols"`
+	Rows    int    `json:"rows"`
+	// AtlasCols/AtlasRows describe the texture grid (tiles per row/column).
+	AtlasCols int `json:"atlas_cols,omitempty"`
+	AtlasRows int `json:"atlas_rows,omitempty"`
+	// X/Y is the world position of cell (0,0)'s bottom-left corner.
+	X float32 `json:"x,omitempty"`
+	Y float32 `json:"y,omitempty"`
+	// Hidden keeps the grid in the scene but skips rendering.
+	Hidden bool `json:"hidden,omitempty"`
+	// Tiles stores Cols*Rows atlas indices in row-major order; -1 is empty.
+	Tiles []int `json:"tiles,omitempty"`
+}
+
+// NewTilemap creates an empty grid filled with -1.
+func NewTilemap(texture string, tileW, tileH, cols, rows, atlasCols, atlasRows int) *Tilemap {
+	if tileW < 1 {
+		tileW = 1
+	}
+	if tileH < 1 {
+		tileH = 1
+	}
+	if cols < 0 {
+		cols = 0
+	}
+	if rows < 0 {
+		rows = 0
+	}
+	tm := &Tilemap{
+		Texture:   texture,
+		TileW:     tileW,
+		TileH:     tileH,
+		Cols:      cols,
+		Rows:      rows,
+		AtlasCols: atlasCols,
+		AtlasRows: atlasRows,
+		Tiles:     make([]int, cols*rows),
+	}
+	for i := range tm.Tiles {
+		tm.Tiles[i] = -1
+	}
+	return tm
+}
+
+// InBounds reports whether a cell is inside the grid.
+func (t *Tilemap) InBounds(col, row int) bool {
+	return t != nil && col >= 0 && row >= 0 && col < t.Cols && row < t.Rows
+}
+
+// TileAt returns the atlas index of a cell, or -1 when it is empty or outside
+// the grid.
+func (t *Tilemap) TileAt(col, row int) int {
+	if !t.InBounds(col, row) {
+		return -1
+	}
+	index := row*t.Cols + col
+	if index < 0 || index >= len(t.Tiles) {
+		return -1
+	}
+	return t.Tiles[index]
+}
+
+// SetTile writes an atlas index into a cell. Out-of-bounds writes are ignored.
+func (t *Tilemap) SetTile(col, row, tile int) bool {
+	if !t.InBounds(col, row) {
+		return false
+	}
+	index := row*t.Cols + col
+	if index < 0 || index >= len(t.Tiles) {
+		return false
+	}
+	t.Tiles[index] = tile
+	return true
+}
+
+// Fill sets every cell to the same atlas index.
+func (t *Tilemap) Fill(tile int) {
+	if t == nil {
+		return
+	}
+	for i := range t.Tiles {
+		t.Tiles[i] = tile
+	}
+}
+
+// CellRect returns the world rectangle of a cell.
+func (t *Tilemap) CellRect(col, row int) (min, size mgl32.Vec2) {
+	if t == nil {
+		return mgl32.Vec2{}, mgl32.Vec2{}
+	}
+	min = mgl32.Vec2{t.X + float32(col*t.TileW), t.Y + float32(row*t.TileH)}
+	return min, mgl32.Vec2{float32(t.TileW), float32(t.TileH)}
+}
+
+// AtlasUV returns the sprite UV rectangle of an atlas tile. The layout matches
+// Sprite.UV: {u0, vBottom, u1, vTop}, with v=0 at the top of the texture.
+func (t *Tilemap) AtlasUV(tile int) [4]float32 {
+	if t == nil || t.AtlasCols <= 0 || t.AtlasRows <= 0 || tile < 0 {
+		return [4]float32{}
+	}
+	col := tile % t.AtlasCols
+	row := tile / t.AtlasCols
+	if row >= t.AtlasRows {
+		return [4]float32{}
+	}
+	u0 := float32(col) / float32(t.AtlasCols)
+	u1 := float32(col+1) / float32(t.AtlasCols)
+	vTop := float32(row) / float32(t.AtlasRows)
+	vBottom := float32(row+1) / float32(t.AtlasRows)
+	return [4]float32{u0, vBottom, u1, vTop}
+}
+
+// AtlasTileCount returns how many tiles the atlas grid holds.
+func (t *Tilemap) AtlasTileCount() int {
+	if t == nil || t.AtlasCols <= 0 || t.AtlasRows <= 0 {
+		return 0
+	}
+	return t.AtlasCols * t.AtlasRows
+}
+
+// WorldBounds returns the rectangle covered by the whole grid.
+func (t *Tilemap) WorldBounds() (min, max mgl32.Vec2) {
+	if t == nil {
+		return mgl32.Vec2{}, mgl32.Vec2{}
+	}
+	min = mgl32.Vec2{t.X, t.Y}
+	return min, min.Add(mgl32.Vec2{float32(t.Cols * t.TileW), float32(t.Rows * t.TileH)})
+}
+
+// Clone returns an independent copy of the tilemap.
+func (t *Tilemap) Clone() *Tilemap {
+	if t == nil {
+		return nil
+	}
+	cp := *t
+	cp.Tiles = append([]int(nil), t.Tiles...)
+	return &cp
+}
+
+// Resize changes the grid size, preserving cells that still fit.
+func (t *Tilemap) Resize(cols, rows int) {
+	if t == nil || cols < 0 || rows < 0 || (cols == t.Cols && rows == t.Rows) {
+		return
+	}
+	tiles := make([]int, cols*rows)
+	for i := range tiles {
+		tiles[i] = -1
+	}
+	for row := 0; row < rows && row < t.Rows; row++ {
+		for col := 0; col < cols && col < t.Cols; col++ {
+			tiles[row*cols+col] = t.TileAt(col, row)
+		}
+	}
+	t.Cols, t.Rows, t.Tiles = cols, rows, tiles
+}

@@ -282,6 +282,48 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 	var indices []uint32
 	var batches []batch
 
+	// The tilemap is a background layer, so it is emitted before objects.
+	if tm := world.Tilemap; tm != nil && !tm.Hidden && len(tm.Tiles) > 0 {
+		texture := r.whiteHandle
+		if tm.Texture != "" && textures != nil {
+			if tex, ok := textures.Get(tm.Texture); ok {
+				texture = tex
+			}
+		}
+		started := false
+		clr := mgl32.Vec4{1, 1, 1, 1}
+		for row := 0; row < tm.Rows; row++ {
+			for col := 0; col < tm.Cols; col++ {
+				tile := tm.TileAt(col, row)
+				if tile < 0 {
+					continue
+				}
+				uv := tm.AtlasUV(tile)
+				if uv == ([4]float32{}) {
+					continue
+				}
+				if !started || batches[len(batches)-1].texture != uint32(texture.TextureID()) {
+					batches = append(batches, batch{
+						texture:    uint32(texture.TextureID()),
+						indexStart: len(indices),
+					})
+					started = true
+				}
+				min, size := tm.CellRect(col, row)
+				max := min.Add(size)
+				base := uint32(len(vertices) / 8)
+				vertices = append(vertices,
+					min.X(), min.Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
+					max.X(), min.Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],
+					max.X(), max.Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[3],
+					min.X(), max.Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[3],
+				)
+				indices = append(indices, base, base+1, base+2, base, base+2, base+3)
+				batches[len(batches)-1].indexCount += 6
+			}
+		}
+	}
+
 	for _, obj := range objects {
 		if obj.Sprite == nil || obj.Hidden {
 			continue

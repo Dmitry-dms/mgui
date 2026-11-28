@@ -70,6 +70,8 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 	obj.Sprite = NewSprite("mario")
 	obj.Velocity = mgl32.Vec2{1, 2}
 	w.Add(obj)
+	w.Tilemap = NewTilemap("decorations", 16, 16, 2, 2, 7, 12)
+	w.Tilemap.SetTile(0, 0, 5)
 
 	clone := w.Clone()
 	if len(clone.Objects()) != 1 {
@@ -85,6 +87,13 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 	}
 	if clone.Bounds != w.Bounds || co.ID != obj.ID {
 		t.Fatal("clone must keep bounds and IDs")
+	}
+	if clone.Tilemap == nil || clone.Tilemap == w.Tilemap || clone.Tilemap.TileAt(0, 0) != 5 {
+		t.Fatalf("clone tilemap = %+v", clone.Tilemap)
+	}
+	clone.Tilemap.SetTile(0, 0, 9)
+	if w.Tilemap.TileAt(0, 0) != 5 {
+		t.Fatal("clone shares the tile slice")
 	}
 }
 

@@ -85,6 +85,14 @@ type Editor struct {
 	paintHasLast bool
 	paintActive  bool
 
+	// Tile brush: TileMode paints the selected atlas tile into World.Tilemap.
+	TileMode    bool
+	TileIndex   int
+	TileTexture string
+	tileLast    [2]int
+	tileHasLast bool
+	tileActive  bool
+
 	docks           map[string]dockZone
 	draggingPanel   string
 	dropZone        dockZone
@@ -213,6 +221,7 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		openInspector: true,
 		openAssets:    true,
 		openPrompt:    true,
+		TileTexture:   "decorations",
 	}
 	if world != nil {
 		e.savedDoc = world.Document()
@@ -353,6 +362,9 @@ func (e *Editor) startPlay() {
 	e.paintActive = false
 	e.paintSource = nil
 	e.paintCells = nil
+	e.TileMode = false
+	e.tileActive = false
+	e.tileHasLast = false
 	e.Runtime = e.World.Clone()
 	e.Playing = true
 	e.Frames = 0
@@ -396,6 +408,9 @@ func (e *Editor) step() {
 	e.paintActive = false
 	e.paintSource = nil
 	e.paintCells = nil
+	e.TileMode = false
+	e.tileActive = false
+	e.tileHasLast = false
 	if e.Runtime == nil {
 		e.Runtime = e.World.Clone()
 	}
@@ -708,6 +723,13 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 		if actionButton(c, "paint", paintLabel) {
 			e.TogglePaintMode()
 		}
+		tilesLabel := "Tiles"
+		if e.TileMode {
+			tilesLabel = "Tiles on"
+		}
+		if actionButton(c, "tiles", tilesLabel) {
+			e.ToggleTileMode()
+		}
 		state := "editor"
 		if e.Playing {
 			state = "play"
@@ -773,6 +795,8 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 	case ui.GuiKey_Escape:
 		if e.pendingAction != actionNone {
 			e.CancelPending()
+		} else if e.TileMode {
+			e.ToggleTileMode()
 		} else if e.PaintMode {
 			e.TogglePaintMode()
 		} else {
@@ -780,6 +804,8 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		}
 	case ui.GuiKey_B:
 		e.TogglePaintMode()
+	case ui.GuiKey_T:
+		e.ToggleTileMode()
 	case ui.GuiKey_Space:
 		e.TogglePlay()
 	case ui.GuiKey_Delete:
@@ -1981,6 +2007,7 @@ var (
 	hierarchySelectedColor  = mgl32.Vec4{210, 140, 50, 1}
 	hierarchyHiddenColor    = mgl32.Vec4{90, 90, 96, 1}
 	hierarchyLockedColor    = mgl32.Vec4{160, 80, 80, 1}
+	tileSelectionColor      = [4]float32{255, 210, 80, 1}
 )
 
 // heading draws a panel title with the style's heading size and bold weight.
@@ -2174,9 +2201,12 @@ func (e *Editor) drawViewport(c *ui.UiContext) {
 		}
 	}
 	if e.Runtime == nil {
-		if e.PaintMode {
+		switch {
+		case e.TileMode:
+			e.handleTilePaint(io)
+		case e.PaintMode:
 			e.handlePaint(io)
-		} else {
+		default:
 			e.handleViewportMouse(io, clicked)
 		}
 	}
@@ -2336,6 +2366,9 @@ func (e *Editor) TogglePaintMode() {
 	e.paintSource = nil
 	e.paintCells = nil
 	e.paintHasLast = false
+	e.TileMode = false
+	e.tileActive = false
+	e.tileHasLast = false
 	if e.PaintMode {
 		if e.Selected == nil {
 			e.Status = "select an object to paint"
@@ -2433,6 +2466,10 @@ func (e *Editor) paintCell(cell [2]int) {
 
 // paintLine fills the grid cells along a segment so a fast drag leaves no gaps.
 func (e *Editor) paintLine(from, to [2]int) {
+	rasterLine(from, to, e.paintCell)
+}
+
+func rasterLine(from, to [2]int, visit func([2]int)) {
 	dx := absInt(to[0] - from[0])
 	dy := -absInt(to[1] - from[1])
 	sx, sy := -1, -1
@@ -2444,7 +2481,7 @@ func (e *Editor) paintLine(from, to [2]int) {
 	}
 	err := dx + dy
 	for {
-		e.paintCell(from)
+		visit(from)
 		if from[0] == to[0] && from[1] == to[1] {
 			return
 		}
@@ -2465,6 +2502,191 @@ func absInt(v int) int {
 		return -v
 	}
 	return v
+}
+
+// ToggleTileMode enables the tile brush. Clicking the palette selects a tile;
+// dragging over the viewport paints it into World.Tilemap.
+func (e *Editor) ToggleTileMode() {
+	if e.TileMode {
+		e.TileMode = false
+		e.tileActive = false
+		e.tileHasLast = false
+		e.Status = "tiles off"
+		return
+	}
+	if e.World == nil || e.World.Tilemap == nil {
+		e.Status = "create a tilemap first"
+		return
+	}
+	e.PaintMode = false
+	e.paintActive = false
+	e.paintSource = nil
+	e.paintCells = nil
+	e.TileMode = true
+	e.tileActive = false
+	e.tileHasLast = false
+	e.Status = "tiles: paint or erase"
+}
+
+func (e *Editor) handleTilePaint(io *ui.Io) {
+	if e.viewportRect[2] <= 0 || e.viewportRect[3] <= 0 || e.World == nil || e.World.Tilemap == nil {
+		return
+	}
+	inside := pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y)
+	if io.MouseClicked[0] {
+		if !inside {
+			return
+		}
+		e.tileActive = true
+		e.tileHasLast = false
+		e.paintTileAt(io.MousePos)
+	}
+	if !e.tileActive {
+		return
+	}
+	if io.MouseDown[0] && inside {
+		e.paintTileAt(io.MousePos)
+	}
+	if io.MouseReleased[0] || !io.MouseDown[0] {
+		e.tileActive = false
+		e.tileHasLast = false
+	}
+}
+
+func (e *Editor) paintTileAt(pos utils.Vec2) {
+	cell := e.tileCellAt(pos)
+	if e.tileHasLast {
+		rasterLine(e.tileLast, cell, e.paintTileCell)
+	} else {
+		e.paintTileCell(cell)
+	}
+	e.tileLast = cell
+	e.tileHasLast = true
+}
+
+func (e *Editor) tileCellAt(pos utils.Vec2) [2]int {
+	tm := e.World.Tilemap
+	if tm == nil || tm.TileW <= 0 || tm.TileH <= 0 {
+		return [2]int{}
+	}
+	world := e.worldAt(pos.X, pos.Y)
+	return [2]int{
+		int(math.Floor(float64((world.X() - tm.X) / float32(tm.TileW)))),
+		int(math.Floor(float64((world.Y() - tm.Y) / float32(tm.TileH)))),
+	}
+}
+
+func (e *Editor) paintTileCell(cell [2]int) {
+	tm := e.World.Tilemap
+	if tm == nil || !tm.InBounds(cell[0], cell[1]) {
+		return
+	}
+	tile := e.TileIndex
+	if tile >= tm.AtlasTileCount() {
+		tile = -1
+	}
+	if tm.TileAt(cell[0], cell[1]) == tile {
+		return
+	}
+	tm.SetTile(cell[0], cell[1], tile)
+	if tile < 0 {
+		e.Status = fmt.Sprintf("erased %d,%d", cell[0], cell[1])
+		return
+	}
+	e.Status = fmt.Sprintf("tile %d at %d,%d", tile, cell[0], cell[1])
+}
+
+func (e *Editor) hasTexture(key string) bool {
+	if e.Store == nil {
+		return false
+	}
+	_, ok := e.Store.Get(key)
+	return ok
+}
+
+// CycleTileAtlas switches the atlas used by the next CreateTilemap call.
+func (e *Editor) CycleTileAtlas() bool {
+	if e.Store == nil {
+		return false
+	}
+	keys := e.Store.Keys()
+	if len(keys) == 0 {
+		e.Status = "no assets"
+		return false
+	}
+	index := -1
+	for i, key := range keys {
+		if key == e.TileTexture {
+			index = i
+			break
+		}
+	}
+	index = (index + 1) % len(keys)
+	e.TileTexture = keys[index]
+	e.Status = "tile atlas: " + e.TileTexture
+	return true
+}
+
+// CreateTilemap builds a full-world grid from the selected atlas using 16px
+// tiles. Existing tiles are replaced.
+func (e *Editor) CreateTilemap() bool {
+	if e.Runtime != nil || e.World == nil || e.Store == nil {
+		return false
+	}
+	key := e.TileTexture
+	if key == "" || !e.hasTexture(key) {
+		keys := e.Store.Keys()
+		if len(keys) == 0 {
+			e.Status = "no assets"
+			return false
+		}
+		key = keys[0]
+		e.TileTexture = key
+	}
+	tex, ok := e.Store.Get(key)
+	if !ok {
+		return false
+	}
+	const tileW, tileH = 16, 16
+	atlasCols := tex.Width() / tileW
+	atlasRows := tex.Height() / tileH
+	if atlasCols < 1 || atlasRows < 1 {
+		e.Status = "atlas is smaller than a 16px tile"
+		return false
+	}
+	cols := int(e.World.Bounds.X()) / tileW
+	rows := int(e.World.Bounds.Y()) / tileH
+	if cols <= 0 {
+		cols = 40
+	}
+	if rows <= 0 {
+		rows = 20
+	}
+	e.World.Tilemap = scene.NewTilemap(key, tileW, tileH, cols, rows, atlasCols, atlasRows)
+	e.TileIndex = 0
+	e.Status = fmt.Sprintf("tilemap %dx%d from %s", cols, rows, key)
+	return true
+}
+
+// ClearTilemap empties every cell but keeps the grid.
+func (e *Editor) ClearTilemap() bool {
+	if e.Runtime != nil || e.World == nil || e.World.Tilemap == nil {
+		return false
+	}
+	e.World.Tilemap.Fill(-1)
+	e.Status = "tilemap cleared"
+	return true
+}
+
+// RemoveTilemap deletes the whole tile layer.
+func (e *Editor) RemoveTilemap() bool {
+	if e.Runtime != nil || e.World == nil || e.World.Tilemap == nil {
+		return false
+	}
+	e.World.Tilemap = nil
+	e.TileMode = false
+	e.Status = "tilemap removed"
+	return true
 }
 
 func (e *Editor) dragStarts() []objectStart {
@@ -2884,6 +3106,8 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 		c.Text("assets-empty", "No assets", ui.DefaultTextFlag)
 	}
 
+	e.drawTilesPanel(c, contentW)
+
 	c.VSpace("assets-prefabs-gap", 8)
 	heading(c, "prefabs-title", "Prefabs")
 	c.TextInput("prefab-name", 260, 0, &e.prefabName)
@@ -2950,6 +3174,121 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 		}
 	}
 	c.EndWindow()
+}
+
+// drawTilesPanel is the tile palette and tilemap controls in the Assets panel.
+func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
+	c.VSpace("assets-tiles-gap", 8)
+	heading(c, "tiles-title", "Tiles")
+	if e.World == nil {
+		return
+	}
+	tm := e.World.Tilemap
+	if tm == nil {
+		c.Row("tiles-setup", widgets.VerticalAlign, func() {
+			c.Text("tiles-atlas", "Atlas: "+e.TileTexture, ui.DefaultTextFlag)
+			if textButton(c, "tiles-atlas-cycle", "Cycle") {
+				e.CycleTileAtlas()
+			}
+			if textButton(c, "tiles-create", "Create") {
+				e.CreateTilemap()
+			}
+		}, ui.RowGap(6))
+		c.Text("tiles-hint", "No tilemap: pick an atlas and press Create.", ui.DefaultTextFlag)
+		return
+	}
+
+	c.Text("tiles-info", fmt.Sprintf("%s   %dpx   %dx%d cells",
+		tm.Texture, tm.TileW, tm.Cols, tm.Rows), ui.DefaultTextFlag)
+	if !e.TileMode {
+		c.Row("tiles-open", widgets.VerticalAlign, func() {
+			if textButton(c, "tiles-open-btn", "Edit tiles") {
+				e.ToggleTileMode()
+			}
+			c.Text("tiles-mode-hint", "or press T", ui.DefaultTextFlag)
+		}, ui.RowGap(6))
+		return
+	}
+	c.Row("tiles-actions", widgets.VerticalAlign, func() {
+		if textButton(c, "tiles-clear", "Clear") {
+			e.ClearTilemap()
+		}
+		if textButton(c, "tiles-remove", "Remove") {
+			e.RemoveTilemap()
+		}
+		hidden := "Visible"
+		if tm.Hidden {
+			hidden = "Hidden"
+		}
+		if textButton(c, "tiles-hidden", hidden) {
+			tm.Hidden = !tm.Hidden
+		}
+	}, ui.RowGap(6))
+	if e.World.Tilemap != tm {
+		return
+	}
+
+	c.Row("tiles-brush", widgets.VerticalAlign, func() {
+		erase := "Erase"
+		if e.TileIndex < 0 {
+			erase = "Erase on"
+		}
+		if textButton(c, "tiles-erase", erase) {
+			e.TileIndex = -1
+			if !e.TileMode {
+				e.ToggleTileMode()
+			}
+		}
+		label := fmt.Sprintf("Tile %d", e.TileIndex)
+		if e.TileIndex < 0 {
+			label = "Tile: erase"
+		}
+		c.Text("tiles-selected", label, ui.DefaultTextFlag)
+	}, ui.RowGap(6))
+
+	if e.Store == nil {
+		return
+	}
+	tex, ok := e.Store.Get(tm.Texture)
+	if !ok {
+		c.Text("tiles-missing", "Atlas texture is not loaded", ui.DefaultTextFlag)
+		return
+	}
+	count := tm.AtlasTileCount()
+	const tileSize = 24
+	perRow := int(contentW / (tileSize + 4))
+	if perRow < 1 {
+		perRow = 1
+	}
+	for start := 0; start < count; start += perRow {
+		end := start + perRow
+		if end > count {
+			end = count
+		}
+		c.Row(fmt.Sprintf("tiles-row-%d", start), widgets.NoAlign, func() {
+			for i := start; i < end; i++ {
+				id := fmt.Sprintf("tiles-%s-%d", tm.Texture, i)
+				if c.Image(id, tileSize, tileSize, tex.WithUV(tm.AtlasUV(i))) {
+					e.TileIndex = i
+					if !e.TileMode {
+						e.ToggleTileMode()
+					}
+					e.Status = fmt.Sprintf("tile %d selected", i)
+				}
+				if w, ok := c.GetWidget(id); ok {
+					b := w.BoundingBox()
+					c.BlockWindowDrag(b[0], b[1], b[2], b[3])
+					if e.TileIndex == i {
+						c.OverlayRect(fmt.Sprintf("tiles-sel-%d-top", i), b[0], b[1], b[2], 2, tileSelectionColor)
+						c.OverlayRect(fmt.Sprintf("tiles-sel-%d-bottom", i), b[0], b[1]+b[3]-2, b[2], 2, tileSelectionColor)
+						c.OverlayRect(fmt.Sprintf("tiles-sel-%d-left", i), b[0], b[1], 2, b[3], tileSelectionColor)
+						c.OverlayRect(fmt.Sprintf("tiles-sel-%d-right", i), b[0]+b[2]-2, b[1], 2, b[3], tileSelectionColor)
+					}
+				}
+			}
+		}, ui.RowGap(4))
+		c.VSpace(fmt.Sprintf("tiles-row-gap-%d", start), 2)
+	}
 }
 
 // rescanAssets imports every image under engine/assets/images into the store.

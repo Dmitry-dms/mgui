@@ -796,6 +796,112 @@ func TestTogglePaintMode(t *testing.T) {
 	}
 }
 
+func TestTilemapCreatePaintAndRemove(t *testing.T) {
+	e := newTestEditor(t)
+	store := assets.New(t.TempDir(), func(string) (render.Texture, error) {
+		return render.NewTexture(1, 224, 32, [4]float32{0, 1, 1, 0}), nil
+	})
+	if err := store.Load("decorations", "decorations.png"); err != nil {
+		t.Fatal(err)
+	}
+	e.Store = store
+	e.TileTexture = "decorations"
+
+	if !e.CreateTilemap() {
+		t.Fatal("CreateTilemap failed")
+	}
+	tm := e.World.Tilemap
+	if tm == nil || tm.Cols != 50 || tm.Rows != 28 || tm.AtlasCols != 14 || tm.AtlasRows != 2 {
+		t.Fatalf("tilemap = %+v", tm)
+	}
+	if e.TileMode {
+		t.Fatal("CreateTilemap must not enable the brush")
+	}
+	e.ToggleTileMode()
+	if !e.TileMode {
+		t.Fatal("tile mode did not turn on")
+	}
+
+	e.TileIndex = 7
+	e.paintTileCell([2]int{2, 1})
+	if got := tm.TileAt(2, 1); got != 7 {
+		t.Fatalf("painted tile = %d, want 7", got)
+	}
+	e.TileIndex = -1
+	e.paintTileCell([2]int{2, 1})
+	if got := tm.TileAt(2, 1); got != -1 {
+		t.Fatalf("erased tile = %d, want -1", got)
+	}
+
+	if !e.ClearTilemap() {
+		t.Fatal("ClearTilemap failed")
+	}
+	if !e.RemoveTilemap() || e.World.Tilemap != nil || e.TileMode {
+		t.Fatal("RemoveTilemap did not drop the layer")
+	}
+}
+
+func TestTileStrokeIsOneUndoStep(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	e.World.Tilemap = scene.NewTilemap("decorations", 16, 16, 4, 4, 7, 12)
+	h.Frame(nil)
+	h.Click(10, 10)
+	h.Frame(nil)
+	e.beginMouseEdit(h.Ctx)
+	e.paintTileCell([2]int{0, 0})
+	e.paintTileCell([2]int{1, 0})
+	h.Release()
+	h.Frame(nil)
+	e.finishMouseEdit(h.Ctx)
+
+	if len(e.undo) != 1 {
+		t.Fatalf("undo steps = %d, want 1", len(e.undo))
+	}
+	if !e.Undo() {
+		t.Fatal("undo failed")
+	}
+	if got := e.World.Tilemap.TileAt(0, 0); got != -1 {
+		t.Fatalf("tile after undo = %d, want -1", got)
+	}
+}
+
+func TestTilesPanelRendersPalette(t *testing.T) {
+	h, err := uitest.New(800, 600)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	store := assets.New(t.TempDir(), func(string) (render.Texture, error) {
+		return render.NewTexture(1, 112, 192, [4]float32{0, 1, 1, 0}), nil
+	})
+	if err := store.Load("decorations", "decorations.png"); err != nil {
+		t.Fatal(err)
+	}
+	e.Store = store
+	e.World.Tilemap = scene.NewTilemap("decorations", 16, 16, 10, 5, 7, 12)
+	e.TileMode = true
+	e.TileIndex = 36
+
+	open := true
+	h.Frame(func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		e.drawTilesPanel(c, 300)
+		c.EndWindow()
+	})
+	for _, id := range []string{"tiles-decorations-0", "tiles-decorations-36"} {
+		if _, ok := h.Ctx.GetWidget(id); !ok {
+			t.Fatalf("palette tile %q is missing", id)
+		}
+	}
+	if _, ok := h.Ctx.GetWidget("tiles-selected"); !ok {
+		t.Fatal("selected tile label is missing")
+	}
+}
+
 func TestGameInputMapping(t *testing.T) {
 	h, err := uitest.New(800, 600)
 	if err != nil {

@@ -323,6 +323,7 @@ platform.PollEvents
 - [x] Stamp-кисть Paint: копирование выбранного объекта по сетке с линией и одним шагом undo.
 - [x] Коллайдеры: custom offset/size, one-way платформы, триггеры и grounded по коллайдеру.
 - [x] Sprite UV-редактор и анимация по sprite sheet: сетка `frames × rows`, клипы idle/run/jump/fall по движению объекта.
+- [x] Тайлмап: сетка из атласа, палитра, кисть с линией и Undo, сериализация; тайлы рисуются позади объектов (автоплитка и коллизии тайлов — дальше).
 - [x] Standalone-плеер `cmd/player`: загрузка сцены, HUD, пауза/рестарт, скриншоты; демо-уровень вынесен в `engine/demo`.
 - [x] Документация управления: [`docs/EDITOR.md`](EDITOR.md), [`docs/PLAYER.md`](PLAYER.md).
 - [x] Основа текстового конвейера: атлас 1:1, Open Sans + JetBrains Mono 16 px, целые квады,

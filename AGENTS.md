@@ -38,7 +38,7 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 - `cmd/uitest-mcp/` — MCP-сервер поверх `uitest`: JSON-сцена, клики, ввод, состояние и PNG-скриншоты без GPU; см. `docs/UITEST_MCP.md`.
 - `examples/` — демо; ассеты в `examples/assets`.
 - `engine/` — ядро бывшего Moon: `scene`, `assets`, `app`, `physics2d`, `render2d`, `editor`.
-- `engine/scene/` — мир, объекты, физика AABB и версионированный JSON сцены.
+- `engine/scene/` — мир, объекты, физика AABB, тайлмап и версионированный JSON сцены.
 - `engine/game/` — игровой слой поверх мира: ввод, патрули, триггеры, камера; без GL и UI.
 - `engine/demo/` — общий демо-уровень для редактора и standalone-плеера.
 - `engine/render2d/` — единственное место игрового GL: FBO, спрайты, сетка, гизмо.

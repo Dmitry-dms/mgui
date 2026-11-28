@@ -22,6 +22,7 @@ func Assets() []Asset {
 		{Key: "blend1", Path: "images/blend1.png"},
 		{Key: "blend2", Path: "images/blend2.png"},
 		{Key: "spritesheet", Path: "images/spritesheet.png"},
+		{Key: "decorations", Path: "images/decorations.png"},
 	}
 }
 
@@ -35,7 +36,7 @@ func NewWorld() *scene.World {
 
 	// The 224x32 sheet is a 14x2 grid of 16x16 frames: the top row is Mario,
 	// the bottom row is a recolourable enemy reel.
-	player := scene.NewGameObject("Mario", mgl32.Vec2{60, 0}, mgl32.Vec2{96, 96})
+	player := scene.NewGameObject("Mario", mgl32.Vec2{60, 32}, mgl32.Vec2{96, 96})
 	player.Sprite = scene.NewSprite("spritesheet")
 	player.Sprite.UV = [4]float32{0, 0.5, 1.0 / 14, 0}
 	player.Solid = true
@@ -55,7 +56,7 @@ func NewWorld() *scene.World {
 	}
 	world.Add(player)
 
-	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{260, 0}, mgl32.Vec2{96, 96})
+	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{260, 32}, mgl32.Vec2{96, 96})
 	goomba.Sprite = scene.NewSprite("goomba")
 	goomba.Solid = true
 	goomba.Gravity = true
@@ -96,7 +97,7 @@ func NewWorld() *scene.World {
 	addCoin(510, 200)
 	addCoin(680, 60)
 
-	goal := scene.NewGameObject("Goal", mgl32.Vec2{740, 0}, mgl32.Vec2{48, 120})
+	goal := scene.NewGameObject("Goal", mgl32.Vec2{740, 32}, mgl32.Vec2{48, 120})
 	goal.Sprite = scene.NewSprite("")
 	goal.Sprite.Color = mgl32.Vec4{0.3, 0.95, 0.5, 1}
 	goal.Trigger = "goal"
@@ -110,6 +111,20 @@ func NewWorld() *scene.World {
 	reel.Animation = &scene.Animation{Frames: 14, Rows: 2, Row: 1, FPS: 8, Loop: true}
 	reel.Static = true
 	world.Add(reel)
+
+	// An invisible solid floor plus a decorative tile band underneath it: the
+	// tilemap is visual only, so collision stays on objects.
+	floor := scene.NewGameObject("Floor", mgl32.Vec2{0, 0}, mgl32.Vec2{800, 32})
+	floor.Solid = true
+	floor.Static = true
+	world.Add(floor)
+
+	tiles := scene.NewTilemap("decorations", 16, 16, 50, 2, 7, 12)
+	for col := 0; col < tiles.Cols; col++ {
+		tiles.SetTile(col, 0, 5)  // brown bricks (atlas row 0, col 5)
+		tiles.SetTile(col, 1, 36) // green grass (atlas row 5, col 1)
+	}
+	world.Tilemap = tiles
 
 	return world
 }

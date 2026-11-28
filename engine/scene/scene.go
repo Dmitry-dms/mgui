@@ -248,6 +248,8 @@ type World struct {
 	Gravity mgl32.Vec2
 	// Game holds gameplay settings used by engine/game.
 	Game GameSettings
+	// Tilemap is an optional visual tile layer drawn behind objects.
+	Tilemap *Tilemap
 }
 
 // NewWorld creates an empty world with default gameplay tuning.
@@ -340,6 +342,7 @@ func (w *World) Clone() *World {
 		Bounds:  w.Bounds,
 		Gravity: w.Gravity,
 		Game:    w.Game,
+		Tilemap: w.Tilemap.Clone(),
 		nextID:  w.nextID,
 		objects: make([]*GameObject, 0, len(w.objects)),
 	}

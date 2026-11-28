@@ -24,7 +24,9 @@ type Document struct {
 	// Gravity is the world acceleration for objects with Gravity enabled.
 	Gravity [2]float32 `json:"gravity,omitempty"`
 	// Game stores gameplay settings (camera target, run/jump speeds).
-	Game    GameSettings `json:"game,omitempty"`
+	Game GameSettings `json:"game,omitempty"`
+	// Tilemap is an optional visual tile grid.
+	Tilemap *Tilemap     `json:"tilemap,omitempty"`
 	NextID  int          `json:"next_id"`
 	Objects []ObjectData `json:"objects"`
 }
@@ -67,6 +69,7 @@ func (w *World) Document() Document {
 		Bounds:  [2]float32{w.Bounds.X(), w.Bounds.Y()},
 		Gravity: [2]float32{w.Gravity.X(), w.Gravity.Y()},
 		Game:    w.Game,
+		Tilemap: w.Tilemap.Clone(),
 		NextID:  w.nextID,
 		Objects: make([]ObjectData, 0, len(w.objects)),
 	}
@@ -191,6 +194,7 @@ func (d Document) World() *World {
 	w.SetBounds(d.Bounds[0], d.Bounds[1])
 	w.Gravity = mgl32.Vec2{d.Gravity[0], d.Gravity[1]}
 	w.Game = d.Game
+	w.Tilemap = d.Tilemap.Clone()
 	if w.Game.PlayerSpeed <= 0 {
 		w.Game.PlayerSpeed = 260
 	}

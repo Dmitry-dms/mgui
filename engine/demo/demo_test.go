@@ -41,6 +41,19 @@ func TestWorldHasPlayableContent(t *testing.T) {
 	if player.Animation.Run.Count == 0 {
 		t.Fatalf("player run clip is empty: %+v", player.Animation.Run)
 	}
+	if w.Tilemap == nil || w.Tilemap.Rows != 2 ||
+		w.Tilemap.TileAt(0, 0) < 0 || w.Tilemap.TileAt(0, 1) < 0 {
+		t.Fatalf("demo tilemap = %+v", w.Tilemap)
+	}
+	floor := false
+	for _, obj := range w.Objects() {
+		if obj.Name == "Floor" && obj.Solid && obj.Static {
+			floor = true
+		}
+	}
+	if !floor {
+		t.Fatal("demo has no solid floor under the tiles")
+	}
 }
 
 func TestWorldRoundTripsThroughDocument(t *testing.T) {
