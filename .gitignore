@@ -31,6 +31,7 @@ atlas.json
 !docs/golden/*.png
 !docs/editor.png
 !docs/game.png
+!docs/player.png
 # Engine/game assets are tracked
 !assets/**/*.png
 !engine/assets/**/*.png

@@ -1,0 +1,100 @@
+// Package demo builds the small platformer level shared by the editor and the
+// standalone player. It keeps the sample content in one place so both entry
+// points show exactly the same scene.
+package demo
+
+import (
+	"github.com/Dmitry-dms/mgui/engine/scene"
+	"github.com/go-gl/mathgl/mgl32"
+)
+
+// Asset is one logical texture key and its path below engine/assets.
+type Asset struct {
+	Key  string
+	Path string
+}
+
+// Assets lists the textures referenced by NewWorld.
+func Assets() []Asset {
+	return []Asset{
+		{Key: "mario", Path: "images/mario.png"},
+		{Key: "goomba", Path: "images/goomba.png"},
+		{Key: "blend1", Path: "images/blend1.png"},
+		{Key: "blend2", Path: "images/blend2.png"},
+		{Key: "spritesheet", Path: "images/spritesheet.png"},
+	}
+}
+
+// NewWorld builds the demo level: a player, one patrolling enemy, two
+// platforms (the first is one-way), three coins, a goal and an animated
+// sprite-sheet spinner.
+func NewWorld() *scene.World {
+	world := scene.NewWorld()
+	world.SetBounds(800, 450)
+	world.Gravity = mgl32.Vec2{0, -900}
+
+	player := scene.NewGameObject("Mario", mgl32.Vec2{60, 0}, mgl32.Vec2{96, 96})
+	player.Sprite = scene.NewSprite("mario")
+	player.Solid = true
+	player.Gravity = true
+	player.Player = true
+	world.Add(player)
+
+	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{260, 0}, mgl32.Vec2{96, 96})
+	goomba.Sprite = scene.NewSprite("goomba")
+	goomba.Solid = true
+	goomba.Gravity = true
+	goomba.Patrol = &scene.PatrolData{MinX: 220, MaxX: 380, Speed: 60, Dir: 1}
+	world.Add(goomba)
+
+	// A group shows the hierarchy: moving it moves both actors.
+	actors := scene.NewGameObject("Actors", mgl32.Vec2{80, 80}, mgl32.Vec2{400, 250})
+	world.Add(actors)
+	world.SetParent(player, actors)
+	world.SetParent(goomba, actors)
+
+	addPlatform := func(x, y, w, h float32, oneWay bool) {
+		platform := scene.NewGameObject("Platform", mgl32.Vec2{x, y}, mgl32.Vec2{w, h})
+		platform.Sprite = scene.NewSprite("")
+		if oneWay {
+			platform.Sprite.Color = mgl32.Vec4{0.85, 0.7, 0.3, 1}
+		} else {
+			platform.Sprite.Color = mgl32.Vec4{0.55, 0.58, 0.62, 1}
+		}
+		platform.Solid = true
+		platform.Static = true
+		platform.OneWay = oneWay
+		world.Add(platform)
+	}
+	addPlatform(250, 110, 150, 16, true)
+	addPlatform(470, 150, 150, 16, false)
+
+	addCoin := func(x, y float32) {
+		coin := scene.NewGameObject("Coin", mgl32.Vec2{x, y}, mgl32.Vec2{24, 24})
+		coin.Sprite = scene.NewSprite("")
+		coin.Sprite.Color = mgl32.Vec4{1, 0.85, 0.2, 1}
+		coin.Trigger = "coin"
+		coin.Static = true
+		world.Add(coin)
+	}
+	addCoin(290, 160)
+	addCoin(510, 200)
+	addCoin(680, 60)
+
+	goal := scene.NewGameObject("Goal", mgl32.Vec2{740, 0}, mgl32.Vec2{48, 120})
+	goal.Sprite = scene.NewSprite("")
+	goal.Sprite.Color = mgl32.Vec4{0.3, 0.95, 0.5, 1}
+	goal.Trigger = "goal"
+	goal.Static = true
+	world.Add(goal)
+
+	// A floating sprite-sheet animation: 7 frames of 32x32 in one row.
+	spinner := scene.NewGameObject("Spinner", mgl32.Vec2{560, 260}, mgl32.Vec2{64, 64})
+	spinner.Sprite = scene.NewSprite("spritesheet")
+	spinner.Sprite.UV = [4]float32{0, 1, 1.0 / 7, 0}
+	spinner.Animation = &scene.Animation{Frames: 7, FPS: 8, Loop: true}
+	spinner.Static = true
+	world.Add(spinner)
+
+	return world
+}

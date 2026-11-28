@@ -147,6 +147,19 @@ func TestAnimationClampsAndStartsAtFirst(t *testing.T) {
 	}
 }
 
+func TestSessionCountsCoins(t *testing.T) {
+	w, _ := testWorld()
+	for i := 0; i < 3; i++ {
+		coin := scene.NewGameObject("coin", mgl32.Vec2{float32(i) * 10, 0}, mgl32.Vec2{10, 10})
+		coin.Trigger, coin.Static = "coin", true
+		w.Add(coin)
+	}
+	s := New(w, render2d.NewCamera(), 800, 450)
+	if s.Coins != 3 {
+		t.Fatalf("Coins = %d, want 3", s.Coins)
+	}
+}
+
 func TestTriggerUsesColliderRect(t *testing.T) {
 	w, _ := testWorld()
 	coin := scene.NewGameObject("coin", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})

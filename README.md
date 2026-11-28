@@ -30,6 +30,18 @@ go run ./cmd/editor -screenshot docs/editor.png -frames 5
 
 Первый срез редактора: [`docs/editor.png`](docs/editor.png).
 
+Standalone-плеер сцены (без редактора):
+
+```powershell
+go run ./cmd/player
+go run ./cmd/player -scene engine/saves/first.txt
+# скриншот с фиксированным шагом симуляции
+go run ./cmd/player -screenshot docs/player.png -frames 60
+```
+
+Управление и флаги: [`docs/PLAYER.md`](docs/PLAYER.md).
+Кадр плеера: [`docs/player.png`](docs/player.png).
+
 Сборка без запуска:
 
 ```powershell

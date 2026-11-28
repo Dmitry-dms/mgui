@@ -2121,7 +2121,32 @@ func (e *Editor) drawViewport(c *ui.UiContext) {
 			e.handleViewportMouse(io, clicked)
 		}
 	}
+	e.drawPlayHUD(c)
 	c.EndWindow()
+}
+
+// drawPlayHUD paints score and deaths inside the game view during Play/Step.
+// It is drawn after the viewport image, so the text stays above the scene.
+func (e *Editor) drawPlayHUD(c *ui.UiContext) {
+	s := e.Session
+	if s == nil || e.viewportRect[2] <= 0 || e.viewportRect[3] <= 0 {
+		return
+	}
+	msg := fmt.Sprintf("Score %d", s.Score)
+	if s.Coins > 0 {
+		msg = fmt.Sprintf("Score %d/%d", s.Score, s.Coins)
+	}
+	msg += fmt.Sprintf("   Deaths %d", s.Deaths)
+	if s.Won {
+		msg += "   complete"
+	}
+	x, y := e.viewportRect[0]+10, e.viewportRect[1]+8
+	w, _ := c.MeasureText(msg)
+	c.OverlayRect("play-hud-bg", x-6, y-4, w+16, c.ControlHeight()+6, [4]float32{0, 0, 0, 0.55})
+	c.GlobalWidgetSpace("play-hud", x, y, w+4, c.ControlHeight(),
+		ui.Resizable|ui.IgnoreClipping, func() {
+			c.Text("play-hud-text", msg, ui.DefaultTextFlag)
+		})
 }
 
 func pointIn(r [4]float32, x, y float32) bool {

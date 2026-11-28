@@ -808,6 +808,44 @@ func TestOverlayRectDrawsAboveFrame(t *testing.T) {
 	}
 }
 
+func TestGlobalWidgetSpaceDrawsWithoutWindow(t *testing.T) {
+	h := newHarness(t)
+	h.Frame(func(c *ui.UiContext) {
+		c.GlobalWidgetSpace("hud", 10, 10, 200, 30, ui.Resizable|ui.IgnoreClipping, func() {
+			c.Text("hud-text", "score", ui.DefaultTextFlag)
+		})
+	})
+	if _, ok := h.Ctx.GetWidget("hud-text"); !ok {
+		t.Fatal("HUD text was not created")
+	}
+	if h.Ctx.CurrentGlobalWidgetSpace != nil {
+		t.Fatal("global widget space leaked after the frame")
+	}
+}
+
+func TestGlobalWidgetSpaceRestoresWindowState(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	h.Frame(func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Text("before", "before", ui.DefaultTextFlag)
+		c.GlobalWidgetSpace("hud", 20, 20, 200, 30, ui.Resizable|ui.IgnoreClipping, func() {
+			c.Text("hud-text", "hud", ui.DefaultTextFlag)
+		})
+		c.Text("after", "after", ui.DefaultTextFlag)
+		c.EndWindow()
+	})
+	if h.Ctx.CurrentGlobalWidgetSpace != nil {
+		t.Fatal("global widget space leaked into later window widgets")
+	}
+	for _, id := range []string{"before", "hud-text", "after"} {
+		if _, ok := h.Ctx.GetWidget(id); !ok {
+			t.Fatalf("widget %q is missing", id)
+		}
+	}
+}
+
 func TestBlockedWidgetDoesNotMarkWindowDragging(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)

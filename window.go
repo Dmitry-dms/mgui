@@ -1384,21 +1384,20 @@ func (c *UiContext) GlobalWidgetSpace(id string, x, y, w, h float32, flag Widget
 	id = c.resolveID(id)
 	c.subWidgetSpaceHelper(nil, c.globalBuffer, id+"global-ws", x, y, w, h, flag, func() {
 		ws := c.getWidgetSpace(id+"global-ws", w, h, flag)
+		// Widgets inside a global space must target the global buffer even when
+		// the call happens between BeginWindow and EndWindow. Restore the flag
+		// afterwards so later window widgets keep using the window buffer.
+		prevGlobal := c.CurrentGlobalWidgetSpace
 		c.CurrentGlobalWidgetSpace = ws
-		wnd := c.windowStack.Peek()
-		// If global ws was called inside ui.BeginWindow/End we should handle it. For example Tooltip widget
-		// can be called inside window, but it contents should be rendered after window contents.
-		if wnd == nil {
-			c.CurrentGlobalWidgetSpace = ws
-			widgFunc()
-			c.CurrentGlobalWidgetSpace = nil
-		} else {
+		defer func() { c.CurrentGlobalWidgetSpace = prevGlobal }()
+		if wnd := c.windowStack.Peek(); wnd != nil {
 			prevWs := wnd.currentWidgetSpace
 			wnd.currentWidgetSpace = ws
 			widgFunc()
 			wnd.currentWidgetSpace = prevWs
+			return
 		}
-		c.CurrentGlobalWidgetSpace = nil
+		widgFunc()
 	})
 }
 
@@ -2204,7 +2203,11 @@ func (c *UiContext) subWidgetSpaceHelperEx(wnd *Window, buff *draw.CmdBuffer, id
 		}
 		return draw.NewClip(cl, wnd.mainWidgetSpace.ClipRect)
 	})
-	wnd.addDelayedWidget(widg)
+	if wnd != nil {
+		wnd.addDelayedWidget(widg)
+	} else if widg != nil {
+		widg()
+	}
 
 	if flags&FillBackground != 0 {
 		if texId == 0 {

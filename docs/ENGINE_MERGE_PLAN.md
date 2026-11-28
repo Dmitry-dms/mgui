@@ -319,11 +319,12 @@ platform.PollEvents
 - [x] Мультивыбор в инспекторе: выравнивание по шести краям и равномерное распределение по X/Y с переносом поддеревьев.
 - [x] Префабы: сохранение выбранного поддерева в `engine/prefabs`, нормализация к началу координат, список и спавн с новыми ID в центре вьюпорта.
 - [x] Физика для playtest: скорость в инспекторе, Static-платформы, гравитация мира, bounds сцены.
-- [x] Мини-игра: игровой ввод, Player/Patrol/Trigger, follow-камера, счёт и HUD в тулбаре.
+- [x] Мини-игра: игровой ввод, Player/Patrol/Trigger, follow-камера, счёт и HUD в тулбаре и поверх игрового кадра.
 - [x] Stamp-кисть Paint: копирование выбранного объекта по сетке с линией и одним шагом undo.
 - [x] Коллайдеры: custom offset/size, one-way платформы, триггеры и grounded по коллайдеру.
 - [x] Sprite UV-редактор и анимация по горизонтальному sprite sheet (frames/first/fps/loop).
-- [x] Документация управления: [`docs/EDITOR.md`](EDITOR.md).
+- [x] Standalone-плеер `cmd/player`: загрузка сцены, HUD, пауза/рестарт, скриншоты; демо-уровень вынесен в `engine/demo`.
+- [x] Документация управления: [`docs/EDITOR.md`](EDITOR.md), [`docs/PLAYER.md`](PLAYER.md).
 - [x] Основа текстового конвейера: атлас 1:1, Open Sans + JetBrains Mono 16 px, целые квады,
   `NEAREST`, `fonts.Manager`; осталось — плотность виджетов и DPI: [`docs/FONT_PLAN.md`](FONT_PLAN.md).
 

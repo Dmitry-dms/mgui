@@ -24,6 +24,8 @@ type Session struct {
 	World  *scene.World
 	Camera *render2d.Camera
 	Score  int
+	// Coins is the number of coin triggers present when the session started.
+	Coins  int
 	Deaths int
 	Won    bool
 	// Player is the object marked with Player (nil when the scene has none).
@@ -39,10 +41,12 @@ func New(world *scene.World, camera *render2d.Camera, viewW, viewH int) *Session
 	s := &Session{World: world, Camera: camera, viewW: viewW, viewH: viewH, anim: map[*scene.GameObject]float32{}}
 	if world != nil {
 		for _, obj := range world.Objects() {
-			if obj.Player {
+			if obj.Trigger == "coin" {
+				s.Coins++
+			}
+			if obj.Player && s.Player == nil {
 				s.Player = obj
 				s.spawn = obj.Transform.Position
-				break
 			}
 		}
 	}

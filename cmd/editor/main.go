@@ -2,28 +2,24 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"image"
-	"image/png"
 	"math"
 	"os"
-	"path/filepath"
 	"runtime"
 
 	ui "github.com/Dmitry-dms/mgui"
 	backendgl "github.com/Dmitry-dms/mgui/backend/gl"
 	platformglfw "github.com/Dmitry-dms/mgui/backend/glfw"
+	desktop "github.com/Dmitry-dms/mgui/cmd/internal/desktop"
 	"github.com/Dmitry-dms/mgui/engine/app"
 	"github.com/Dmitry-dms/mgui/engine/assets"
+	"github.com/Dmitry-dms/mgui/engine/demo"
 	"github.com/Dmitry-dms/mgui/engine/editor"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
-	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/styles"
 	"github.com/go-gl/gl/v4.2-core/gl"
-	"github.com/go-gl/mathgl/mgl32"
-	"golang.org/x/image/font"
 )
 
 var (
@@ -84,7 +80,7 @@ func main() {
 	}
 
 	uiCtx := ui.NewContext(front)
-	mgr, def, err := loadFonts(front, baseScale*contentScale())
+	mgr, def, err := desktop.LoadFonts(front, baseScale*contentScale(), *fontSize)
 	if err != nil {
 		panic(err)
 	}
@@ -128,83 +124,14 @@ func main() {
 		}
 		return front.TextureFromImage(img, render.ColorSpaceSRGB), nil
 	})
-	for _, asset := range []struct{ key, path string }{
-		{"mario", "images/mario.png"},
-		{"goomba", "images/goomba.png"},
-		{"blend1", "images/blend1.png"},
-		{"blend2", "images/blend2.png"},
-		{"spritesheet", "images/spritesheet.png"},
-	} {
-		if err := store.Load(asset.key, asset.path); err != nil {
+	for _, asset := range demo.Assets() {
+		if err := store.Load(asset.Key, asset.Path); err != nil {
 			panic(err)
 		}
 	}
 
-	world := scene.NewWorld()
-	world.SetBounds(800, 450)
-	world.Gravity = mgl32.Vec2{0, -900}
-	obj := scene.NewGameObject("Mario", mgl32.Vec2{60, 0}, mgl32.Vec2{96, 96})
-	obj.Sprite = scene.NewSprite("mario")
-	obj.Solid = true
-	obj.Gravity = true
-	obj.Player = true
-	world.Add(obj)
-
-	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{260, 0}, mgl32.Vec2{96, 96})
-	goomba.Sprite = scene.NewSprite("goomba")
-	goomba.Solid = true
-	goomba.Gravity = true
-	goomba.Patrol = &scene.PatrolData{MinX: 220, MaxX: 380, Speed: 60, Dir: 1}
-	world.Add(goomba)
-
-	// A group shows the hierarchy: moving it moves both actors.
-	actors := scene.NewGameObject("Actors", mgl32.Vec2{80, 80}, mgl32.Vec2{400, 250})
-	world.Add(actors)
-	world.SetParent(obj, actors)
-	world.SetParent(goomba, actors)
-
-	addPlatform := func(x, y, w, h float32, oneWay bool) {
-		platform := scene.NewGameObject("Platform", mgl32.Vec2{x, y}, mgl32.Vec2{w, h})
-		platform.Sprite = scene.NewSprite("")
-		if oneWay {
-			platform.Sprite.Color = mgl32.Vec4{0.85, 0.7, 0.3, 1}
-		} else {
-			platform.Sprite.Color = mgl32.Vec4{0.55, 0.58, 0.62, 1}
-		}
-		platform.Solid = true
-		platform.Static = true
-		platform.OneWay = oneWay
-		world.Add(platform)
-	}
-	addPlatform(250, 110, 150, 16, true)
-	addPlatform(470, 150, 150, 16, false)
-
-	addCoin := func(x, y float32) {
-		coin := scene.NewGameObject("Coin", mgl32.Vec2{x, y}, mgl32.Vec2{24, 24})
-		coin.Sprite = scene.NewSprite("")
-		coin.Sprite.Color = mgl32.Vec4{1, 0.85, 0.2, 1}
-		coin.Trigger = "coin"
-		coin.Static = true
-		world.Add(coin)
-	}
-	addCoin(290, 160)
-	addCoin(510, 200)
-	addCoin(680, 60)
-
-	goal := scene.NewGameObject("Goal", mgl32.Vec2{740, 0}, mgl32.Vec2{48, 120})
-	goal.Sprite = scene.NewSprite("")
-	goal.Sprite.Color = mgl32.Vec4{0.3, 0.95, 0.5, 1}
-	goal.Trigger = "goal"
-	goal.Static = true
-	world.Add(goal)
-
-	// A floating sprite-sheet animation: 7 frames of 32x32 in one row.
-	spinner := scene.NewGameObject("Spinner", mgl32.Vec2{560, 260}, mgl32.Vec2{64, 64})
-	spinner.Sprite = scene.NewSprite("spritesheet")
-	spinner.Sprite.UV = [4]float32{0, 1, 1.0 / 7, 0}
-	spinner.Animation = &scene.Animation{Frames: 7, FPS: 8, Loop: true}
-	spinner.Static = true
-	world.Add(spinner)
+	world := demo.NewWorld()
+	obj := world.Objects()[0]
 
 	gfx, err := render2d.NewRenderer()
 	if err != nil {
@@ -268,93 +195,12 @@ func main() {
 		}
 		rendered++
 		if rendered >= *frames {
-			if err := saveScreenshot(*screenshot, win); err != nil {
+			w, h := win.FramebufferSize()
+			if err := desktop.SaveScreenshot(*screenshot, w, h); err != nil {
 				panic(err)
 			}
 			win.SetShouldClose(true)
 		}
 	}
 	application.Run()
-}
-
-// loadFonts registers the bundled UI fonts. Body/headings use Open Sans,
-// fields and values use JetBrains Mono; both are rasterized at whole pixels.
-func loadFonts(front *backendgl.Renderer, scale float32) (*fonts.Manager, *fonts.Font, error) {
-	if scale <= 0 {
-		scale = 1
-	}
-	mgr := fonts.NewManager()
-	mgr.SetUploader(func(img *image.RGBA, filter render.TextureFilter) render.Texture {
-		return front.TextureFromImageCoverage(img, filter)
-	})
-	mgr.SetHinting(font.HintingFull)
-	mgr.SetFilter(render.FilterNearest)
-	mgr.SetPadding(1)
-	mgr.SetScale(scale)
-	mgr.Register("sans", fonts.WeightRegular, "engine/assets/fonts/sans.ttf")
-	mgr.Register("sans", fonts.WeightBold, "engine/assets/fonts/sans-bold.ttf")
-	mgr.Register("mono", fonts.WeightRegular, "engine/assets/fonts/JetBrainsMono-Regular.ttf")
-	mgr.Register("mono", fonts.WeightBold, "engine/assets/fonts/JetBrainsMono-Bold.ttf")
-	mgr.SetFallbacks("sans", "mono")
-
-	def := mgr.Font("sans", fonts.WeightRegular, *fontSize)
-	if def == nil {
-		var err error
-		def, err = loadFont()
-		if err != nil {
-			return nil, nil, err
-		}
-	}
-	return mgr, def, nil
-}
-
-func loadFont() (*fonts.Font, error) {
-	candidates := []string{
-		"engine/assets/fonts/sans.ttf",
-		"C:/Windows/Fonts/arial.ttf",
-		"C:/Windows/Fonts/times.ttf",
-	}
-	for _, path := range candidates {
-		if _, err := os.Stat(path); err == nil {
-			return fonts.Load(fonts.Options{
-				Path:    path,
-				SizePx:  *fontSize,
-				Hinting: font.HintingFull,
-				Padding: 1,
-				Filter:  render.FilterNearest,
-				Family:  "sans",
-				Weight:  fonts.WeightRegular,
-			})
-		}
-	}
-	return nil, fmt.Errorf("no TTF font found")
-}
-
-func saveScreenshot(path string, win *platformglfw.Window) error {
-	w, h := win.FramebufferSize()
-	if w <= 0 || h <= 0 {
-		return fmt.Errorf("invalid framebuffer size %dx%d", w, h)
-	}
-	pixels := make([]byte, w*h*4)
-	gl.PixelStorei(gl.PACK_ALIGNMENT, 1)
-	gl.ReadBuffer(gl.BACK)
-	gl.ReadPixels(0, 0, int32(w), int32(h), gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pixels))
-
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	row := w * 4
-	for y := 0; y < h; y++ {
-		copy(img.Pix[y*img.Stride:(y+1)*img.Stride], pixels[(h-1-y)*row:(h-y)*row])
-	}
-
-	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-	}
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return png.Encode(f, img)
 }

@@ -6,17 +6,18 @@
 
 ```powershell
 # ядро без cgo
-go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/... ./engine/scene/... ./engine/assets/... ./engine/app/... ./engine/physics2d/...
+go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/... ./engine/scene/... ./engine/assets/... ./engine/demo/... ./engine/app/... ./engine/physics2d/...
 
 # ядро + тесты
-go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/... ./engine/scene/... ./engine/assets/... ./engine/app/... ./engine/physics2d/... ./cmd/uitest-mcp
+go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/... ./engine/scene/... ./engine/assets/... ./engine/demo/... ./engine/app/... ./engine/physics2d/... ./cmd/uitest-mcp
 
 # GL-пример (нужен MinGW-w64 и gcc в PATH)
-go build ./backend/gl/... ./examples
+go build ./backend/gl/... ./backend/glfw/... ./examples ./cmd/editor ./cmd/player
 go run ./examples
 
 # скриншот для golden
 go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -height 1080
+go run ./cmd/player -screenshot docs/player.png -frames 60
 ```
 
 `go vet` запускается с `-composites=false`: в старом коде есть unkeyed
@@ -39,13 +40,17 @@ go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -heigh
 - `engine/` — ядро бывшего Moon: `scene`, `assets`, `app`, `physics2d`, `render2d`, `editor`.
 - `engine/scene/` — мир, объекты, физика AABB и версионированный JSON сцены.
 - `engine/game/` — игровой слой поверх мира: ввод, патрули, триггеры, камера; без GL и UI.
+- `engine/demo/` — общий демо-уровень для редактора и standalone-плеера.
 - `engine/render2d/` — единственное место игрового GL: FBO, спрайты, сетка, гизмо.
 - `engine/editor/` — панели редактора на MGUI (hierarchy, viewport, inspector, assets).
 - `cmd/editor/` — точка входа редактора: окно, игровой FBO, `c.ImageAspect`.
+- `cmd/player/` — самостоятельный плеер сцены: окно, HUD, пауза/рестарт, скриншоты.
+- `cmd/internal/desktop/` — общий запуск шрифтов и сохранение скриншотов для `cmd/editor` и `cmd/player`.
 - `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
 - `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
 - `docs/MODULE_SPLIT.md` — целевые модули и порядок выноса через `replace`.
 - `docs/EDITOR.md` — управление редактором, горячие клавиши, undo/redo.
+- `docs/PLAYER.md` — standalone-плеер: флаги, управление, HUD, ограничения.
 - `docs/FONT_PLAN.md` — план правильной работы со шрифтами и текстом (monospace).
 - `docs/UITEST_MCP.md` — MCP-сервер `cmd/uitest-mcp`: инструменты, DSL сцены, ограничения.
 

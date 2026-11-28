@@ -1,0 +1,350 @@
+// Command player runs a scene outside the editor: input, physics, triggers and
+// a follow camera from engine/game, with a small HUD on top of the game frame.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"image"
+	_ "image/png" // register the PNG decoder for scene textures
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	ui "github.com/Dmitry-dms/mgui"
+	backendgl "github.com/Dmitry-dms/mgui/backend/gl"
+	platformglfw "github.com/Dmitry-dms/mgui/backend/glfw"
+	desktop "github.com/Dmitry-dms/mgui/cmd/internal/desktop"
+	"github.com/Dmitry-dms/mgui/engine/app"
+	"github.com/Dmitry-dms/mgui/engine/assets"
+	"github.com/Dmitry-dms/mgui/engine/demo"
+	"github.com/Dmitry-dms/mgui/engine/game"
+	"github.com/Dmitry-dms/mgui/engine/render2d"
+	"github.com/Dmitry-dms/mgui/engine/scene"
+	"github.com/Dmitry-dms/mgui/fonts"
+	"github.com/Dmitry-dms/mgui/render"
+	"github.com/Dmitry-dms/mgui/styles"
+	"github.com/go-gl/gl/v4.2-core/gl"
+)
+
+var (
+	scenePath  = flag.String("scene", "", "scene JSON or legacy txt to play (empty = built-in demo)")
+	screenshot = flag.String("screenshot", "", "render a few frames, save a PNG and exit")
+	frames     = flag.Int("frames", 90, "frames to render before the screenshot")
+	width      = flag.Int("width", 1280, "window width")
+	height     = flag.Int("height", 720, "window height")
+	fontSize   = flag.Int("font-size", 16, "body font size in device pixels")
+	monoSize   = flag.Int("mono-font-size", 16, "monospace font size in device pixels")
+	uiScale    = flag.Float64("ui-scale", 1, "extra font scale multiplier (1 = follow the monitor DPI)")
+)
+
+func init() {
+	runtime.LockOSThread()
+}
+
+func main() {
+	flag.Parse()
+
+	if err := platformglfw.Init(); err != nil {
+		panic(err)
+	}
+	defer platformglfw.Terminate()
+
+	win, err := platformglfw.NewWindow("MGUI Player", *width, *height)
+	if err != nil {
+		panic(err)
+	}
+	defer win.Close()
+	win.MakeContextCurrent()
+	win.SetSwapInterval(1)
+
+	if err := gl.Init(); err != nil {
+		panic(err)
+	}
+
+	front, err := backendgl.NewRenderer()
+	if err != nil {
+		panic(err)
+	}
+	defer front.Close()
+
+	baseScale := float32(*uiScale)
+	if baseScale <= 0 {
+		baseScale = 1
+	}
+	contentScale := func() float32 {
+		x, y := win.ContentScale()
+		if y > x {
+			x = y
+		}
+		if x <= 0 {
+			return 1
+		}
+		return x
+	}
+
+	uiCtx := ui.NewContext(front)
+	mgr, def, err := desktop.LoadFonts(front, baseScale*contentScale(), *fontSize)
+	if err != nil {
+		panic(err)
+	}
+	if !def.Texture.IsValid() {
+		def.Texture = front.TextureFromImageCoverage(def.Image, render.FilterNearest)
+	}
+	uiCtx.SetFontManager(mgr)
+	uiCtx.AddFont(def)
+
+	applyScale := func() {
+		scale := baseScale * contentScale()
+		if scale <= 0 || math.Abs(float64(scale-mgr.Scale())) < 0.01 {
+			return
+		}
+		mgr.SetScale(scale)
+		if f := mgr.Font("sans", fonts.WeightRegular, *fontSize); f != nil {
+			uiCtx.AddFont(f)
+		}
+	}
+
+	style := styles.DefaultStyle
+	style.FontFamily = "sans"
+	style.MonoFontFamily = "mono"
+	style.FontSize = *fontSize
+	style.MonoFontSize = *monoSize
+	style.HeadingFontSize = *fontSize + 4
+	style.FontScale = 1
+	uiCtx.PushStyle(style)
+
+	store := assets.New("engine/assets", func(path string) (render.Texture, error) {
+		f, err := os.Open(path)
+		if err != nil {
+			return render.Texture{}, err
+		}
+		defer f.Close()
+		img, _, err := image.Decode(f)
+		if err != nil {
+			return render.Texture{}, err
+		}
+		return front.TextureFromImage(img, render.ColorSpaceSRGB), nil
+	})
+	if _, err := store.LoadDir("images"); err != nil {
+		// A trimmed build may only ship the demo textures.
+		for _, asset := range demo.Assets() {
+			if err := store.Load(asset.Key, asset.Path); err != nil {
+				panic(err)
+			}
+		}
+	}
+
+	title := "demo"
+	base := demo.NewWorld()
+	if *scenePath != "" {
+		loaded, err := scene.Load(*scenePath)
+		if err != nil {
+			panic(fmt.Sprintf("load %s: %v", *scenePath, err))
+		}
+		base = loaded
+		title = filepath.Base(*scenePath)
+	}
+
+	tw, th := targetSize(base)
+	target, err := render2d.NewTarget(tw, th)
+	if err != nil {
+		panic(err)
+	}
+	defer target.Dispose()
+
+	gfx, err := render2d.NewRenderer()
+	if err != nil {
+		panic(err)
+	}
+	defer gfx.Dispose()
+
+	var (
+		runtimeWorld *scene.World
+		camera       *render2d.Camera
+		session      *game.Session
+		paused       bool
+	)
+	restart := func() {
+		runtimeWorld = base.Clone()
+		camera = render2d.NewCamera()
+		session = game.New(runtimeWorld, camera, tw, th)
+		paused = false
+	}
+	restart()
+
+	win.OnResize(func(w, h int) {
+		gl.Viewport(0, 0, int32(w), int32(h))
+		uiCtx.SetDisplaySize(float32(w), float32(h))
+		uiCtx.CancelPointerDrag()
+		applyScale()
+	})
+	win.OnContentScale(func(_, _ float32) { applyScale() })
+	win.BindInput(uiCtx.GetIo())
+
+	renderFrame := func() {
+		gfx.Begin(target)
+		gfx.Draw(runtimeWorld, camera, store)
+		gfx.End()
+	}
+
+	rendered := 0
+	application := &app.App{Window: win, UI: uiCtx}
+	application.OnFrame = func(dt float32) {
+		io := uiCtx.GetIo()
+		if io.KeyPressedThisFrame {
+			switch io.PressedKey {
+			case ui.GuiKey_Escape:
+				paused = !paused
+			case ui.GuiKey_R:
+				restart()
+			case ui.GuiKey_Q:
+				if io.IsKeyModPressed(ui.ModCtrl) {
+					win.SetShouldClose(true)
+				}
+			}
+		}
+
+		if *screenshot != "" {
+			// Fixed steps keep screenshots reproducible.
+			dt = 1.0 / 60.0
+		} else if dt > 0.05 {
+			dt = 0.05
+		}
+		if !paused {
+			session.Update(dt, gameInput(io))
+		}
+
+		gl.ClearColor(0.05, 0.06, 0.08, 1)
+		gl.Clear(gl.COLOR_BUFFER_BIT)
+		renderFrame()
+	}
+	application.OnUI = func(c *ui.UiContext) {
+		drawGameAndHUD(c, session, target, paused)
+	}
+	application.AfterFrame = func() {
+		if *screenshot == "" {
+			return
+		}
+		rendered++
+		if rendered >= *frames {
+			w, h := win.FramebufferSize()
+			if err := desktop.SaveScreenshot(*screenshot, w, h); err != nil {
+				panic(err)
+			}
+			win.SetShouldClose(true)
+		}
+	}
+
+	win.SetTitle("MGUI Player - " + title)
+	application.Run()
+}
+
+// targetSize picks a framebuffer that matches the scene bounds so world units
+// map 1:1 to pixels. Oversized levels are scaled down to keep the FBO small.
+func targetSize(world *scene.World) (int, int) {
+	w, h := float32(800), float32(450)
+	if world != nil && world.Bounds.X() > 0 && world.Bounds.Y() > 0 {
+		w, h = world.Bounds.X(), world.Bounds.Y()
+	}
+	const maxSide = 1600
+	if w > maxSide || h > maxSide {
+		scale := maxSide / math.Max(float64(w), float64(h))
+		w = float32(float64(w) * scale)
+		h = float32(float64(h) * scale)
+	}
+	tw, th := int(math.Round(float64(w))), int(math.Round(float64(h)))
+	if tw < 160 {
+		tw = 160
+	}
+	if th < 90 {
+		th = 90
+	}
+	return tw, th
+}
+
+// gameInput maps keyboard state to the gameplay controls.
+func gameInput(io *ui.Io) game.Input {
+	if io == nil {
+		return game.Input{}
+	}
+	var in game.Input
+	if io.IsKeyPressed(ui.GuiKey_A) || io.IsKeyPressed(ui.GuiKey_LeftArrow) {
+		in.Move--
+	}
+	if io.IsKeyPressed(ui.GuiKey_D) || io.IsKeyPressed(ui.GuiKey_RightArrow) {
+		in.Move++
+	}
+	if io.KeyPressedThisFrame {
+		switch io.PressedKey {
+		case ui.GuiKey_Space, ui.GuiKey_W, ui.GuiKey_UpArrow:
+			in.Jump = true
+		}
+	}
+	return in
+}
+
+// drawGameAndHUD shows the offscreen frame full-window and paints the HUD in
+// screen space above it.
+func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Target, paused bool) {
+	if target == nil {
+		return
+	}
+	disp := c.GetIo().DisplaySize
+	if disp.X <= 0 || disp.Y <= 0 {
+		return
+	}
+	c.GlobalWidgetSpace("game-view", 0, 0, disp.X, disp.Y, ui.Resizable|ui.IgnoreClipping, func() {
+		c.ImageAspect("game-image", disp.X, disp.Y, target.Texture())
+	})
+
+	score := 0
+	coins := 0
+	deaths := 0
+	won := false
+	if session != nil {
+		score = session.Score
+		coins = session.Coins
+		deaths = session.Deaths
+		won = session.Won
+	}
+	status := fmt.Sprintf("Score %d", score)
+	if coins > 0 {
+		status = fmt.Sprintf("Score %d/%d", score, coins)
+	}
+	status += fmt.Sprintf("    Deaths %d", deaths)
+	if won {
+		status += "    LEVEL COMPLETE"
+	}
+
+	const margin = 16
+	statusW, _ := c.MeasureText(status)
+	panelW := statusW + 24
+	c.OverlayRect("hud-bg", margin-8, margin-6, panelW, c.ControlHeight()+8, [4]float32{0, 0, 0, 0.55})
+	c.GlobalWidgetSpace("hud-status", margin, margin, panelW-16, c.ControlHeight(),
+		ui.Resizable|ui.IgnoreClipping, func() {
+			c.Text("hud-status-text", status, ui.DefaultTextFlag)
+		})
+
+	hint := "A/D or arrows move    Space/W/Up jump    R restart    Esc pause    Ctrl+Q quit"
+	hintW, _ := c.MeasureText(hint)
+	hx := disp.X - hintW - margin
+	if hx > margin+panelW+margin {
+		c.OverlayRect("hud-hint-bg", hx-8, margin-6, hintW+16, c.ControlHeight()+8, [4]float32{0, 0, 0, 0.55})
+		c.GlobalWidgetSpace("hud-hint", hx, margin, hintW+4, c.ControlHeight(),
+			ui.Resizable|ui.IgnoreClipping, func() {
+				c.Text("hud-hint-text", hint, ui.DefaultTextFlag)
+			})
+	}
+
+	if paused {
+		c.OverlayRect("hud-pause-bg", 0, 0, disp.X, disp.Y, [4]float32{0, 0, 0, 0.45})
+		msg := "PAUSED - Esc to resume"
+		w, _ := c.MeasureText(msg)
+		c.GlobalWidgetSpace("hud-pause", (disp.X-w)/2, disp.Y/2-c.ControlHeight()/2,
+			w+8, c.ControlHeight(), ui.Resizable|ui.IgnoreClipping, func() {
+				c.Text("hud-pause-text", msg, ui.DefaultTextFlag)
+			})
+	}
+}
