@@ -841,6 +841,18 @@ func TestTilemapCreatePaintAndRemove(t *testing.T) {
 	}
 }
 
+func TestTilemapOneWayToggle(t *testing.T) {
+	e := newTestEditor(t)
+	tm := scene.NewTilemap("decorations", 16, 16, 4, 4, 7, 12)
+	e.World.SetTilemap(tm)
+	if !e.ToggleTilemapOneWay() || !tm.OneWay || !tm.Solid {
+		t.Fatalf("one-way = %v solid = %v, want both on", tm.OneWay, tm.Solid)
+	}
+	if !e.ToggleTilemapOneWay() || tm.OneWay || !tm.Solid {
+		t.Fatalf("one-way = %v solid = %v, want one-way off and solid on", tm.OneWay, tm.Solid)
+	}
+}
+
 func TestAutotileBrushUpdatesNeighbours(t *testing.T) {
 	e := newTestEditor(t)
 	tm := scene.NewTilemap("decorations", 16, 16, 10, 10, 7, 12)

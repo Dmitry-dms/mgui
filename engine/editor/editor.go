@@ -293,8 +293,12 @@ func (e *Editor) RenderGame() {
 		}
 		for _, tm := range world.Tilemaps {
 			if tm != nil && tm.Solid {
+				clr := colliderColor
+				if tm.OneWay {
+					clr = oneWayColor
+				}
 				min, max := tm.WorldBounds()
-				e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, colliderColor)
+				e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, clr)
 			}
 		}
 	}
@@ -2718,6 +2722,22 @@ func (e *Editor) retileAutoBlock(tm *scene.Tilemap, cell [2]int, center int, inc
 	}
 }
 
+// ToggleTilemapOneWay flips the one-way flag of the active tile layer.
+func (e *Editor) ToggleTilemapOneWay() bool {
+	tm := e.activeTilemap()
+	if e.Runtime != nil || tm == nil {
+		return false
+	}
+	tm.OneWay = !tm.OneWay
+	if tm.OneWay {
+		tm.Solid = true
+		e.Status = "layer: one-way"
+	} else {
+		e.Status = "layer: full solid"
+	}
+	return true
+}
+
 // ToggleAutoTile switches the 3x3 border brush on or off.
 func (e *Editor) ToggleAutoTile() {
 	if e.World == nil || e.activeTilemap() == nil {
@@ -3405,8 +3425,15 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		if textButton(c, "tiles-solid", solid) {
 			tm.Solid = !tm.Solid
 		}
+		oneWay := "One-way off"
+		if tm.OneWay {
+			oneWay = "One-way on"
+		}
+		if textButton(c, "tiles-oneway", oneWay) {
+			e.ToggleTilemapOneWay()
+		}
 		if !e.TileMode {
-			if textButton(c, "tiles-open-btn", "Edit tiles") {
+			if textButton(c, "tiles-open-btn", "Edit") {
 				e.ToggleTileMode()
 			}
 			c.Text("tiles-mode-hint", "or T", ui.DefaultTextFlag)

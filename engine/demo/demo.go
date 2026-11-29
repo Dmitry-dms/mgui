@@ -112,8 +112,7 @@ func NewWorld() *scene.World {
 	reel.Static = true
 	world.Add(reel)
 
-	// Layer 0 is a decorative brick ceiling; layer 1 is the solid floor plus a
-	// floating autotiled platform.
+	// Layer 0 is a decorative brick ceiling, layer 1 is the solid floor.
 	back := scene.NewTilemap("decorations", 16, 16, 50, 28, 7, 12)
 	for col := 0; col < back.Cols; col++ {
 		back.SetTile(col, 26, 5)
@@ -126,19 +125,24 @@ func NewWorld() *scene.World {
 		tiles.SetTile(col, 0, 5)  // brown bricks (atlas row 0, col 5)
 		tiles.SetTile(col, 1, 36) // green grass (atlas row 5, col 1)
 	}
-	// A floating platform autotiled from the 3x3 green block centered on 71.
+
+	// Layer 2 is a one-way floating platform autotiled from the 3x3 green
+	// block centered on tile 71.
 	const autoCenter = 71
+	platforms := scene.NewTilemap("decorations", 16, 16, 50, 28, 7, 12)
+	platforms.Solid = true
+	platforms.OneWay = true
 	for row := 12; row <= 13; row++ {
 		for col := 40; col <= 43; col++ {
-			tiles.SetTile(col, row, autoCenter)
+			platforms.SetTile(col, row, autoCenter)
 		}
 	}
 	for row := 12; row <= 13; row++ {
 		for col := 40; col <= 43; col++ {
-			tiles.Autotile3x3At(col, row, autoCenter)
+			platforms.Autotile3x3At(col, row, autoCenter)
 		}
 	}
-	world.Tilemaps = []*scene.Tilemap{back, tiles}
+	world.Tilemaps = []*scene.Tilemap{back, tiles, platforms}
 
 	return world
 }

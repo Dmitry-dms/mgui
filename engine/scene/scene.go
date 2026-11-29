@@ -594,7 +594,7 @@ func (w *World) Update(dt float32) {
 		}
 	}
 	w.resolveCollisions(prevBottoms)
-	w.resolveTilemap()
+	w.resolveTilemap(prevBottoms)
 }
 
 // resolveCollisions separates overlapping solid AABBs and reflects their
@@ -680,13 +680,13 @@ func colliderOffset(o *GameObject) mgl32.Vec2 {
 // resolveTilemap separates solid dynamic objects from every solid tile layer.
 // Tiles are merged into horizontal runs per row, so a wide floor behaves as one
 // rectangle instead of pushing the object sideways at every tile seam.
-func (w *World) resolveTilemap() {
+func (w *World) resolveTilemap(prevBottoms map[*GameObject]float32) {
 	for _, tm := range w.Tilemaps {
-		w.resolveTilemapLayer(tm)
+		w.resolveTilemapLayer(tm, prevBottoms)
 	}
 }
 
-func (w *World) resolveTilemapLayer(tm *Tilemap) {
+func (w *World) resolveTilemapLayer(tm *Tilemap, prevBottoms map[*GameObject]float32) {
 	if tm == nil || !tm.Solid || tm.TileW <= 0 || tm.TileH <= 0 || tm.Cols <= 0 || tm.Rows <= 0 {
 		return
 	}
@@ -733,6 +733,16 @@ func (w *World) resolveTilemapLayer(tm *Tilemap) {
 				runSize := mgl32.Vec2{
 					float32((col - start) * tm.TileW),
 					float32(tm.TileH),
+				}
+				if tm.OneWay {
+					objMin, _ := obj.ColliderRect()
+					prev, ok := prevBottoms[obj]
+					if !ok {
+						prev = objMin.Y()
+					}
+					if obj.Velocity.Y() > 0 || prev < runMin.Y()-1 {
+						continue
+					}
 				}
 				objMin, objMax := obj.ColliderRect()
 				a := physics2d.NewBody(objMin, objMax.Sub(objMin))

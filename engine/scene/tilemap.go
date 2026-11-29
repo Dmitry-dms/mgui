@@ -21,6 +21,8 @@ type Tilemap struct {
 	Hidden bool `json:"hidden,omitempty"`
 	// Solid makes every non-empty tile collide with solid dynamic objects.
 	Solid bool `json:"solid,omitempty"`
+	// OneWay makes a solid layer collide only from above, like a platform.
+	OneWay bool `json:"one_way,omitempty"`
 	// Tiles stores Cols*Rows atlas indices in row-major order; -1 is empty.
 	Tiles []int `json:"tiles,omitempty"`
 }

@@ -41,17 +41,21 @@ func TestWorldHasPlayableContent(t *testing.T) {
 	if player.Animation.Run.Count == 0 {
 		t.Fatalf("player run clip is empty: %+v", player.Animation.Run)
 	}
-	if len(w.Tilemaps) != 2 {
-		t.Fatalf("demo tile layers = %d, want 2", len(w.Tilemaps))
+	if len(w.Tilemaps) != 3 {
+		t.Fatalf("demo tile layers = %d, want 3", len(w.Tilemaps))
 	}
 	back := w.Tilemaps[0]
 	if back == nil || back.Solid || back.TileAt(0, 26) < 0 || back.TileAt(49, 27) < 0 {
 		t.Fatalf("ceiling layer = %+v", back)
 	}
-	tm := w.Tilemaps[1]
-	if tm == nil || tm.Rows != 28 || !tm.Solid ||
-		tm.TileAt(0, 0) < 0 || tm.TileAt(0, 1) < 0 {
-		t.Fatalf("demo floor layer = %+v", tm)
+	floor := w.Tilemaps[1]
+	if floor == nil || floor.Rows != 28 || !floor.Solid || floor.OneWay ||
+		floor.TileAt(0, 0) < 0 || floor.TileAt(0, 1) < 0 {
+		t.Fatalf("demo floor layer = %+v", floor)
+	}
+	platforms := w.Tilemaps[2]
+	if platforms == nil || !platforms.Solid || !platforms.OneWay {
+		t.Fatalf("platform layer = %+v", platforms)
 	}
 	// The 4x2 floating platform uses the 3x3 green border block (63..79).
 	corners := map[[2]int]int{
@@ -59,11 +63,11 @@ func TestWorldHasPlayableContent(t *testing.T) {
 		{40, 12}: 77, {43, 12}: 79,
 	}
 	for cell, want := range corners {
-		if got := tm.TileAt(cell[0], cell[1]); got != want {
+		if got := platforms.TileAt(cell[0], cell[1]); got != want {
 			t.Fatalf("autotile cell %v = %d, want %d", cell, got, want)
 		}
 	}
-	if got := tm.TileAt(41, 13); got != 64 {
+	if got := platforms.TileAt(41, 13); got != 64 {
 		t.Fatalf("platform top edge = %d, want 64", got)
 	}
 }

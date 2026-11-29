@@ -405,6 +405,52 @@ func TestSolidTilemapInSecondLayerStopsBody(t *testing.T) {
 	}
 }
 
+func TestOneWayTilemapLayer(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+	tm := NewTilemap("atlas", 16, 16, 6, 1, 4, 4)
+	tm.Y = 100
+	tm.Solid = true
+	tm.OneWay = true
+	for col := 0; col < 6; col++ {
+		tm.SetTile(col, 0, 0)
+	}
+	w.SetTilemap(tm)
+
+	drop := NewGameObject("drop", mgl32.Vec2{40, 300}, mgl32.Vec2{20, 20})
+	drop.Solid, drop.Gravity = true, true
+	w.Add(drop)
+	for i := 0; i < 300; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if got := drop.Transform.Position.Y(); math.Abs(float64(got-116)) > 1 {
+		t.Fatalf("drop Y = %v, want it resting on the one-way tilemap at 116", got)
+	}
+
+	jump := NewGameObject("jump", mgl32.Vec2{40, 20}, mgl32.Vec2{20, 20})
+	jump.Solid = true
+	jump.Velocity = mgl32.Vec2{0, 400}
+	w.Add(jump)
+	for i := 0; i < 40; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if jump.Transform.Position.Y() <= 116 {
+		t.Fatalf("jump Y = %v, want it to pass through the one-way layer", jump.Transform.Position.Y())
+	}
+
+	side := NewGameObject("side", mgl32.Vec2{80, 100}, mgl32.Vec2{20, 20})
+	side.Solid = true
+	side.Velocity = mgl32.Vec2{-200, 0}
+	w.Add(side)
+	for i := 0; i < 10; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if side.Transform.Position.X() >= 75 {
+		t.Fatalf("side X = %v, want it to pass through horizontally", side.Transform.Position.X())
+	}
+}
+
 func TestOneWayPlatformLandsFromAbove(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
