@@ -888,6 +888,54 @@ func TestAutotileBrushUpdatesNeighbours(t *testing.T) {
 	}
 }
 
+func TestTileFillRegion(t *testing.T) {
+	e := newTestEditor(t)
+	tm := scene.NewTilemap("atlas", 16, 16, 4, 4, 7, 12)
+	e.World.SetTilemap(tm)
+	tm.SetTile(0, 0, 1)
+	e.TileIndex = 2
+
+	if !e.fillTileCells([2]int{1, 1}) {
+		t.Fatal("fill did nothing")
+	}
+	for row := 0; row < 4; row++ {
+		for col := 0; col < 4; col++ {
+			want := 2
+			if col == 0 && row == 0 {
+				want = 1
+			}
+			if got := tm.TileAt(col, row); got != want {
+				t.Fatalf("cell %d,%d = %d, want %d", col, row, got, want)
+			}
+		}
+	}
+	if e.fillTileCells([2]int{1, 1}) {
+		t.Fatal("filling the same tile must be a no-op")
+	}
+}
+
+func TestTileFillAutotile(t *testing.T) {
+	e := newTestEditor(t)
+	tm := scene.NewTilemap("atlas", 16, 16, 6, 6, 7, 12)
+	e.World.SetTilemap(tm)
+	e.AutoTile = true
+	e.TileIndex = 71
+	e.AutoCenter = 71
+
+	if !e.fillTileCells([2]int{0, 0}) {
+		t.Fatal("autotile fill did nothing")
+	}
+	if got := tm.TileAt(2, 2); got != 71 {
+		t.Fatalf("interior tile = %d, want 71", got)
+	}
+	if got := tm.TileAt(0, 0); got != 77 {
+		t.Fatalf("bottom-left corner = %d, want 77", got)
+	}
+	if got := tm.TileAt(5, 5); got != 65 {
+		t.Fatalf("top-right corner = %d, want 65", got)
+	}
+}
+
 func TestTileStrokeIsOneUndoStep(t *testing.T) {
 	h, err := uitest.New(800, 600)
 	if err != nil {

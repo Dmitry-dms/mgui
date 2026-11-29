@@ -95,6 +95,7 @@ type Editor struct {
 	TileTexture string
 	AutoTile    bool
 	AutoCenter  int
+	FillMode    bool
 	// ActiveLayer is the index into World.Tilemaps edited by the tile brush.
 	ActiveLayer int
 	tileLast    [2]int
@@ -381,6 +382,7 @@ func (e *Editor) startPlay() {
 	e.paintSource = nil
 	e.paintCells = nil
 	e.TileMode = false
+	e.FillMode = false
 	e.tileActive = false
 	e.tileHasLast = false
 	e.Runtime = e.World.Clone()
@@ -427,6 +429,7 @@ func (e *Editor) step() {
 	e.paintSource = nil
 	e.paintCells = nil
 	e.TileMode = false
+	e.FillMode = false
 	e.tileActive = false
 	e.tileHasLast = false
 	if e.Runtime == nil {
@@ -1737,6 +1740,7 @@ func (e *Editor) NewScene() {
 	e.setSelection()
 	e.ActiveLayer = 0
 	e.TileMode = false
+	e.FillMode = false
 	e.AutoTile = false
 	e.Frames = 0
 	e.FitView()
@@ -1872,6 +1876,7 @@ func (e *Editor) LoadScene() error {
 	e.setSelection()
 	e.ActiveLayer = 0
 	e.TileMode = false
+	e.FillMode = false
 	e.AutoTile = false
 	e.RefreshScenes()
 	e.FitView()
@@ -2216,7 +2221,7 @@ func (e *Editor) drawViewport(c *ui.UiContext) {
 		sx := float32(tw) / e.viewportRect[2]
 		sy := float32(th) / e.viewportRect[3]
 
-		if io.MouseDown[1] || io.MouseDown[2] {
+		if io.MouseDown[2] || (io.MouseDown[1] && !e.TileMode) {
 			e.Camera.Pan(io.MouseDelta.X*sx, io.MouseDelta.Y*sy)
 		}
 		if io.ScrollY != 0 {
@@ -2392,6 +2397,7 @@ func (e *Editor) TogglePaintMode() {
 	e.paintCells = nil
 	e.paintHasLast = false
 	e.TileMode = false
+	e.FillMode = false
 	e.tileActive = false
 	e.tileHasLast = false
 	if e.PaintMode {
@@ -2562,6 +2568,7 @@ func (e *Editor) setActiveLayer(index int) {
 func (e *Editor) ToggleTileMode() {
 	if e.TileMode {
 		e.TileMode = false
+		e.FillMode = false
 		e.tileActive = false
 		e.tileHasLast = false
 		e.Status = "tiles off"
@@ -2576,6 +2583,7 @@ func (e *Editor) ToggleTileMode() {
 	e.paintSource = nil
 	e.paintCells = nil
 	e.TileMode = true
+	e.FillMode = false
 	e.tileActive = false
 	e.tileHasLast = false
 	e.Status = "tiles: paint or erase"
@@ -2586,8 +2594,21 @@ func (e *Editor) handleTilePaint(io *ui.Io) {
 		return
 	}
 	inside := pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y)
+	if io.MouseClicked[1] {
+		if inside {
+			e.captureUndo()
+			if !e.eraseTileAt(io.MousePos) {
+				e.dropUndo()
+			}
+		}
+		return
+	}
 	if io.MouseClicked[0] {
 		if !inside {
+			return
+		}
+		if e.FillMode {
+			e.fillTileAt(io.MousePos)
 			return
 		}
 		e.tileActive = true
@@ -2604,6 +2625,119 @@ func (e *Editor) handleTilePaint(io *ui.Io) {
 		e.tileActive = false
 		e.tileHasLast = false
 	}
+}
+
+// ToggleFillMode switches the bucket-fill brush on or off.
+func (e *Editor) ToggleFillMode() {
+	if e.World == nil || e.activeTilemap() == nil {
+		return
+	}
+	e.FillMode = !e.FillMode
+	if e.FillMode {
+		e.Status = "fill: click a region"
+		return
+	}
+	e.Status = "fill off"
+}
+
+func (e *Editor) fillTileAt(pos utils.Vec2) bool {
+	return e.fillTileCells(e.tileCellAt(pos))
+}
+
+// fillTileCells flood-fills the connected region around start with the
+// selected tile, or with the autotile block center when Auto is on.
+func (e *Editor) fillTileCells(start [2]int) bool {
+	tm := e.activeTilemap()
+	if tm == nil || !tm.InBounds(start[0], start[1]) {
+		return false
+	}
+	from := tm.TileAt(start[0], start[1])
+	target := e.TileIndex
+	if target >= tm.AtlasTileCount() {
+		target = -1
+	}
+	center := target
+	if e.AutoTile {
+		if target >= 0 {
+			if !autoTemplateFits(tm, target) {
+				e.Status = "autotile needs a 3x3 block around the selected tile"
+				return false
+			}
+			center = target
+			e.AutoCenter = center
+		} else if !autoTemplateFits(tm, e.AutoCenter) {
+			center = -1
+		}
+	}
+	if !e.AutoTile && from == target {
+		return false
+	}
+	if e.AutoTile && target < 0 && from < 0 {
+		return false
+	}
+
+	match := func(col, row int) bool {
+		tile := tm.TileAt(col, row)
+		if !e.AutoTile {
+			return tile == from
+		}
+		if from < 0 {
+			return tile < 0
+		}
+		return inAutoBlock(tm, tile, center)
+	}
+
+	fill := target
+	if e.AutoTile && target >= 0 {
+		fill = center
+	}
+	queue := [][2]int{start}
+	seen := map[[2]int]bool{start: true}
+	region := make([][2]int, 0, 32)
+	for len(queue) > 0 {
+		cell := queue[0]
+		queue = queue[1:]
+		region = append(region, cell)
+		tm.SetTile(cell[0], cell[1], fill)
+		for _, n := range [4][2]int{
+			{cell[0] - 1, cell[1]}, {cell[0] + 1, cell[1]},
+			{cell[0], cell[1] - 1}, {cell[0], cell[1] + 1},
+		} {
+			if seen[n] || !tm.InBounds(n[0], n[1]) || !match(n[0], n[1]) {
+				continue
+			}
+			seen[n] = true
+			queue = append(queue, n)
+		}
+	}
+	if len(region) == 0 {
+		return false
+	}
+	if e.AutoTile && center >= 0 {
+		for _, cell := range region {
+			e.retileAutoBlock(tm, cell, center, target >= 0)
+		}
+	}
+	e.Status = fmt.Sprintf("filled %d cells", len(region))
+	return true
+}
+
+// eraseTileAt clears one tile under the cursor, repairing autotile edges.
+func (e *Editor) eraseTileAt(pos utils.Vec2) bool {
+	tm := e.activeTilemap()
+	if tm == nil {
+		return false
+	}
+	cell := e.tileCellAt(pos)
+	if !tm.InBounds(cell[0], cell[1]) || tm.TileAt(cell[0], cell[1]) < 0 {
+		return false
+	}
+	tm.SetTile(cell[0], cell[1], -1)
+	if e.AutoTile && autoTemplateFits(tm, e.AutoCenter) {
+		e.retileAutoBlock(tm, cell, e.AutoCenter, false)
+	}
+	e.Status = fmt.Sprintf("erased %d,%d", cell[0], cell[1])
+	return true
 }
 
 func (e *Editor) paintTileAt(pos utils.Vec2) {
@@ -2882,6 +3016,7 @@ func (e *Editor) RemoveTilemap() bool {
 	e.World.Tilemaps = append(layers[:e.ActiveLayer], layers[e.ActiveLayer+1:]...)
 	e.setActiveLayer(e.ActiveLayer)
 	e.TileMode = false
+	e.FillMode = false
 	e.AutoTile = false
 	e.AutoCenter = 0
 	e.Status = "layer removed"
@@ -3479,14 +3614,24 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		if textButton(c, "tiles-auto", auto) {
 			e.ToggleAutoTile()
 		}
-		label := fmt.Sprintf("Tile %d", e.TileIndex)
-		if e.TileIndex < 0 {
-			label = "Tile: erase"
+		fill := "Fill off"
+		if e.FillMode {
+			fill = "Fill on"
 		}
-		c.Text("tiles-selected", label, ui.DefaultTextFlag)
+		if textButton(c, "tiles-fill", fill) {
+			e.ToggleFillMode()
+		}
 	}, ui.RowGap(6))
+	label := fmt.Sprintf("Tile %d", e.TileIndex)
+	if e.TileIndex < 0 {
+		label = "Tile: erase"
+	}
+	c.Text("tiles-selected", label, ui.DefaultTextFlag)
 	if e.AutoTile {
 		c.Text("tiles-auto-hint", "3x3 border: selected tile is the center", ui.DefaultTextFlag)
+	}
+	if e.FillMode {
+		c.Text("tiles-fill-hint", "Click: fill region; RMB: erase", ui.DefaultTextFlag)
 	}
 
 	if e.Store == nil {
