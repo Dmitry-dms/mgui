@@ -310,9 +310,9 @@ func (io *Io) MousePosCallback(x, y float32) {
 	io.MousePos.X = x
 	io.MousePos.Y = y
 
-	io.IsDragging = io.MouseDown[0] ||
-		io.MouseDown[1] ||
-		io.MouseDown[2]
+	// UI drags (windows, sliders, text selection) are left-button only.
+	// Camera panning reads MouseDown[1]/[2] directly and must not move windows.
+	io.IsDragging = io.MouseDown[MouseBtnLeft]
 
 	if io.IsDragging {
 		io.dragDelta = io.MousePos.Sub(io.dragStarted)
@@ -327,15 +327,20 @@ func (io *Io) MouseBtnCallback(mouseBtn MouseKey, action Action) {
 		//если кнопок на мышке больше, игнорируем нажатие
 		if int(mouseBtn) < len(io.MouseDown) {
 			io.MouseDown[mouseBtn] = true
-			io.dragStarted = io.MousePos
-			io.dragStartedMain = io.MousePos
+			if mouseBtn == MouseBtnLeft {
+				io.dragStarted = io.MousePos
+				io.dragStartedMain = io.MousePos
+				io.IsDragging = true
+			}
 		}
 	case Release:
 		if int(mouseBtn) < len(io.MouseDown) {
 			io.MouseDown[mouseBtn] = false
-			io.IsDragging = false
-			io.dragStarted = utils.Vec2{}
-			io.dragStartedMain = utils.Vec2{}
+			if mouseBtn == MouseBtnLeft {
+				io.IsDragging = false
+				io.dragStarted = utils.Vec2{}
+				io.dragStartedMain = utils.Vec2{}
+			}
 		}
 	}
 }

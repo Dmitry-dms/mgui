@@ -345,7 +345,7 @@ func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Tar
 	const margin = 16
 	statusW, _ := c.MeasureText(status)
 	panelW := statusW + 24
-	c.OverlayRect("hud-bg", margin-8, margin-6, panelW, c.ControlHeight()+8, [4]float32{0, 0, 0, 0.55})
+	c.OverlayRect("hud-bg", margin-8, margin-6, panelW, c.ControlHeight()+8, [4]float32{0, 0, 0, 0.72})
 	c.GlobalWidgetSpace("hud-status", margin, margin, panelW-16, c.ControlHeight(),
 		ui.Resizable|ui.IgnoreClipping, func() {
 			c.Text("hud-status-text", status, ui.DefaultTextFlag)
@@ -355,7 +355,7 @@ func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Tar
 	hintW, _ := c.MeasureText(hint)
 	hx := disp.X - hintW - margin
 	if hx > margin+panelW+margin {
-		c.OverlayRect("hud-hint-bg", hx-8, margin-6, hintW+16, c.ControlHeight()+8, [4]float32{0, 0, 0, 0.55})
+		c.OverlayRect("hud-hint-bg", hx-8, margin-6, hintW+16, c.ControlHeight()+8, [4]float32{0, 0, 0, 0.72})
 		c.GlobalWidgetSpace("hud-hint", hx, margin, hintW+4, c.ControlHeight(),
 			ui.Resizable|ui.IgnoreClipping, func() {
 				c.Text("hud-hint-text", hint, ui.DefaultTextFlag)

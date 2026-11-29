@@ -182,12 +182,19 @@ func (c *UiContext) BeginCustomWindow(id string, x, y, w, h, wsX, wsY, wsW, wsH 
 		//	}
 		//}
 
-		c.dragBehavior(wnd.outerRect, &wnd.capturedWin)
+		// Only the title bar moves a window; the content must never start a
+		// window drag (and therefore a dock operation).
+		if wnd.toolbar.h > 0 {
+			c.dragBehavior(utils.NewRect(wnd.x, wnd.y, wnd.w, wnd.toolbar.h), &wnd.capturedWin)
+		} else {
+			wnd.capturedWin = false
+		}
 		// Изменение положения окна
 		wnd.moving = c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
 			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock()
-		if wnd.moving {
+		if wnd.moving && !c.io.MouseClicked[0] {
+			// Ignore the approach delta on the press frame.
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -392,12 +399,19 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 			c.io.SetCursor(ArrowCursor)
 		}
 
-		c.dragBehavior(wnd.outerRect, &wnd.capturedWin)
+		// Only the title bar moves a window; the content must never start a
+		// window drag (and therefore a dock operation).
+		if wnd.toolbar.h > 0 {
+			c.dragBehavior(utils.NewRect(wnd.x, wnd.y, wnd.w, wnd.toolbar.h), &wnd.capturedWin)
+		} else {
+			wnd.capturedWin = false
+		}
 		// Изменение положения окна
 		wnd.moving = c.ActiveWindow == wnd && wnd.capturedWin && !wnd.wantResizeV &&
 			!wnd.wantResizeH && !wnd.capturedInsideWin && !wnd.capturedTextSelection &&
 			!c.dragStartedInSelectableText(wnd) && !c.dragStartedInDragBlock()
-		if wnd.moving {
+		if wnd.moving && !c.io.MouseClicked[0] {
+			// Ignore the approach delta on the press frame.
 			newX += c.io.MouseDelta.X
 			newY += c.io.MouseDelta.Y
 		}
@@ -434,6 +448,11 @@ func (c *UiContext) BeginWindow(windowName string, opened *bool) {
 	toolbar := wnd.toolbar
 	c.DrawRoundedRect(wnd.buffer, windowName+"-toolbar", wnd.x, wnd.y, wnd.w, toolbar.h, toolbar.clr, draw.TopRect, 10)
 	wnd.buffer.SeparateBuffer(emptyTexture, draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, wnd.h}), render.PipelineImage)
+	if toolbar.h > 0 {
+		titleClip := draw.NewClip(draw.EmptyClip, [4]float32{wnd.x, wnd.y, wnd.w, toolbar.h})
+		c.drawButtonLabel(windowName+"-title", windowName, wnd.x+12, wnd.y, wnd.w-24, toolbar.h,
+			wnd.buffer, titleClip, Bold())
+	}
 
 	if len(c.SelectedTexts) != 0 {
 	}
@@ -504,11 +523,12 @@ func (ws *WidgetSpace) widgetSpaceLogic(hovering, actWind, isScrollable bool, bu
 var (
 	whiteColor     = [4]float32{255, 255, 255, 1}
 	softGreen      = [4]float32{231, 240, 162, 0.8}
+	inputBg        = [4]float32{45, 52, 64, 1}
 	black          = [4]float32{0, 0, 0, 1}
 	red            = [4]float32{255, 0, 0, 1}
 	transparent    = [4]float32{0, 0, 0, 0}
 	mainWindowClr  = [4]float32{231, 158, 162, 0.8}
-	mainWindowClr2 = [4]float32{29, 29, 29, 1}
+	mainWindowClr2 = [4]float32{28, 32, 39, 1}
 	letterboxColor = [4]float32{11, 12, 15, 1}
 )
 
@@ -549,16 +569,20 @@ func (c *UiContext) TextButtonEX(wnd *Window, ws *WidgetSpace, id string, msg st
 		return
 	}
 	hovered = IsHovered(wnd, ws, btn)
+	pressed := hovered && c.io.MouseDown[0]
 	clicked = hovered && c.io.MouseClicked[0]
-	if hovered {
-		btn.SetColor(c.CurrentStyle.BtnHoveredColor)
-		if clicked {
-			btn.ChangeActive()
-		}
-	} else if btn.IsActive {
+	switch {
+	case pressed:
 		btn.SetColor(c.CurrentStyle.BtnActiveColor)
-	} else {
+	case hovered:
+		btn.SetColor(c.CurrentStyle.BtnHoveredColor)
+	case btn.IsActive:
+		btn.SetColor(c.CurrentStyle.BtnActiveColor)
+	default:
 		btn.SetColor(c.CurrentStyle.BtnColor)
+	}
+	if clicked {
+		btn.ChangeActive()
 	}
 	return
 }
@@ -1025,7 +1049,7 @@ func (c *UiContext) TextInput(id string, w, h float32, message *string) {
 		h = c.ControlHeight(Mono())
 	}
 	x, y, _ := wnd.currentWidgetSpace.getCursorPosition()
-	ws := c.subWidgetSpaceHelperWithBackground(wnd, wnd.buffer, id, x, y, w, h, 0, 0, softGreen, draw.StraightCorners, Scrollable|FitWidth, func() {
+	ws := c.subWidgetSpaceHelperWithBackground(wnd, wnd.buffer, id, x, y, w, h, 0, 6, inputBg, draw.AllRounded, Scrollable|FitWidth, func() {
 		currWs := wnd.currentWidgetSpace
 		msg, key := c.getTextInput()
 		txtTmp, x, y, isRow, out := c.InputTextEX(currWs, wnd, id, msg, message, key, widgets.Editable|Selectable, Mono())
@@ -1365,7 +1389,8 @@ func ClipRect(wnd *Window) draw.ClipRectCompose {
 }
 func (c *UiContext) DrawButton(x, y float32, btn *widgets.Button, buffer *draw.CmdBuffer, clip draw.ClipRectCompose) {
 	if btn.Updated {
-		btn.Vertices, btn.Indices = buffer.CreateRect(x, y, btn.Width(), btn.Height(), btn.Color())
+		btn.Vertices, btn.Indices = buffer.CreateRoundedRect(x, y, btn.Width(), btn.Height(),
+			6, draw.AllRounded, btn.Color())
 		btn.Updated = false
 	}
 	buffer.SendToBuffer(btn.Vertices, btn.Indices)
@@ -1885,11 +1910,14 @@ func (c *UiContext) Button(id string, opts ...WidgetOption) bool {
 		return false
 	}
 	hovered = IsHovered(wnd, ws, btn)
+	pressed := hovered && c.io.MouseDown[0]
 	clicked = hovered && c.io.MouseClicked[0]
 
 	switch {
 	case o.hasColor:
 		btn.SetColor(o.color)
+	case pressed:
+		btn.SetColor(c.CurrentStyle.BtnActiveColor)
 	case hovered:
 		btn.SetColor(c.CurrentStyle.BtnHoveredColor)
 	case btn.IsActive:
@@ -2211,8 +2239,11 @@ func (c *UiContext) subWidgetSpaceHelperEx(wnd *Window, buff *draw.CmdBuffer, id
 
 	if flags&FillBackground != 0 {
 		if texId == 0 {
-			c.DrawRect(buff, id+"back", ws.X, ws.Y, ws.W, ws.H, clr)
-			//buff.CreateRect(ws.X, ws.Y, ws.W, ws.H, radius, shape, 0, clr, wnd.DefaultClip())
+			if shape == draw.StraightCorners {
+				c.DrawRect(buff, id+"back", ws.X, ws.Y, ws.W, ws.H, clr)
+			} else {
+				c.DrawRoundedRect(buff, id+"back", ws.X, ws.Y, ws.W, ws.H, clr, shape, radius)
+			}
 		} else {
 			//TODO: Add textured rect method
 			//wnd.buffer.CreateTexturedRect()

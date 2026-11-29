@@ -12,7 +12,7 @@ func NewToolbar(x, y, w, h float32) Toolbar {
 		y:   y,
 		w:   w,
 		h:   h,
-		clr: [4]float32{35, 53, 79, 1},
+		clr: [4]float32{38, 45, 57, 1},
 	}
 	return tb
 }

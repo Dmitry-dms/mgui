@@ -808,6 +808,55 @@ func TestOverlayRectDrawsAboveFrame(t *testing.T) {
 	}
 }
 
+func TestWindowMovesOnlyFromTitleBar(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Text("body", "body", ui.DefaultTextFlag)
+		c.EndWindow()
+	}
+	h.Frame(draw)
+	wnd := h.Ctx.Windows[0]
+	x0, y0 := wnd.Position()
+
+	// A left drag inside the content must not move the window.
+	h.Click(100, 200)
+	h.Frame(draw)
+	h.Move(160, 260)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	if x, y := wnd.Position(); x != x0 || y != y0 {
+		t.Fatalf("content drag moved the window: %v,%v -> %v,%v", x0, y0, x, y)
+	}
+
+	// A right drag inside the content must not move it either.
+	h.Move(100, 200)
+	h.Ctx.GetIo().MouseBtnCallback(ui.MouseBtnRight, ui.Press)
+	h.Frame(draw)
+	h.Move(160, 260)
+	h.Frame(draw)
+	h.Ctx.GetIo().MouseBtnCallback(ui.MouseBtnRight, ui.Release)
+	h.Frame(draw)
+	if x, y := wnd.Position(); x != x0 || y != y0 {
+		t.Fatalf("right drag moved the window: %v,%v -> %v,%v", x0, y0, x, y)
+	}
+
+	// The title bar (30 px) moves the window.
+	h.Click(100, 20)
+	h.Frame(draw)
+	h.Move(160, 80)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+	x, y := wnd.Position()
+	if x <= x0 || y <= y0 {
+		t.Fatalf("title drag did not move the window: %v,%v -> %v,%v", x0, y0, x, y)
+	}
+}
+
 func TestGlobalWidgetSpaceDrawsWithoutWindow(t *testing.T) {
 	h := newHarness(t)
 	h.Frame(func(c *ui.UiContext) {

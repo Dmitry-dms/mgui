@@ -2046,7 +2046,7 @@ var (
 	hierarchyHiddenColor    = engmath.Vec4{90, 90, 96, 1}
 	hierarchyLockedColor    = engmath.Vec4{160, 80, 80, 1}
 	tileSelectionColor      = [4]float32{255, 210, 80, 1}
-	inspectorTabColor       = [4]float32{210, 140, 50, 1}
+	inspectorTabColor       = [4]float32{58, 118, 186, 1}
 )
 
 // heading draws a panel title with the style's heading size and bold weight.
@@ -2270,7 +2270,7 @@ func (e *Editor) drawPlayHUD(c *ui.UiContext) {
 	}
 	x, y := e.viewportRect[0]+10, e.viewportRect[1]+8
 	w, _ := c.MeasureText(msg)
-	c.OverlayRect("play-hud-bg", x-6, y-4, w+16, c.ControlHeight()+6, [4]float32{0, 0, 0, 0.55})
+	c.OverlayRect("play-hud-bg", x-6, y-4, w+16, c.ControlHeight()+6, [4]float32{0, 0, 0, 0.72})
 	c.GlobalWidgetSpace("play-hud", x, y, w+4, c.ControlHeight(),
 		ui.Resizable|ui.IgnoreClipping, func() {
 			c.Text("play-hud-text", msg, ui.DefaultTextFlag)
@@ -3482,7 +3482,6 @@ func (e *Editor) pickAt(world engmath.Vec2) *scene.GameObject {
 
 func (e *Editor) drawAssets(c *ui.UiContext) {
 	c.BeginWindow("Assets", &e.openAssets)
-	heading(c, "assets-title", "Assets")
 	rowH := c.ControlHeight()
 	c.Row("assets-tabs-main", widgets.NoAlign, func() {
 		e.assetTab(c, "assets-tab-files", "Files", 0)
