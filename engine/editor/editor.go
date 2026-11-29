@@ -52,6 +52,8 @@ type Editor struct {
 	ShowColliders bool
 	// ScenePath is the JSON file used by SaveScene/LoadScene.
 	ScenePath string
+	// StatePath stores UI preferences between runs (tabs, docks, grid).
+	StatePath string
 	// SceneDir is scanned for the scene browser.
 	SceneDir   string
 	sceneFiles []string
@@ -222,6 +224,7 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		GridStep:      64,
 		ShowColliders: true,
 		ScenePath:     "engine/saves/first.txt",
+		StatePath:     DefaultStatePath,
 		SceneDir:      "engine/saves",
 		PrefabDir:     "engine/prefabs",
 		prefabName:    "prefab",

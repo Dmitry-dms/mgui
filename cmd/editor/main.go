@@ -147,6 +147,10 @@ func main() {
 	camera := render2d.NewCamera()
 
 	ed := editor.New(world, store, target, camera, gfx)
+	if *screenshot == "" {
+		// Screenshot mode must not depend on (or overwrite) local UI state.
+		ed.LoadState()
+	}
 	ed.Select(obj)
 	ed.SetPlaying(*play)
 	ed.SetupWindows(uiCtx)
@@ -195,6 +199,9 @@ func main() {
 			title = wantTitle
 		}
 		if ed.QuitRequested {
+			if err := ed.SaveState(); err != nil {
+				ed.Status = "state save failed: " + err.Error()
+			}
 			win.SetShouldClose(true)
 		}
 	}

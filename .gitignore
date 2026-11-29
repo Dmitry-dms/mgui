@@ -27,6 +27,9 @@ TODO.txt
 screenshots
 atlas.json
 
+# Editor UI preferences
+engine/editor_state.json
+
 # Golden screenshots are tracked
 !docs/golden/*.png
 !docs/editor.png
