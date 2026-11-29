@@ -15,7 +15,7 @@
 go run ./cmd/player
 
 # произвольная сцена редактора (.json или старый .txt)
-go run ./cmd/player -scene engine/saves/first.txt
+go run ./cmd/player -scene engine/saves/demo.json
 
 # детерминированный скриншот (фиксированный шаг 1/60)
 go run ./cmd/player -screenshot docs/player.png -frames 60
@@ -26,6 +26,7 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 | Флаг | Значение |
 |---|---|
 | `-scene path` | сцена для запуска; пусто — встроенное демо |
+| `-assets dir` | корень ассетов; по умолчанию `engine/assets` или `assets` рядом с exe |
 | `-width`, `-height` | размер окна (по умолчанию 1280×720) |
 | `-screenshot path` | отрисовать `-frames` кадров, сохранить PNG и выйти |
 | `-frames n` | число кадров до скриншота (по умолчанию 90) |
@@ -67,8 +68,21 @@ letterbox и масштаба окна.
 ## Ассеты
 
 Ключи спрайтов в сцене — имена файлов без расширения. Плеер сканирует
-`engine/assets/images` (рекурсивно) и грузит PNG/JPEG. Если текстуры нет,
+`<assets>/images` (рекурсивно) и грузит PNG/JPEG. Если текстуры нет,
 объект рисуется белым прямоугольником, а не падает.
+
+Корень ассетов: флаг `-assets`, иначе `engine/assets` в рабочем каталоге,
+иначе `assets` или `engine/assets` рядом с exe. Так работает и `go run`, и
+собранный дистрибутив из [`docs/BUILD_PLAYER.md`](BUILD_PLAYER.md).
+
+## Сборка
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
+```
+
+Результат — `dist/player` с exe, `assets` и `demo.json`; подробности в
+[`docs/BUILD_PLAYER.md`](BUILD_PLAYER.md).
 
 ## Ограничения
 

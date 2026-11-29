@@ -15,6 +15,9 @@ go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... .
 go build ./backend/gl/... ./backend/glfw/... ./examples ./cmd/editor ./cmd/player
 go run ./examples
 
+# standalone-плеер в dist/player (exe + assets + demo.json)
+powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
+
 # скриншот для golden
 go run ./examples -screenshot docs/golden/demo.png -frames 20 -width 1920 -height 1080
 go run ./cmd/player -screenshot docs/player.png -frames 60
@@ -44,13 +47,15 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 - `engine/render2d/` — единственное место игрового GL: FBO, спрайты, сетка, гизмо.
 - `engine/editor/` — панели редактора на MGUI (hierarchy, viewport, inspector, assets).
 - `cmd/editor/` — точка входа редактора: окно, игровой FBO, `c.ImageAspect`.
-- `cmd/player/` — самостоятельный плеер сцены: окно, HUD, пауза/рестарт, скриншоты.
+- `cmd/player/` — самостоятельный плеер сцены: окно, HUD, пауза/рестарт, скриншоты; `-assets` ищет `assets` рядом с exe.
 - `cmd/internal/desktop/` — общий запуск шрифтов и сохранение скриншотов для `cmd/editor` и `cmd/player`.
+- `scripts/build-player.ps1` — сборка `dist/player` (exe, assets, demo.json, README).
 - `docs/opengl.html` — справочник по фактическим GL-вызовам проекта (открывать в браузере).
 - `docs/ENGINE_MERGE_PLAN.md` — план слияния с движком Moon и удаления imgui.
 - `docs/MODULE_SPLIT.md` — целевые модули и порядок выноса через `replace`.
 - `docs/EDITOR.md` — управление редактором, горячие клавиши, undo/redo.
 - `docs/PLAYER.md` — standalone-плеер: флаги, управление, HUD, ограничения.
+- `docs/BUILD_PLAYER.md` — сборка дистрибутива плеера в `dist/player`.
 - `docs/FONT_PLAN.md` — план правильной работы со шрифтами и текстом (monospace).
 - `docs/UITEST_MCP.md` — MCP-сервер `cmd/uitest-mcp`: инструменты, DSL сцены, ограничения.
 

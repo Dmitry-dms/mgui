@@ -14,7 +14,7 @@ Phase 2–3 progress:
 
 - `engine/scene`, `engine/assets`, `engine/render2d` and `engine/app` are public;
 - `engine/physics2d` has an AABB solver used by `scene.World`;
-- scenes save/load as versioned JSON with stable IDs (`engine/saves/first.txt`);
+- scenes save/load as versioned JSON with stable IDs (`engine/saves/demo.json`);
 - the editor renders into an sRGB FBO shown by `c.ImageAspect`, with grid, axes,
   selection frame, collider debug outlines, camera pan/zoom/fit and hotkeys;
 - `engine/internal`, `engine/pkg/gogl` and `engine/pkg/math` are removed;

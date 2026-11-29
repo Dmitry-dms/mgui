@@ -19,10 +19,11 @@ import (
 
 // LoadFonts registers the bundled UI fonts. Body/headings use Open Sans,
 // fields and values use JetBrains Mono; both are rasterized at whole pixels.
-func LoadFonts(front *backendgl.Renderer, scale float32, bodyPx int) (*fonts.Manager, *fonts.Font, error) {
+func LoadFonts(front *backendgl.Renderer, scale float32, bodyPx int, assetsDir string) (*fonts.Manager, *fonts.Font, error) {
 	if scale <= 0 {
 		scale = 1
 	}
+	fontDir := filepath.Join(assetsDir, "fonts")
 	mgr := fonts.NewManager()
 	mgr.SetUploader(func(img *image.RGBA, filter render.TextureFilter) render.Texture {
 		return front.TextureFromImageCoverage(img, filter)
@@ -31,16 +32,16 @@ func LoadFonts(front *backendgl.Renderer, scale float32, bodyPx int) (*fonts.Man
 	mgr.SetFilter(render.FilterNearest)
 	mgr.SetPadding(1)
 	mgr.SetScale(scale)
-	mgr.Register("sans", fonts.WeightRegular, "engine/assets/fonts/sans.ttf")
-	mgr.Register("sans", fonts.WeightBold, "engine/assets/fonts/sans-bold.ttf")
-	mgr.Register("mono", fonts.WeightRegular, "engine/assets/fonts/JetBrainsMono-Regular.ttf")
-	mgr.Register("mono", fonts.WeightBold, "engine/assets/fonts/JetBrainsMono-Bold.ttf")
+	mgr.Register("sans", fonts.WeightRegular, filepath.Join(fontDir, "sans.ttf"))
+	mgr.Register("sans", fonts.WeightBold, filepath.Join(fontDir, "sans-bold.ttf"))
+	mgr.Register("mono", fonts.WeightRegular, filepath.Join(fontDir, "JetBrainsMono-Regular.ttf"))
+	mgr.Register("mono", fonts.WeightBold, filepath.Join(fontDir, "JetBrainsMono-Bold.ttf"))
 	mgr.SetFallbacks("sans", "mono")
 
 	def := mgr.Font("sans", fonts.WeightRegular, bodyPx)
 	if def == nil {
 		var err error
-		def, err = LoadFont(bodyPx)
+		def, err = LoadFont(bodyPx, assetsDir)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -49,9 +50,9 @@ func LoadFonts(front *backendgl.Renderer, scale float32, bodyPx int) (*fonts.Man
 }
 
 // LoadFont loads the first available TTF as a fallback for a missing bundle.
-func LoadFont(bodyPx int) (*fonts.Font, error) {
+func LoadFont(bodyPx int, assetsDir string) (*fonts.Font, error) {
 	candidates := []string{
-		"engine/assets/fonts/sans.ttf",
+		filepath.Join(assetsDir, "fonts", "sans.ttf"),
 		"C:/Windows/Fonts/arial.ttf",
 		"C:/Windows/Fonts/times.ttf",
 	}

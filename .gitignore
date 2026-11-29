@@ -30,6 +30,9 @@ atlas.json
 # Editor UI preferences
 engine/editor_state.json
 
+# Standalone build output
+dist/
+
 # Golden screenshots are tracked
 !docs/golden/*.png
 !docs/editor.png

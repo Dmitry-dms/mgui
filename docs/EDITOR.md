@@ -122,7 +122,7 @@ Assets
 
 Вкладка **Scenes** панели Assets:
 
-- поле пути к сцене (по умолчанию `engine/saves/first.txt`);
+- поле пути к сцене (по умолчанию `engine/saves/demo.json`);
 - кнопки `New`, `Save`, `Load`, `Find`;
 - список `.json`/`.txt` файлов из `SceneDir`; клик по имени загружает сцену.
 
@@ -247,7 +247,7 @@ Assets
   в которую вписывает камера клавиша `F`.
 - `Save`/`Load` в тулбаре и `Ctrl+S`/`Ctrl+O`.
 - Формат — JSON v3 (`engine/scene/serial.go`), путь по умолчанию —
-  `engine/saves/first.txt`.
+  `engine/saves/demo.json`.
 - Сохраняются `bounds`, `next_id`, стабильные ID, position/scale/rotation,
   velocity, флаги `solid`/`hidden`/`locked`, родитель (`parent`) и спрайт.
 - Legacy-файлы в виде массива объектов и сцены версии 2 читаются и мигрируются.

@@ -275,7 +275,7 @@ platform.PollEvents
 ### Этап 3. Сцена, сохранение, гизмо (3–4 дня) — закрыт
 
 - [x] Сетка и гизмо: `render2d.DrawGrid`, `DrawAxes`, `DrawOutline`; рамка выделения и AABB-обводка solid-объектов.
-- [x] JSON сцены v2: версия, стабильные ID, `next_id`, bounds, transform/velocity/solid/sprite; загрузка legacy-массивов и миграция `engine/saves/first.txt`.
+- [x] JSON сцены v2: версия, стабильные ID, `next_id`, bounds, transform/velocity/solid/sprite; загрузка legacy-массивов.
 - [x] `physics2d`: AABB-body, MTV-разрешение пересечений и импульс; `World.Update` двигает solid-объекты; debug-обводка коллайдеров.
 - [x] Камера: панорама, зум, fit-to-view (`F` — выделение или весь `World.Bounds`).
 - [x] Горячие клавиши: `Space` play/pause, `Delete`, `Ctrl+S`, `Ctrl+O`, `F`, `G` (сетка), `C` (коллайдеры).
@@ -286,7 +286,7 @@ platform.PollEvents
 **Фактический результат этапа 3**
 
 - `engine/scene` сохраняет и загружает JSON v2 с версией, `bounds`, `next_id`, стабильными ID и всеми полями объекта; legacy-массив читается без потерь.
-- `Save`/`Load` в тулбаре и `Ctrl+S`/`Ctrl+O` работают с `engine/saves/first.txt`.
+- `Save`/`Load` в тулбаре и `Ctrl+S`/`Ctrl+O` работают с файлом сцены в `engine/saves`.
 - `physics2d` содержит AABB-body, MTV и импульсное разрешение; solid-объекты сталкиваются в `World.Update`, состояние `solid` сохраняется в сцене.
 - Во вьюпорте видны сетка, оси, рамка выделения и зелёные обводки коллайдеров; `G`/`C` переключают их.
 - `F` вписывает выделенный объект или весь `World.Bounds`; `Space` переключает Play/Pause, `Delete` удаляет выбранное в редакторе.
@@ -327,6 +327,7 @@ platform.PollEvents
 - [x] Standalone-плеер `cmd/player`: загрузка сцены, HUD, пауза/рестарт, скриншоты; демо-уровень вынесен в `engine/demo`.
 - [x] Вкладки инспектора Object/Sprite/Game и панели Assets Files/Tiles/Prefabs/Scenes: плотные панели разведены.
 - [x] Состояние редактора между запусками: вкладки, сетка, докинг, атлас/слой, `ScenePath` (`engine/editor_state.json`).
+- [x] Сборка standalone-плеера: `scripts/build-player.ps1` → `dist/player` (exe, assets, `demo.json`); ассеты ищутся рядом с exe.
 - [x] Документация управления: [`docs/EDITOR.md`](EDITOR.md), [`docs/PLAYER.md`](PLAYER.md).
 - [x] Основа текстового конвейера: атлас 1:1, Open Sans + JetBrains Mono 16 px, целые квады,
   `NEAREST`, `fonts.Manager`; осталось — плотность виджетов и DPI: [`docs/FONT_PLAN.md`](FONT_PLAN.md).

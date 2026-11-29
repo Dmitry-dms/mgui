@@ -80,7 +80,7 @@ func main() {
 	}
 
 	uiCtx := ui.NewContext(front)
-	mgr, def, err := desktop.LoadFonts(front, baseScale*contentScale(), *fontSize)
+	mgr, def, err := desktop.LoadFonts(front, baseScale*contentScale(), *fontSize, "engine/assets")
 	if err != nil {
 		panic(err)
 	}

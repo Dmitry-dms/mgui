@@ -30,6 +30,7 @@ import (
 
 var (
 	scenePath  = flag.String("scene", "", "scene JSON or legacy txt to play (empty = built-in demo)")
+	assetsFlag = flag.String("assets", "", "asset root (default: engine/assets or <exe>/assets)")
 	screenshot = flag.String("screenshot", "", "render a few frames, save a PNG and exit")
 	frames     = flag.Int("frames", 90, "frames to render before the screenshot")
 	width      = flag.Int("width", 1280, "window width")
@@ -45,6 +46,7 @@ func init() {
 
 func main() {
 	flag.Parse()
+	assetsDir := resolveAssetsDir(*assetsFlag)
 
 	if err := platformglfw.Init(); err != nil {
 		panic(err)
@@ -85,7 +87,7 @@ func main() {
 	}
 
 	uiCtx := ui.NewContext(front)
-	mgr, def, err := desktop.LoadFonts(front, baseScale*contentScale(), *fontSize)
+	mgr, def, err := desktop.LoadFonts(front, baseScale*contentScale(), *fontSize, assetsDir)
 	if err != nil {
 		panic(err)
 	}
@@ -115,7 +117,7 @@ func main() {
 	style.FontScale = 1
 	uiCtx.PushStyle(style)
 
-	store := assets.New("engine/assets", func(path string) (render.Texture, error) {
+	store := assets.New(assetsDir, func(path string) (render.Texture, error) {
 		f, err := os.Open(path)
 		if err != nil {
 			return render.Texture{}, err
@@ -239,6 +241,28 @@ func main() {
 
 	win.SetTitle("MGUI Player - " + title)
 	application.Run()
+}
+
+// resolveAssetsDir finds the asset root. In development it is engine/assets
+// relative to the working directory; a distributed build keeps assets next to
+// the executable.
+func resolveAssetsDir(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	candidates := []string{"engine/assets"}
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(dir, "engine", "assets"),
+			filepath.Join(dir, "assets"))
+	}
+	for _, candidate := range candidates {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return "engine/assets"
 }
 
 // targetSize picks a framebuffer that matches the scene bounds so world units

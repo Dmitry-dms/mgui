@@ -223,7 +223,7 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		ShowGrid:      true,
 		GridStep:      64,
 		ShowColliders: true,
-		ScenePath:     "engine/saves/first.txt",
+		ScenePath:     "engine/saves/demo.json",
 		StatePath:     DefaultStatePath,
 		SceneDir:      "engine/saves",
 		PrefabDir:     "engine/prefabs",
