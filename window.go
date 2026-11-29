@@ -1745,7 +1745,9 @@ func (c *UiContext) hoverBehavior(wnd *Window, rect utils.Rect) bool {
 			focusedWidgSpace = true
 		}
 	}
-	return c.ActiveWindow == wnd && inRect && inWindow && !focusedWidgSpace
+	// Hover follows the topmost window under the pointer, not only the window
+	// that was clicked last; clicking still controls focus and raising.
+	return c.HoveredWindow == wnd && inRect && inWindow && !focusedWidgSpace
 }
 
 func (c *UiContext) TreeNode(id string, msg string, widgFunc func()) bool {
@@ -1977,7 +1979,13 @@ func (c *UiContext) drawButtonLabel(id, label string, x, y, w, h float32, buffer
 func (wnd *Window) addCursor(width, height float32) {
 	row, ok := wnd.currentWidgetSpace.getCurrentRow()
 	if !ok {
-		wnd.currentWidgetSpace.cursorY += height
+		ws := wnd.currentWidgetSpace
+		ws.cursorY += height
+		spacing := ws.ctx.CurrentStyle.VerticalSpacing
+		if height > 0 && spacing > 0 {
+			ws.cursorY += spacing
+			ws.AddVirtualHeight(spacing)
+		}
 	} else {
 		if row.RequireColumn {
 			step := height + row.ItemSpacing

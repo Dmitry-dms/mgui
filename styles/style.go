@@ -39,6 +39,8 @@ type Style struct {
 	// ControlPadding is the inner padding of buttons and single-line fields.
 	// Control heights are derived from the font line height plus Top+Bottom.
 	ControlPadding Padding
+	// VerticalSpacing is the gap between stacked widgets and rows.
+	VerticalSpacing float32
 
 	//slider
 	SliderColor    [4]float32
@@ -86,6 +88,7 @@ var (
 			Right:  10,
 			Bottom: 3,
 		},
+		VerticalSpacing:       4,
 		SliderColor:           [4]float32{231, 240, 162, 0.8},
 		SliderBtnColor:        [4]float32{0, 0, 0, 1},
 		SliderHeight:          10,

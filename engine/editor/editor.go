@@ -2186,7 +2186,6 @@ func (e *Editor) drawHierarchyNode(c *ui.UiContext, obj *scene.GameObject, depth
 			}
 		}
 	}, ui.RowGap(4))
-	c.VSpace(fmt.Sprintf("hierarchy-gap-%d", obj.ID), 2)
 
 	shown := 1
 	expanded := !e.collapsed[obj.ID] || filter != ""
@@ -3563,7 +3562,6 @@ func (e *Editor) drawAssetFiles(c *ui.UiContext, contentW float32) {
 				}
 			}
 		}, ui.RowGap(8))
-		c.VSpace(fmt.Sprintf("assets-gap-%d", start), 4)
 	}
 	if len(keys) == 0 {
 		c.Text("assets-empty", "No assets", ui.DefaultTextFlag)
@@ -3834,7 +3832,6 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 				}
 			}
 		}, ui.RowGap(4))
-		c.VSpace(fmt.Sprintf("tiles-row-gap-%d", start), 2)
 	}
 }
 

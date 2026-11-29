@@ -162,6 +162,23 @@ func TestNewFrameClearsSelectionOnPress(t *testing.T) {
 	}
 }
 
+func TestHoverUsesTopmostWindowWithoutClick(t *testing.T) {
+	c := NewContext(stubRenderer{})
+	a := c.NewWindow(0, 0, 100, 100)
+	b := c.NewWindow(0, 0, 100, 100)
+	c.ActiveWindow = a
+	c.HoveredWindow = b
+	c.io.MousePos = utils.Vec2{X: 10, Y: 10}
+	rect := utils.NewRect(0, 0, 100, 100)
+
+	if !c.hoverBehavior(b, rect) {
+		t.Fatal("hover must follow the topmost window without clicking it")
+	}
+	if c.hoverBehavior(a, rect) {
+		t.Fatal("a covered window must not report hover")
+	}
+}
+
 func TestDragStartedInSelectableText(t *testing.T) {
 	c := NewContext(stubRenderer{})
 	wnd := &Window{selectableRects: []utils.Rect{utils.NewRect(10, 20, 100, 30)}}

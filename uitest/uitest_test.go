@@ -808,6 +808,31 @@ func TestOverlayRectDrawsAboveFrame(t *testing.T) {
 	}
 }
 
+func TestVerticalSpacingBetweenWidgets(t *testing.T) {
+	h := newHarness(t)
+	pinWindow(h.Ctx)
+	open := true
+	h.Frame(func(c *ui.UiContext) {
+		c.BeginWindow("test", &open)
+		c.Text("first", "first", ui.DefaultTextFlag)
+		c.Text("second", "second", ui.DefaultTextFlag)
+		c.EndWindow()
+	})
+	first, ok := h.Ctx.GetWidget("first")
+	if !ok {
+		t.Fatal("first text is missing")
+	}
+	second, ok := h.Ctx.GetWidget("second")
+	if !ok {
+		t.Fatal("second text is missing")
+	}
+	a := first.BoundingBox()
+	b := second.BoundingBox()
+	if gap := b[1] - (a[1] + a[3]); gap < 3 {
+		t.Fatalf("vertical gap = %v, want at least 3px", gap)
+	}
+}
+
 func TestWindowMovesOnlyFromTitleBar(t *testing.T) {
 	h := newHarness(t)
 	pinWindow(h.Ctx)
