@@ -123,6 +123,9 @@ type Editor struct {
 	openViewport  bool
 	openInspector bool
 	openAssets    bool
+	// AssetsTab selects the Assets panel section: 0 files, 1 tiles,
+	// 2 prefabs, 3 scenes.
+	AssetsTab int
 }
 
 type gizmoMode int
@@ -3446,6 +3449,45 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	c.BeginWindow("Assets", &e.openAssets)
 	heading(c, "assets-title", "Assets")
 	rowH := c.ControlHeight()
+	c.Row("assets-tabs-main", widgets.NoAlign, func() {
+		e.assetTab(c, "assets-tab-files", "Files", 0)
+		e.assetTab(c, "assets-tab-tiles", "Tiles", 1)
+	}, ui.RowGap(6))
+	c.Row("assets-tabs-extra", widgets.NoAlign, func() {
+		e.assetTab(c, "assets-tab-prefabs", "Prefabs", 2)
+		e.assetTab(c, "assets-tab-scenes", "Scenes", 3)
+	}, ui.RowGap(6))
+	_, _, contentW, _ := c.ContentRect()
+
+	switch e.AssetsTab {
+	case 1:
+		e.drawTilesPanel(c, contentW)
+	case 2:
+		e.drawPrefabsPanel(c, rowH)
+	case 3:
+		e.drawScenesPanel(c, rowH)
+	default:
+		e.drawAssetFiles(c, contentW)
+	}
+	e.finishAssetDrag(c)
+	c.EndWindow()
+}
+
+// assetTab draws one Assets tab button and switches the section.
+func (e *Editor) assetTab(c *ui.UiContext, id, label string, index int) {
+	opts := []ui.WidgetOption{
+		ui.Label(label),
+		ui.Size(c.ControlWidth(label)+6, c.ControlHeight()),
+	}
+	if e.AssetsTab == index {
+		opts = append(opts, ui.Color(inspectorTabColor))
+	}
+	if c.Button(id, opts...) {
+		e.AssetsTab = index
+	}
+}
+
+func (e *Editor) drawAssetFiles(c *ui.UiContext, contentW float32) {
 	c.Row("assets-tools", widgets.NoAlign, func() {
 		if textButton(c, "assets-rescan", "Rescan") {
 			e.rescanAssets()
@@ -3460,7 +3502,6 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	if e.Store != nil {
 		keys = e.Store.Keys()
 	}
-	_, _, contentW, _ := c.ContentRect()
 	columns := int((contentW + 8) / 72)
 	if columns < 1 {
 		columns = 1
@@ -3493,11 +3534,9 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	if len(keys) == 0 {
 		c.Text("assets-empty", "No assets", ui.DefaultTextFlag)
 	}
+}
 
-	e.drawTilesPanel(c, contentW)
-
-	c.VSpace("assets-prefabs-gap", 8)
-	heading(c, "prefabs-title", "Prefabs")
+func (e *Editor) drawPrefabsPanel(c *ui.UiContext, rowH float32) {
 	c.TextInput("prefab-name", 260, 0, &e.prefabName)
 	c.Row("prefab-tools", widgets.NoAlign, func() {
 		if textButton(c, "prefab-save", "Save sel") {
@@ -3517,9 +3556,9 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	if len(e.prefabs) == 0 {
 		c.Text("prefabs-empty", "No prefabs", ui.DefaultTextFlag)
 	}
+}
 
-	c.VSpace("assets-scenes-gap", 8)
-	heading(c, "scenes-title", "Scenes")
+func (e *Editor) drawScenesPanel(c *ui.UiContext, rowH float32) {
 	c.Row("scene-tools", widgets.NoAlign, func() {
 		if textButton(c, "scene-new", "New") {
 			e.RequestNew()
@@ -3544,30 +3583,33 @@ func (e *Editor) drawAssets(c *ui.UiContext) {
 	if len(e.sceneFiles) == 0 {
 		c.Text("scenes-empty", "No scene files", ui.DefaultTextFlag)
 	}
-
-	io := c.GetIo()
-	if e.dragAsset != "" && io.MouseReleased[0] {
-		key := e.dragAsset
-		e.dragAsset = ""
-		moved := e.dragStart.Sub(mgl32.Vec2{io.MousePos.X, io.MousePos.Y}).LenSqr() > 25
-		if e.viewportRect[2] > 0 && pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
-			tw, th := e.Target.Size()
-			sx := float32(tw) / e.viewportRect[2]
-			sy := float32(th) / e.viewportRect[3]
-			mx := (io.MousePos.X - e.viewportRect[0]) * sx
-			my := (io.MousePos.Y - e.viewportRect[1]) * sy
-			e.spawnAt(key, e.Camera.ScreenToWorld(mx, my, tw, th))
-		} else if !moved {
-			e.spawn(key)
-		}
-	}
-	c.EndWindow()
 }
 
-// drawTilesPanel is the tile palette and tilemap controls in the Assets panel.
+// finishAssetDrag spawns an asset when a drag started in the Files tab ends.
+func (e *Editor) finishAssetDrag(c *ui.UiContext) {
+	io := c.GetIo()
+	if e.dragAsset == "" || !io.MouseReleased[0] {
+		return
+	}
+	key := e.dragAsset
+	e.dragAsset = ""
+	moved := e.dragStart.Sub(mgl32.Vec2{io.MousePos.X, io.MousePos.Y}).LenSqr() > 25
+	if e.viewportRect[2] > 0 && pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
+		tw, th := e.Target.Size()
+		sx := float32(tw) / e.viewportRect[2]
+		sy := float32(th) / e.viewportRect[3]
+		mx := (io.MousePos.X - e.viewportRect[0]) * sx
+		my := (io.MousePos.Y - e.viewportRect[1]) * sy
+		e.spawnAt(key, e.Camera.ScreenToWorld(mx, my, tw, th))
+		return
+	}
+	if !moved {
+		e.spawn(key)
+	}
+}
+
+// drawTilesPanel is the tile palette and tilemap controls in the Tiles tab.
 func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
-	c.VSpace("assets-tiles-gap", 8)
-	heading(c, "tiles-title", "Tiles")
 	if e.World == nil {
 		return
 	}
@@ -3645,9 +3687,6 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			c.Text("tiles-mode-hint", "or T", ui.DefaultTextFlag)
 		}
 	}, ui.RowGap(6))
-	if !e.TileMode {
-		return
-	}
 	c.Row("tiles-actions", widgets.VerticalAlign, func() {
 		if textButton(c, "tiles-clear", "Clear") {
 			e.ClearTilemap()
