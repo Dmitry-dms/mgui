@@ -259,6 +259,21 @@ func (s *Session) grounded(p *scene.GameObject) bool {
 		if tm == nil || !tm.Solid || tm.TileW <= 0 || tm.TileH <= 0 {
 			continue
 		}
+		if tm.Slope != 0 {
+			centerX := (pMin.X() + pMax.X()) / 2
+			col := int(math.Floor(float64((centerX - tm.X) / float32(tm.TileW))))
+			if col < 0 || col >= tm.Cols {
+				continue
+			}
+			row := int(math.Floor(float64((bottom - eps - tm.Y) / float32(tm.TileH))))
+			for r := row; r <= row+1; r++ {
+				if surface, ok := tm.SlopeSurfaceAt(col, r, centerX); ok &&
+					math.Abs(float64(surface-bottom)) <= 2 {
+					return true
+				}
+			}
+			continue
+		}
 		row := int(math.Floor(float64((bottom - eps - tm.Y) / float32(tm.TileH))))
 		if row < 0 || row >= tm.Rows {
 			continue

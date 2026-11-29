@@ -23,6 +23,10 @@ type Tilemap struct {
 	Solid bool `json:"solid,omitempty"`
 	// OneWay makes a solid layer collide only from above, like a platform.
 	OneWay bool `json:"one_way,omitempty"`
+	// Slope makes the layer a 45-degree slope surface: 1 rises to the right,
+	// -1 rises to the left. Slope tiles collide only from above and are drawn
+	// as triangles.
+	Slope int `json:"slope,omitempty"`
 	// Locked prevents painting, clearing and removing the layer. Its visual
 	// and collision properties stay editable.
 	Locked bool `json:"locked,omitempty"`
@@ -126,6 +130,26 @@ func (t *Tilemap) AtlasUV(tile int) [4]float32 {
 	vTop := float32(row) / float32(t.AtlasRows)
 	vBottom := float32(row+1) / float32(t.AtlasRows)
 	return [4]float32{u0, vBottom, u1, vTop}
+}
+
+// SlopeSurfaceAt returns the world Y of a 45-degree slope tile at world x.
+// It reports false when the cell is empty or the layer is not a slope.
+func (t *Tilemap) SlopeSurfaceAt(col, row int, x float32) (float32, bool) {
+	if t == nil || t.Slope == 0 || t.TileW <= 0 || t.TileH <= 0 ||
+		!t.InBounds(col, row) || t.TileAt(col, row) < 0 {
+		return 0, false
+	}
+	base := t.Y + float32(row*t.TileH)
+	local := (x - (t.X + float32(col*t.TileW))) / float32(t.TileW)
+	if local < 0 {
+		local = 0
+	} else if local > 1 {
+		local = 1
+	}
+	if t.Slope > 0 {
+		return base + local*float32(t.TileH), true
+	}
+	return base + (1-local)*float32(t.TileH), true
 }
 
 // Autotile3x3 selects a tile from a 3x3 border block whose center is center.

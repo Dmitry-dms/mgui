@@ -315,6 +315,25 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 				min, size := tm.CellRect(col, row)
 				max := min.Add(size)
 				base := uint32(len(vertices) / 8)
+				if tm.Slope != 0 {
+					// A sheared quad: diagonal top edge, full tile of thickness
+					// below it, so adjacent slope tiles form a solid ramp.
+					leftTop, rightTop := min.Y(), max.Y()
+					if tm.Slope < 0 {
+						leftTop, rightTop = max.Y(), min.Y()
+					}
+					leftBottom := leftTop - float32(tm.TileH)
+					rightBottom := rightTop - float32(tm.TileH)
+					vertices = append(vertices,
+						min.X(), leftBottom, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
+						max.X(), rightBottom, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],
+						max.X(), rightTop, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[3],
+						min.X(), leftTop, clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[3],
+					)
+					indices = append(indices, base, base+1, base+2, base, base+2, base+3)
+					batches[len(batches)-1].indexCount += 6
+					continue
+				}
 				vertices = append(vertices,
 					min.X(), min.Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
 					max.X(), min.Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],

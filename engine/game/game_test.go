@@ -177,6 +177,30 @@ func TestGroundedOnSolidTilemap(t *testing.T) {
 	}
 }
 
+func TestPlayerWalksUpSlope(t *testing.T) {
+	w := scene.NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+	tm := scene.NewTilemap("atlas", 16, 16, 8, 8, 4, 4)
+	tm.Solid = true
+	tm.Slope = 1
+	for i := 0; i < 4; i++ {
+		tm.SetTile(1+i, i, 0)
+	}
+	w.SetTilemap(tm)
+	p := scene.NewGameObject("player", mgl32.Vec2{0, 0}, mgl32.Vec2{16, 16})
+	p.Player, p.Solid, p.Gravity = true, true, true
+	w.Add(p)
+
+	s := New(w, render2d.NewCamera(), 800, 450)
+	for i := 0; i < 12; i++ {
+		s.Update(1.0/60, Input{Move: 1})
+	}
+	if p.Transform.Position.Y() < 15 {
+		t.Fatalf("player Y = %v, want it to climb the slope", p.Transform.Position.Y())
+	}
+}
+
 func TestSessionCountsCoins(t *testing.T) {
 	w, _ := testWorld()
 	for i := 0; i < 3; i++ {

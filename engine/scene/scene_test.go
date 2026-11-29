@@ -405,6 +405,81 @@ func TestSolidTilemapInSecondLayerStopsBody(t *testing.T) {
 	}
 }
 
+func TestSlopeSurfaceAt(t *testing.T) {
+	tm := NewTilemap("atlas", 16, 16, 4, 4, 4, 4)
+	tm.Slope = 1
+	tm.SetTile(0, 0, 0)
+	cases := []struct {
+		x    float32
+		want float32
+	}{
+		{0, 0}, {8, 8}, {16, 16},
+	}
+	for _, tc := range cases {
+		got, ok := tm.SlopeSurfaceAt(0, 0, tc.x)
+		if !ok || math.Abs(float64(got-tc.want)) > 0.01 {
+			t.Fatalf("right slope at %v = %v, %v; want %v", tc.x, got, ok, tc.want)
+		}
+	}
+	tm.Slope = -1
+	for _, tc := range cases {
+		got, ok := tm.SlopeSurfaceAt(0, 0, tc.x)
+		want := 16 - tc.want
+		if !ok || math.Abs(float64(got-want)) > 0.01 {
+			t.Fatalf("left slope at %v = %v, %v; want %v", tc.x, got, ok, want)
+		}
+	}
+	if _, ok := tm.SlopeSurfaceAt(3, 3, 8); ok {
+		t.Fatal("empty slope cell reported a surface")
+	}
+}
+
+func TestSlopeLayerLandsBox(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+	tm := NewTilemap("atlas", 16, 16, 4, 4, 4, 4)
+	tm.Solid = true
+	tm.Slope = 1
+	for i := 0; i < 4; i++ {
+		tm.SetTile(i, i, 0)
+	}
+	w.SetTilemap(tm)
+
+	box := NewGameObject("box", mgl32.Vec2{20, 300}, mgl32.Vec2{8, 8})
+	box.Solid, box.Gravity = true, true
+	w.Add(box)
+	for i := 0; i < 300; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if got := box.Transform.Position.Y(); math.Abs(float64(got-24)) > 1 {
+		t.Fatalf("box Y = %v, want it resting on the slope at 24", got)
+	}
+}
+
+func TestSlopeLayerPassesFromBelow(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	tm := NewTilemap("atlas", 16, 16, 4, 4, 4, 4)
+	tm.Solid = true
+	tm.Slope = 1
+	for i := 0; i < 4; i++ {
+		tm.SetTile(i, i, 0)
+	}
+	w.SetTilemap(tm)
+
+	box := NewGameObject("box", mgl32.Vec2{20, -40}, mgl32.Vec2{8, 8})
+	box.Solid = true
+	box.Velocity = mgl32.Vec2{0, 400}
+	w.Add(box)
+	for i := 0; i < 30; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if box.Transform.Position.Y() <= 40 {
+		t.Fatalf("box Y = %v, want it to pass through the slope from below", box.Transform.Position.Y())
+	}
+}
+
 func TestOneWayTilemapLayer(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)

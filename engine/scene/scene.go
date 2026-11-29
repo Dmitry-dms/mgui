@@ -595,6 +595,7 @@ func (w *World) Update(dt float32) {
 	}
 	w.resolveCollisions(prevBottoms)
 	w.resolveTilemap(prevBottoms)
+	w.resolveSlopes(prevBottoms)
 }
 
 // resolveCollisions separates overlapping solid AABBs and reflects their
@@ -686,8 +687,70 @@ func (w *World) resolveTilemap(prevBottoms map[*GameObject]float32) {
 	}
 }
 
+// resolveSlopes keeps solid dynamic objects on 45-degree slope layers. Slopes
+// are one-way: only objects falling onto or walking along the surface are
+// snapped; moving up passes through.
+func (w *World) resolveSlopes(prevBottoms map[*GameObject]float32) {
+	for _, obj := range w.objects {
+		if obj.Static || !obj.Solid || obj.Velocity.Y() > 0 {
+			continue
+		}
+		objMin, objMax := obj.ColliderRect()
+		if objMax.X() <= objMin.X() || objMax.Y() <= objMin.Y() {
+			continue
+		}
+		centerX := (objMin.X() + objMax.X()) / 2
+		prev, ok := prevBottoms[obj]
+		if !ok {
+			prev = objMin.Y()
+		}
+		best := float32(math.Inf(-1))
+		found := false
+		for _, tm := range w.Tilemaps {
+			if tm == nil || !tm.Solid || tm.Slope == 0 || tm.TileW <= 0 || tm.TileH <= 0 {
+				continue
+			}
+			col := int(math.Floor(float64((centerX - tm.X) / float32(tm.TileW))))
+			if col < 0 || col >= tm.Cols {
+				continue
+			}
+			firstRow := int(math.Floor(float64((objMin.Y() - tm.Y) / float32(tm.TileH))))
+			lastRow := int(math.Floor(float64((objMax.Y() - tm.Y - 0.001) / float32(tm.TileH))))
+			if firstRow < 0 {
+				firstRow = 0
+			}
+			if lastRow >= tm.Rows {
+				lastRow = tm.Rows - 1
+			}
+			for row := firstRow; row <= lastRow; row++ {
+				surface, has := tm.SlopeSurfaceAt(col, row, centerX)
+				if !has || objMin.Y() > surface+0.001 {
+					continue
+				}
+				// Allow a step up of at most one tile while walking; ignore
+				// objects that are deep below the surface.
+				if prev < surface-float32(tm.TileH)-1 {
+					continue
+				}
+				if surface > best {
+					best = surface
+					found = true
+				}
+			}
+		}
+		if !found {
+			continue
+		}
+		obj.Transform.Position[1] += best - objMin.Y()
+		if obj.Velocity.Y() < 0 {
+			obj.Velocity[1] = 0
+		}
+	}
+}
+
 func (w *World) resolveTilemapLayer(tm *Tilemap, prevBottoms map[*GameObject]float32) {
-	if tm == nil || !tm.Solid || tm.TileW <= 0 || tm.TileH <= 0 || tm.Cols <= 0 || tm.Rows <= 0 {
+	if tm == nil || !tm.Solid || tm.Slope != 0 ||
+		tm.TileW <= 0 || tm.TileH <= 0 || tm.Cols <= 0 || tm.Rows <= 0 {
 		return
 	}
 	for _, obj := range w.objects {

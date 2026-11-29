@@ -841,6 +841,21 @@ func TestTilemapCreatePaintAndRemove(t *testing.T) {
 	}
 }
 
+func TestTilemapSlopeCycle(t *testing.T) {
+	e := newTestEditor(t)
+	tm := scene.NewTilemap("decorations", 16, 16, 4, 4, 7, 12)
+	e.World.SetTilemap(tm)
+	if !e.CycleTilemapSlope() || tm.Slope != 1 || !tm.Solid {
+		t.Fatalf("slope = %d solid = %v, want 1/true", tm.Slope, tm.Solid)
+	}
+	if !e.CycleTilemapSlope() || tm.Slope != -1 {
+		t.Fatalf("slope = %d, want -1", tm.Slope)
+	}
+	if !e.CycleTilemapSlope() || tm.Slope != 0 {
+		t.Fatalf("slope = %d, want 0", tm.Slope)
+	}
+}
+
 func TestTileLayerOrderAndLock(t *testing.T) {
 	e := newTestEditor(t)
 	a := scene.NewTilemap("a", 16, 16, 4, 4, 7, 12)

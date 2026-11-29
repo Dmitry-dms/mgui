@@ -41,8 +41,8 @@ func TestWorldHasPlayableContent(t *testing.T) {
 	if player.Animation.Run.Count == 0 {
 		t.Fatalf("player run clip is empty: %+v", player.Animation.Run)
 	}
-	if len(w.Tilemaps) != 3 {
-		t.Fatalf("demo tile layers = %d, want 3", len(w.Tilemaps))
+	if len(w.Tilemaps) != 4 {
+		t.Fatalf("demo tile layers = %d, want 4", len(w.Tilemaps))
 	}
 	back := w.Tilemaps[0]
 	if back == nil || back.Solid || !back.Locked || back.TileAt(0, 26) < 0 || back.TileAt(49, 27) < 0 {
@@ -69,6 +69,15 @@ func TestWorldHasPlayableContent(t *testing.T) {
 	}
 	if got := platforms.TileAt(41, 13); got != 64 {
 		t.Fatalf("platform top edge = %d, want 64", got)
+	}
+	slopes := w.Tilemaps[3]
+	if slopes == nil || !slopes.Solid || slopes.Slope != 1 {
+		t.Fatalf("slope layer = %+v", slopes)
+	}
+	for i := 0; i < 4; i++ {
+		if got := slopes.TileAt(10+i, 2+i); got < 0 {
+			t.Fatalf("slope tile %d is empty", i)
+		}
 	}
 }
 

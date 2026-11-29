@@ -298,7 +298,9 @@ func (e *Editor) RenderGame() {
 		for _, tm := range world.Tilemaps {
 			if tm != nil && tm.Solid {
 				clr := colliderColor
-				if tm.OneWay {
+				if tm.Slope != 0 {
+					clr = slopeColor
+				} else if tm.OneWay {
 					clr = oneWayColor
 				}
 				min, max := tm.WorldBounds()
@@ -2034,6 +2036,7 @@ var (
 	handleColor             = mgl32.Vec4{1, 0.88, 0.42, 1}
 	colliderColor           = mgl32.Vec4{0.20, 0.80, 0.45, 0.9}
 	oneWayColor             = mgl32.Vec4{1.00, 0.78, 0.25, 0.9}
+	slopeColor              = mgl32.Vec4{0.35, 0.85, 1.00, 0.9}
 	marqueeColor            = mgl32.Vec4{0.75, 0.85, 1, 1}
 	marqueeFillColor        = mgl32.Vec4{0.35, 0.55, 0.95, 0.18}
 	hierarchySelectedColor  = mgl32.Vec4{210, 140, 50, 1}
@@ -2904,6 +2907,35 @@ func (e *Editor) retileAutoBlock(tm *scene.Tilemap, cell [2]int, center int, inc
 	}
 }
 
+// CycleTilemapSlope switches the active layer between flat, slope-right and
+// slope-left. Slopes are solid and collide only from above.
+func (e *Editor) CycleTilemapSlope() bool {
+	tm := e.activeTilemap()
+	if e.Runtime != nil || tm == nil {
+		return false
+	}
+	switch tm.Slope {
+	case 0:
+		tm.Slope = 1
+	case 1:
+		tm.Slope = -1
+	default:
+		tm.Slope = 0
+	}
+	if tm.Slope != 0 {
+		tm.Solid = true
+	}
+	switch tm.Slope {
+	case 1:
+		e.Status = "slope: rises right"
+	case -1:
+		e.Status = "slope: rises left"
+	default:
+		e.Status = "slope off"
+	}
+	return true
+}
+
 // ToggleTilemapOneWay flips the one-way flag of the active tile layer.
 func (e *Editor) ToggleTilemapOneWay() bool {
 	tm := e.activeTilemap()
@@ -3680,6 +3712,15 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		if textButton(c, "tiles-oneway", oneWay) {
 			e.ToggleTilemapOneWay()
 		}
+		slope := "Slope: off"
+		if tm.Slope > 0 {
+			slope = "Slope: right"
+		} else if tm.Slope < 0 {
+			slope = "Slope: left"
+		}
+		if textButton(c, "tiles-slope", slope) {
+			e.CycleTilemapSlope()
+		}
 		if !e.TileMode {
 			if textButton(c, "tiles-open-btn", "Edit") {
 				e.ToggleTileMode()
@@ -3687,6 +3728,9 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			c.Text("tiles-mode-hint", "or T", ui.DefaultTextFlag)
 		}
 	}, ui.RowGap(6))
+	if tm.Slope != 0 {
+		c.Text("tiles-slope-hint", "45 deg slope, collides from above", ui.DefaultTextFlag)
+	}
 	c.Row("tiles-actions", widgets.VerticalAlign, func() {
 		if textButton(c, "tiles-clear", "Clear") {
 			e.ClearTilemap()

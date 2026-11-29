@@ -143,7 +143,14 @@ func NewWorld() *scene.World {
 			platforms.Autotile3x3At(col, row, autoCenter)
 		}
 	}
-	world.Tilemaps = []*scene.Tilemap{back, tiles, platforms}
+	// Layer 3 is a 45-degree green ramp rising to the right from the floor.
+	slopes := scene.NewTilemap("decorations", 16, 16, 50, 28, 7, 12)
+	slopes.Solid = true
+	slopes.Slope = 1
+	for i := 0; i < 4; i++ {
+		slopes.SetTile(10+i, 2+i, 36)
+	}
+	world.Tilemaps = []*scene.Tilemap{back, tiles, platforms, slopes}
 
 	return world
 }
