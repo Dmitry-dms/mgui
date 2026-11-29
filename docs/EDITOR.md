@@ -4,6 +4,21 @@
 Inspector, Assets. Игровая сцена рисуется в sRGB FBO и показывается во
 вьюпорте через `c.ImageAspect` с letterbox.
 
+## Запуск
+
+```powershell
+# уровень Sunny Land по умолчанию
+go run ./cmd/editor
+
+# конкретная сцена
+go run ./cmd/editor -scene engine/saves/platformer.json
+go run ./cmd/editor -scene engine/saves/demo.json
+```
+
+По умолчанию открывается `engine/saves/platformer.json`; при сохранении
+редактор пишет именно в этот файл. Старое демо с Марио доступно через
+`-scene` или вкладку **Scenes** в Assets.
+
 ## Докинг панелей
 
 По умолчанию панели пристыкованы:

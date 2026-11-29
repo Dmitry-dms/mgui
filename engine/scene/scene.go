@@ -803,7 +803,11 @@ func (w *World) resolveTilemapLayer(tm *Tilemap, prevBottoms map[*GameObject]flo
 					if !ok {
 						prev = objMin.Y()
 					}
-					if obj.Velocity.Y() > 0 || prev < runMin.Y()-1 {
+					// The previous bottom must have been at or above this
+					// run's top edge. Using the bottom edge lets a player
+					// standing below a thick platform collide with its lower
+					// rows, turning one-way layers into walls.
+					if obj.Velocity.Y() > 0 || prev < runMin.Y()+runSize.Y()-1 {
 						continue
 					}
 				}

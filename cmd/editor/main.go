@@ -16,6 +16,7 @@ import (
 	"github.com/Dmitry-dms/mgui/engine/demo"
 	"github.com/Dmitry-dms/mgui/engine/editor"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
+	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/fonts"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/styles"
@@ -23,6 +24,7 @@ import (
 )
 
 var (
+	scenePath  = flag.String("scene", "", "scene JSON to open (empty = built-in Sunny Land level)")
 	screenshot = flag.String("screenshot", "", "render a few frames, save a PNG and exit")
 	frames     = flag.Int("frames", 5, "frames to render before the screenshot")
 	width      = flag.Int("width", 1600, "window width")
@@ -122,16 +124,27 @@ func main() {
 		if err != nil {
 			return render.Texture{}, err
 		}
-		return front.TextureFromImage(img, render.ColorSpaceSRGB), nil
+		return front.TextureFromImageFilter(img, render.ColorSpaceSRGB, render.FilterNearest), nil
 	})
-	for _, asset := range demo.Assets() {
-		if err := store.Load(asset.Key, asset.Path); err != nil {
-			panic(err)
+	if _, err := store.LoadDir("images"); err != nil {
+		// A trimmed build may only ship the built-in textures.
+		for _, asset := range demo.Assets() {
+			if err := store.Load(asset.Key, asset.Path); err != nil {
+				panic(err)
+			}
 		}
 	}
 
-	world := demo.NewWorld()
-	obj := world.Objects()[0]
+	world := demo.NewSunnyLandWorld()
+	sceneFile := "engine/saves/platformer.json"
+	if *scenePath != "" {
+		loaded, err := scene.Load(*scenePath)
+		if err != nil {
+			panic(err)
+		}
+		world = loaded
+		sceneFile = *scenePath
+	}
 
 	gfx, err := render2d.NewRenderer()
 	if err != nil {
@@ -147,11 +160,14 @@ func main() {
 	camera := render2d.NewCamera()
 
 	ed := editor.New(world, store, target, camera, gfx)
+	ed.ScenePath = sceneFile
 	if *screenshot == "" {
 		// Screenshot mode must not depend on (or overwrite) local UI state.
 		ed.LoadState()
+		// The world was built or opened above; keep the matching save path.
+		ed.ScenePath = sceneFile
 	}
-	ed.Select(obj)
+	ed.Select(firstPlayer(world))
 	ed.SetPlaying(*play)
 	ed.SetupWindows(uiCtx)
 
@@ -221,4 +237,22 @@ func main() {
 		}
 	}
 	application.Run()
+}
+
+// firstPlayer returns the playable character, or the first object when the
+// scene has none.
+func firstPlayer(world *scene.World) *scene.GameObject {
+	if world == nil {
+		return nil
+	}
+	objects := world.Objects()
+	for _, obj := range objects {
+		if obj.Player {
+			return obj
+		}
+	}
+	if len(objects) > 0 {
+		return objects[0]
+	}
+	return nil
 }

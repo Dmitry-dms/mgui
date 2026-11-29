@@ -526,6 +526,45 @@ func TestOneWayTilemapLayer(t *testing.T) {
 	}
 }
 
+func TestOneWayMultiRowPassesFromSideAndBelow(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	tm := NewTilemap("atlas", 16, 16, 10, 3, 4, 4)
+	tm.Y = 100
+	tm.Solid = true
+	tm.OneWay = true
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 10; col++ {
+			tm.SetTile(col, row, 0)
+		}
+	}
+	w.SetTilemap(tm)
+
+	// The box is level with the platform's lower rows: it must slide through.
+	side := NewGameObject("side", engmath.Vec2{20, 120}, engmath.Vec2{20, 20})
+	side.Solid = true
+	side.Velocity = engmath.Vec2{200, 0}
+	w.Add(side)
+	for i := 0; i < 20; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if side.Transform.Position.X() < 60 {
+		t.Fatalf("side X = %v, want it to pass through the 3-row one-way layer", side.Transform.Position.X())
+	}
+
+	// A mover from below must pass through as well.
+	up := NewGameObject("up", engmath.Vec2{200, 60}, engmath.Vec2{20, 20})
+	up.Solid = true
+	up.Velocity = engmath.Vec2{0, 300}
+	w.Add(up)
+	for i := 0; i < 30; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if up.Transform.Position.Y() <= 148 {
+		t.Fatalf("up Y = %v, want it to pass through the 3-row one-way layer", up.Transform.Position.Y())
+	}
+}
+
 func TestOneWayPlatformLandsFromAbove(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)

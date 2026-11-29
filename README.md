@@ -24,24 +24,29 @@ go run ./examples
 
 ```powershell
 go run ./cmd/editor
+# старая сцена с Марио
+go run ./cmd/editor -scene engine/saves/demo.json
 # скриншот без ручного клика
-go run ./cmd/editor -screenshot docs/editor.png -frames 5
+go run ./cmd/editor -screenshot docs/editor.png -frames 8
 ```
 
 Первый срез редактора: [`docs/editor.png`](docs/editor.png). PNG/JPG можно
 перетащить в окно редактора — файл скопируется в `engine/assets/images` и
 появится в сцене.
 
-Standalone-плеер сцены (без редактора):
+Standalone-плеер сцены (без редактора). По умолчанию открывается уровень
+Sunny Land на бесплатном CC0-паке:
 
 ```powershell
 go run ./cmd/player
+go run ./cmd/player -scene engine/saves/platformer.json
 go run ./cmd/player -scene engine/saves/demo.json
 # скриншот с фиксированным шагом симуляции
 go run ./cmd/player -screenshot docs/player.png -frames 60
 ```
 
-Управление и флаги: [`docs/PLAYER.md`](docs/PLAYER.md).
+Управление и флаги: [`docs/PLAYER.md`](docs/PLAYER.md). Ассеты, кадры и
+устройство уровня: [`docs/LEVEL_SUNNYLAND.md`](docs/LEVEL_SUNNYLAND.md).
 Сборка standalone-плеера в `dist/player`:
 
 ```powershell

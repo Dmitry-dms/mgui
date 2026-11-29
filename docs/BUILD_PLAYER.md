@@ -20,7 +20,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
 1. включает `CGO_ENABLED=1`, при необходимости подставляет `C:/msys64/mingw64`;
 2. собирает `dist/player/mgui-player.exe` с `-trimpath -ldflags "-s -w"`;
 3. копирует `engine/assets` в `dist/player/assets`;
-4. копирует `engine/saves/demo.json` в `dist/player/demo.json`;
+4. копирует `engine/saves/platformer.json` и `engine/saves/demo.json` в
+   `dist/player`;
 5. пишет короткий `README.txt` с управлением.
 
 `dist/` не коммитится.
@@ -30,6 +31,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
 ```powershell
 cd dist\player
 .\mgui-player.exe
+.\mgui-player.exe -scene platformer.json
 .\mgui-player.exe -scene demo.json
 ```
 
@@ -46,6 +48,7 @@ cd dist\player
 $env:CGO_ENABLED="1"
 go build -trimpath -ldflags "-s -w" -o dist/player/mgui-player.exe ./cmd/player
 Copy-Item -Recurse engine/assets dist/player/assets
+Copy-Item engine/saves/platformer.json dist/player/platformer.json
 Copy-Item engine/saves/demo.json dist/player/demo.json
 ```
 

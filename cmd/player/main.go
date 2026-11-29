@@ -127,7 +127,7 @@ func main() {
 		if err != nil {
 			return render.Texture{}, err
 		}
-		return front.TextureFromImage(img, render.ColorSpaceSRGB), nil
+		return front.TextureFromImageFilter(img, render.ColorSpaceSRGB, render.FilterNearest), nil
 	})
 	if _, err := store.LoadDir("images"); err != nil {
 		// A trimmed build may only ship the demo textures.
@@ -138,8 +138,8 @@ func main() {
 		}
 	}
 
-	title := "demo"
-	base := demo.NewWorld()
+	title := "Sunny Land"
+	base := demo.NewSunnyLandWorld()
 	if *scenePath != "" {
 		loaded, err := scene.Load(*scenePath)
 		if err != nil {
@@ -265,27 +265,32 @@ func resolveAssetsDir(flagValue string) string {
 	return "engine/assets"
 }
 
-// targetSize picks a framebuffer that matches the scene bounds so world units
-// map 1:1 to pixels. Oversized levels are scaled down to keep the FBO small.
+// targetSize picks the camera window (1024x576, 1 world unit = 1 px). Levels
+// smaller than the window shrink it so no empty space is shown.
 func targetSize(world *scene.World) (int, int) {
-	w, h := float32(800), float32(450)
-	if world != nil && world.Bounds.X() > 0 && world.Bounds.Y() > 0 {
-		w, h = world.Bounds.X(), world.Bounds.Y()
+	// The offscreen target is the camera window, not the level size: a wide
+	// level must scroll instead of shrinking the player to fit the whole map.
+	const w, h = 1024, 576
+	if world == nil || world.Bounds.X() <= 0 || world.Bounds.Y() <= 0 {
+		return w, h
 	}
-	const maxSide = 1600
-	if w > maxSide || h > maxSide {
-		scale := maxSide / math.Max(float64(w), float64(h))
-		w = float32(float64(w) * scale)
-		h = float32(float64(h) * scale)
+	// Keep small levels fully visible instead of showing empty space.
+	bw := int(math.Round(float64(world.Bounds.X())))
+	bh := int(math.Round(float64(world.Bounds.Y())))
+	if bw < w {
+		return bw, minInt(bh, h)
 	}
-	tw, th := int(math.Round(float64(w))), int(math.Round(float64(h)))
-	if tw < 160 {
-		tw = 160
+	if bh < h {
+		return w, bh
 	}
-	if th < 90 {
-		th = 90
+	return w, h
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
 	}
-	return tw, th
+	return b
 }
 
 // gameInput maps keyboard state to the gameplay controls.

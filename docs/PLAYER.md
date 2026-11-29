@@ -2,19 +2,20 @@
 
 `cmd/player` запускает сцену без редактора: тот же `engine/game` (ввод, игрок,
 патрули, триггеры, follow-камера), тот же `engine/render2d` и HUD на MGUI.
-Демо-уровень по умолчанию собирается в `engine/demo`, поэтому редактор и плеер
-показывают одну и ту же сцену. Марио анимирован по сетке 14×2 из
-`spritesheet.png`: клипы idle/run/jump/fall переключаются по его движению.
-Пол уровня — солидный тайлмап из `decorations.png`: тайлы травы и кирпича
-одновременно рисуются и служат коллизией. Сверху есть декоративный
-слой-«потолок» из кирпича, висящая зелёная платформа — отдельный one-way
-слой, а справа от старта — 45°-склон, по которому можно зайти наверх.
+Уровень по умолчанию — Sunny Land из `engine/demo/sunnyland.go`: лиса с
+клипами idle/run/jump/fall, три слоя тайлмапа (земля, декор, one-way
+платформы), ямы с шипами, гемы, вишни, патрулирующие опоссумы и лягушки и
+дверь-финиш. Сцена лежит в `engine/saves/platformer.json`.
+
+Старое демо с Марио осталось в `engine/demo/demo.go` и
+`engine/saves/demo.json`; его можно открыть через `-scene`.
 
 ```powershell
-# встроенное демо
+# встроенный уровень Sunny Land
 go run ./cmd/player
 
-# произвольная сцена редактора (.json или старый .txt)
+# сохранённая сцена (.json) или старое демо
+go run ./cmd/player -scene engine/saves/platformer.json
 go run ./cmd/player -scene engine/saves/demo.json
 
 # детерминированный скриншот (фиксированный шаг 1/60)
@@ -25,7 +26,7 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 
 | Флаг | Значение |
 |---|---|
-| `-scene path` | сцена для запуска; пусто — встроенное демо |
+| `-scene path` | сцена для запуска; пусто — встроенный Sunny Land |
 | `-assets dir` | корень ассетов; по умолчанию `engine/assets` или `assets` рядом с exe |
 | `-width`, `-height` | размер окна (по умолчанию 1280×720) |
 | `-screenshot path` | отрисовать `-frames` кадров, сохранить PNG и выйти |
@@ -57,8 +58,9 @@ letterbox и масштаба окна.
 
 ## Как устроен кадр
 
-1. Размер offscreen-таргета берётся из `World.Bounds` (1 world unit = 1 px,
-   длинная сторона ограничена 1600 px). Если bounds не заданы — 800×450.
+1. Offscreen-таргет — это окно камеры 1024×576 (1 world unit = 1 px), а не
+   размер всего уровня: широкие сцены скроллятся, а не уменьшают персонажа.
+   Если bounds меньше окна, таргет ужимается до bounds.
 2. `game.New` клонирует сцену, ставит камеру на игрока и считает общее число
    монет для HUD.
 3. Каждый кадр: ввод → `Session.Update` → `render2d` в FBO → `ImageAspect`
@@ -81,7 +83,8 @@ letterbox и масштаба окна.
 powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
 ```
 
-Результат — `dist/player` с exe, `assets` и `demo.json`; подробности в
+Результат — `dist/player` с exe, `assets`, `platformer.json` и `demo.json`;
+подробности в
 [`docs/BUILD_PLAYER.md`](BUILD_PLAYER.md).
 
 ## Ограничения

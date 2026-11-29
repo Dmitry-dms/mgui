@@ -14,9 +14,9 @@ type Asset struct {
 	Path string
 }
 
-// Assets lists the textures referenced by NewWorld.
+// Assets lists every texture shipped with the built-in levels.
 func Assets() []Asset {
-	return []Asset{
+	assets := []Asset{
 		{Key: "mario", Path: "images/mario.png"},
 		{Key: "goomba", Path: "images/goomba.png"},
 		{Key: "blend1", Path: "images/blend1.png"},
@@ -24,6 +24,7 @@ func Assets() []Asset {
 		{Key: "spritesheet", Path: "images/spritesheet.png"},
 		{Key: "decorations", Path: "images/decorations.png"},
 	}
+	return append(assets, SunnyLandAssets()...)
 }
 
 // NewWorld builds the demo level: a player, one patrolling enemy, two

@@ -44,7 +44,8 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 - `engine/math/` — локальные `Vec2/3/4` и `Mat4`, замена `mathgl`.
 - `engine/scene/` — мир, объекты, физика AABB, тайлмап и версионированный JSON сцены.
 - `engine/game/` — игровой слой поверх мира: ввод, патрули, триггеры, камера; без GL и UI.
-- `engine/demo/` — общий демо-уровень для редактора и standalone-плеера.
+- `engine/demo/` — общие демо-уровни: Sunny Land (`sunnyland.go`, по умолчанию)
+  и старое демо с Марио (`demo.go`).
 - `engine/render2d/` — единственное место игрового GL: FBO, спрайты, сетка, гизмо.
 - `engine/editor/` — панели редактора на MGUI (hierarchy, viewport, inspector, assets).
 - `cmd/editor/` — точка входа редактора: окно, игровой FBO, `c.ImageAspect`.
@@ -56,6 +57,8 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 - `docs/MODULE_SPLIT.md` — целевые модули и порядок выноса через `replace`.
 - `docs/EDITOR.md` — управление редактором, горячие клавиши, undo/redo.
 - `docs/PLAYER.md` — standalone-плеер: флаги, управление, HUD, ограничения.
+- `docs/LEVEL_SUNNYLAND.md` — ассеты Sunny Land, кадры анимаций, устройство
+  уровня и пересборка `engine/saves/platformer.json`.
 - `docs/BUILD_PLAYER.md` — сборка дистрибутива плеера в `dist/player`.
 - `docs/FONT_PLAN.md` — план правильной работы со шрифтами и текстом (monospace).
 - `docs/UITEST_MCP.md` — MCP-сервер `cmd/uitest-mcp`: инструменты, DSL сцены, ограничения.

@@ -282,7 +282,50 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 	var indices []uint32
 	var batches []batch
 
-	// Tile layers are emitted back-to-front before objects.
+	emitSprite := func(obj *scene.GameObject) {
+		if obj.Sprite == nil || obj.Hidden {
+			return
+		}
+		texture := r.whiteHandle
+		if obj.Sprite.Texture != "" && textures != nil {
+			if tex, ok := textures.Get(obj.Sprite.Texture); ok {
+				texture = tex
+			}
+		}
+		if len(batches) == 0 || batches[len(batches)-1].texture != uint32(texture.TextureID()) {
+			batches = append(batches, batch{
+				texture:    uint32(texture.TextureID()),
+				indexStart: len(indices),
+			})
+		}
+
+		corners := obj.Transform.Corners()
+		uv := obj.Sprite.UV
+		clr := obj.Sprite.Color
+		if clr == (engmath.Vec4{}) {
+			clr = engmath.Vec4{1, 1, 1, 1}
+		}
+
+		base := uint32(len(vertices) / 8)
+		vertices = append(vertices,
+			corners[0].X(), corners[0].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
+			corners[1].X(), corners[1].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],
+			corners[2].X(), corners[2].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[3],
+			corners[3].X(), corners[3].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[3],
+		)
+		indices = append(indices, base, base+1, base+2, base, base+2, base+3)
+		batches[len(batches)-1].indexCount += 6
+	}
+
+	// Negative Z sprites are backgrounds: emit them before tile layers so
+	// ground, decorations and platforms draw on top.
+	for _, obj := range objects {
+		if obj.Sprite != nil && !obj.Hidden && obj.Sprite.Z < 0 {
+			emitSprite(obj)
+		}
+	}
+
+	// Tile layers are emitted back-to-front before the remaining objects.
 	for _, tm := range world.Tilemaps {
 		if tm == nil || tm.Hidden || len(tm.Tiles) == 0 {
 			continue
@@ -346,39 +389,11 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 		}
 	}
 
+	// Remaining sprites keep the stable Z order; Z=0 draws in insertion order.
 	for _, obj := range objects {
-		if obj.Sprite == nil || obj.Hidden {
-			continue
+		if obj.Sprite != nil && !obj.Hidden && obj.Sprite.Z >= 0 {
+			emitSprite(obj)
 		}
-		texture := r.whiteHandle
-		if obj.Sprite.Texture != "" && textures != nil {
-			if tex, ok := textures.Get(obj.Sprite.Texture); ok {
-				texture = tex
-			}
-		}
-		if len(batches) == 0 || batches[len(batches)-1].texture != uint32(texture.TextureID()) {
-			batches = append(batches, batch{
-				texture:    uint32(texture.TextureID()),
-				indexStart: len(indices),
-			})
-		}
-
-		corners := obj.Transform.Corners()
-		uv := obj.Sprite.UV
-		clr := obj.Sprite.Color
-		if clr == (engmath.Vec4{}) {
-			clr = engmath.Vec4{1, 1, 1, 1}
-		}
-
-		base := uint32(len(vertices) / 8)
-		vertices = append(vertices,
-			corners[0].X(), corners[0].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[1],
-			corners[1].X(), corners[1].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[1],
-			corners[2].X(), corners[2].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[2], uv[3],
-			corners[3].X(), corners[3].Y(), clr.X(), clr.Y(), clr.Z(), clr.W(), uv[0], uv[3],
-		)
-		indices = append(indices, base, base+1, base+2, base, base+2, base+3)
-		batches[len(batches)-1].indexCount += 6
 	}
 
 	if len(indices) == 0 {
