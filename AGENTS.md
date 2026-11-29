@@ -6,10 +6,10 @@
 
 ```powershell
 # ядро без cgo
-go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/... ./engine/scene/... ./engine/assets/... ./engine/demo/... ./engine/app/... ./engine/physics2d/...
+go build . ./render/... ./draw/... ./widgets/... ./fonts/... ./styles/... ./cache/... ./utils/... ./sprite_packer/... ./backend/null/... ./uitest/... ./platform/... ./engine/math/... ./engine/scene/... ./engine/assets/... ./engine/demo/... ./engine/app/... ./engine/physics2d/...
 
 # ядро + тесты
-go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/... ./engine/scene/... ./engine/assets/... ./engine/demo/... ./engine/app/... ./engine/physics2d/... ./cmd/uitest-mcp
+go test . ./widgets/... ./render/... ./draw/... ./fonts/... ./backend/null/... ./uitest/... ./engine/math/... ./engine/scene/... ./engine/assets/... ./engine/demo/... ./engine/app/... ./engine/physics2d/... ./cmd/uitest-mcp
 
 # GL-пример (нужен MinGW-w64 и gcc в PATH)
 go build ./backend/gl/... ./backend/glfw/... ./examples ./cmd/editor ./cmd/player
@@ -41,6 +41,7 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 - `cmd/uitest-mcp/` — MCP-сервер поверх `uitest`: JSON-сцена, клики, ввод, состояние и PNG-скриншоты без GPU; см. `docs/UITEST_MCP.md`.
 - `examples/` — демо; ассеты в `examples/assets`.
 - `engine/` — ядро бывшего Moon: `scene`, `assets`, `app`, `physics2d`, `render2d`, `editor`.
+- `engine/math/` — локальные `Vec2/3/4` и `Mat4`, замена `mathgl`.
 - `engine/scene/` — мир, объекты, физика AABB, тайлмап и версионированный JSON сцены.
 - `engine/game/` — игровой слой поверх мира: ввод, патрули, триггеры, камера; без GL и UI.
 - `engine/demo/` — общий демо-уровень для редактора и standalone-плеера.

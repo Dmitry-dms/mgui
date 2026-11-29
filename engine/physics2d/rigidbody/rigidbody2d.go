@@ -1,8 +1,8 @@
 package rigidbody
 
-import mgl "github.com/go-gl/mathgl/mgl32"
+import mgl "github.com/Dmitry-dms/mgui/engine/math"
 
-//Components
+// Components
 type RigidBody2D struct {
 	position mgl.Vec2
 	rotation float32

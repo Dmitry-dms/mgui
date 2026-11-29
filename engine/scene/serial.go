@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/go-gl/mathgl/mgl32"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 // SerialVersion is the current scene document version. Version 1 was the
@@ -199,7 +199,7 @@ func Parse(data []byte) (*World, error) {
 func (d Document) World() *World {
 	w := NewWorld()
 	w.SetBounds(d.Bounds[0], d.Bounds[1])
-	w.Gravity = mgl32.Vec2{d.Gravity[0], d.Gravity[1]}
+	w.Gravity = engmath.Vec2{d.Gravity[0], d.Gravity[1]}
 	w.Game = d.Game
 	if d.Tilemap != nil {
 		w.Tilemaps = append(w.Tilemaps, d.Tilemap.Clone())
@@ -222,10 +222,10 @@ func (d Document) World() *World {
 		if id <= 0 {
 			id = i + 1
 		}
-		obj := NewGameObject(od.Name, mgl32.Vec2{od.Position[0], od.Position[1]},
-			mgl32.Vec2{od.Scale[0], od.Scale[1]})
+		obj := NewGameObject(od.Name, engmath.Vec2{od.Position[0], od.Position[1]},
+			engmath.Vec2{od.Scale[0], od.Scale[1]})
 		obj.Transform.Rotation = od.Rotation
-		obj.Velocity = mgl32.Vec2{od.Velocity[0], od.Velocity[1]}
+		obj.Velocity = engmath.Vec2{od.Velocity[0], od.Velocity[1]}
 		obj.Solid = od.Solid
 		obj.Static = od.Static
 		obj.Gravity = od.Gravity
@@ -250,7 +250,7 @@ func (d Document) World() *World {
 			obj.Sprite = &Sprite{
 				Texture: od.Sprite.Texture,
 				UV:      od.Sprite.UV,
-				Color:   mgl32.Vec4{od.Sprite.Color[0], od.Sprite.Color[1], od.Sprite.Color[2], od.Sprite.Color[3]},
+				Color:   engmath.Vec4{od.Sprite.Color[0], od.Sprite.Color[1], od.Sprite.Color[2], od.Sprite.Color[3]},
 				Z:       od.Sprite.Z,
 			}
 		}

@@ -1,8 +1,8 @@
 package primitives
 
 import (
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/physics2d/rigidbody"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 type Circle struct {
@@ -20,7 +20,7 @@ func DefCircle() *Circle {
 func (c *Circle) GetRadius() float32 {
 	return c.radius
 }
-func (c *Circle) GetCenter() mgl32.Vec2 {
+func (c *Circle) GetCenter() engmath.Vec2 {
 	return c.body.GetPosition()
 }
 func (c *Circle) SetRadius(rad float32) {

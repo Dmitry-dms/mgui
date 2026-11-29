@@ -10,19 +10,19 @@ import (
 
 	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/engine/assets"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/Dmitry-dms/mgui/uitest"
 	"github.com/Dmitry-dms/mgui/widgets"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 func newTestEditor(t *testing.T) *Editor {
 	t.Helper()
 	world := scene.NewWorld()
 	world.SetBounds(800, 450)
-	obj := scene.NewGameObject("Mario", mgl32.Vec2{100, 100}, mgl32.Vec2{128, 128})
+	obj := scene.NewGameObject("Mario", engmath.Vec2{100, 100}, engmath.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite("mario")
 	obj.Solid = true
 	world.Add(obj)
@@ -219,8 +219,8 @@ func TestEditorDeleteIsDisabledDuringPlay(t *testing.T) {
 	}
 }
 
-func addTestObject(e *Editor, name string, pos mgl32.Vec2) *scene.GameObject {
-	obj := scene.NewGameObject(name, pos, mgl32.Vec2{32, 32})
+func addTestObject(e *Editor, name string, pos engmath.Vec2) *scene.GameObject {
+	obj := scene.NewGameObject(name, pos, engmath.Vec2{32, 32})
 	obj.Sprite = scene.NewSprite("goomba")
 	return e.World.Add(obj)
 }
@@ -228,7 +228,7 @@ func addTestObject(e *Editor, name string, pos mgl32.Vec2) *scene.GameObject {
 func TestEditorSelectionHelpers(t *testing.T) {
 	e := newTestEditor(t)
 	first := e.Selected
-	second := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	second := addTestObject(e, "Goomba", engmath.Vec2{300, 100})
 
 	e.Select(second)
 	if e.Selected != second || len(e.Selection()) != 1 {
@@ -251,7 +251,7 @@ func TestEditorSelectionHelpers(t *testing.T) {
 
 func TestEditorDeleteAndUndoGroup(t *testing.T) {
 	e := newTestEditor(t)
-	addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	addTestObject(e, "Goomba", engmath.Vec2{300, 100})
 	e.setSelection(e.World.Objects()...)
 
 	e.captureUndo()
@@ -275,7 +275,7 @@ func TestEditorDeleteAndUndoGroup(t *testing.T) {
 
 func TestEditorDuplicateGroup(t *testing.T) {
 	e := newTestEditor(t)
-	addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	addTestObject(e, "Goomba", engmath.Vec2{300, 100})
 	e.setSelection(e.World.Objects()...)
 
 	e.captureUndo()
@@ -392,7 +392,7 @@ func TestRequestLoadKeepsPendingPath(t *testing.T) {
 	saveWorld := func(name, objName string) string {
 		w := scene.NewWorld()
 		w.SetBounds(800, 450)
-		w.Add(scene.NewGameObject(objName, mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+		w.Add(scene.NewGameObject(objName, engmath.Vec2{}, engmath.Vec2{10, 10}))
 		path := filepath.Join(e.SceneDir, name)
 		if err := w.Save(path); err != nil {
 			t.Fatal(err)
@@ -576,26 +576,26 @@ func TestEditorCopyPasteOffsets(t *testing.T) {
 		t.Fatalf("objects = %d", len(e.World.Objects()))
 	}
 	pasted := e.Selected
-	if pasted.Transform.Position != orig.Transform.Position.Add(mgl32.Vec2{16, 16}) {
+	if pasted.Transform.Position != orig.Transform.Position.Add(engmath.Vec2{16, 16}) {
 		t.Fatalf("first paste position = %v", pasted.Transform.Position)
 	}
 
 	if !e.PasteClipboard() {
 		t.Fatal("second paste returned false")
 	}
-	if e.Selected.Transform.Position != orig.Transform.Position.Add(mgl32.Vec2{32, 32}) {
+	if e.Selected.Transform.Position != orig.Transform.Position.Add(engmath.Vec2{32, 32}) {
 		t.Fatalf("second paste position = %v", e.Selected.Transform.Position)
 	}
 }
 
 func TestMarqueeRectAndIntersection(t *testing.T) {
-	min, size := marqueeRect(mgl32.Vec2{40, 50}, mgl32.Vec2{10, 20})
-	if min != (mgl32.Vec2{10, 20}) || size != (mgl32.Vec2{30, 30}) {
+	min, size := marqueeRect(engmath.Vec2{40, 50}, engmath.Vec2{10, 20})
+	if min != (engmath.Vec2{10, 20}) || size != (engmath.Vec2{30, 30}) {
 		t.Fatalf("marquee = %v %v", min, size)
 	}
 
-	inside := scene.NewGameObject("in", mgl32.Vec2{20, 30}, mgl32.Vec2{5, 5})
-	outside := scene.NewGameObject("out", mgl32.Vec2{100, 100}, mgl32.Vec2{5, 5})
+	inside := scene.NewGameObject("in", engmath.Vec2{20, 30}, engmath.Vec2{5, 5})
+	outside := scene.NewGameObject("out", engmath.Vec2{100, 100}, engmath.Vec2{5, 5})
 	if !objectIntersects(inside, min, size) {
 		t.Fatal("object inside the marquee was not selected")
 	}
@@ -607,8 +607,8 @@ func TestMarqueeRectAndIntersection(t *testing.T) {
 func TestEditorAlignSelection(t *testing.T) {
 	e := newTestEditor(t)
 	a := e.Selected
-	b := addTestObject(e, "B", mgl32.Vec2{300, 50})
-	cObj := addTestObject(e, "C", mgl32.Vec2{500, 200})
+	b := addTestObject(e, "B", engmath.Vec2{300, 50})
+	cObj := addTestObject(e, "C", engmath.Vec2{500, 200})
 	e.setSelection(a, b, cObj)
 
 	if !e.AlignSelection(alignLeft) {
@@ -640,8 +640,8 @@ func TestEditorAlignSelection(t *testing.T) {
 func TestEditorAlignMovesChildren(t *testing.T) {
 	e := newTestEditor(t)
 	parent := e.Selected
-	child := addTestObject(e, "Child", mgl32.Vec2{300, 400})
-	other := addTestObject(e, "Other", mgl32.Vec2{500, 50})
+	child := addTestObject(e, "Child", engmath.Vec2{300, 400})
+	other := addTestObject(e, "Other", engmath.Vec2{500, 50})
 	e.World.SetParent(child, parent)
 	e.setSelection(parent, other)
 
@@ -656,9 +656,9 @@ func TestEditorAlignMovesChildren(t *testing.T) {
 
 func TestEditorDistributeSelection(t *testing.T) {
 	e := newTestEditor(t)
-	a := addTestObject(e, "A", mgl32.Vec2{0, 0})
-	b := addTestObject(e, "B", mgl32.Vec2{100, 0})
-	cObj := addTestObject(e, "C", mgl32.Vec2{300, 0})
+	a := addTestObject(e, "A", engmath.Vec2{0, 0})
+	b := addTestObject(e, "B", engmath.Vec2{100, 0})
+	cObj := addTestObject(e, "C", engmath.Vec2{300, 0})
 	e.setSelection(a, b, cObj)
 
 	if !e.DistributeSelection(true) {
@@ -671,7 +671,7 @@ func TestEditorDistributeSelection(t *testing.T) {
 
 func TestEditorDistributeNeedsThreeObjects(t *testing.T) {
 	e := newTestEditor(t)
-	b := addTestObject(e, "B", mgl32.Vec2{300, 0})
+	b := addTestObject(e, "B", engmath.Vec2{300, 0})
 	e.setSelection(e.Selected, b)
 	if e.DistributeSelection(true) {
 		t.Fatal("distribute must need three objects")
@@ -682,10 +682,10 @@ func TestEditorDistributeNeedsThreeObjects(t *testing.T) {
 }
 
 func TestObjectBoundsUnion(t *testing.T) {
-	a := scene.NewGameObject("a", mgl32.Vec2{10, 20}, mgl32.Vec2{30, 40})
-	b := scene.NewGameObject("b", mgl32.Vec2{60, 5}, mgl32.Vec2{20, 10})
+	a := scene.NewGameObject("a", engmath.Vec2{10, 20}, engmath.Vec2{30, 40})
+	b := scene.NewGameObject("b", engmath.Vec2{60, 5}, engmath.Vec2{20, 10})
 	min, max := objectBounds([]*scene.GameObject{a, b})
-	if min != (mgl32.Vec2{10, 5}) || max != (mgl32.Vec2{80, 60}) {
+	if min != (engmath.Vec2{10, 5}) || max != (engmath.Vec2{80, 60}) {
 		t.Fatalf("bounds = %v..%v", min, max)
 	}
 }
@@ -729,7 +729,7 @@ func TestPaintStampsClonesOnGrid(t *testing.T) {
 	if painted == src || painted.ID == src.ID {
 		t.Fatal("paint must add a new object")
 	}
-	if painted.Transform.Position != (mgl32.Vec2{128, 192}) {
+	if painted.Transform.Position != (engmath.Vec2{128, 192}) {
 		t.Fatalf("painted position = %v, want (128,192)", painted.Transform.Position)
 	}
 	if painted.Sprite == nil || painted.Sprite.Texture != src.Sprite.Texture || !painted.Solid {
@@ -1045,7 +1045,7 @@ func TestImportImageDrop(t *testing.T) {
 	if obj == nil || obj.Sprite == nil || obj.Sprite.Texture != "hero" {
 		t.Fatalf("imported object = %+v", obj)
 	}
-	if obj.Transform.Scale != (mgl32.Vec2{48, 32}) {
+	if obj.Transform.Scale != (engmath.Vec2{48, 32}) {
 		t.Fatalf("import size = %v, want 48x32", obj.Transform.Scale)
 	}
 	if len(e.undo) != 1 {
@@ -1077,7 +1077,7 @@ func TestImportSceneDrop(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.ImportFiles([]string{path})
-	if e.World.Bounds != (mgl32.Vec2{320, 180}) {
+	if e.World.Bounds != (engmath.Vec2{320, 180}) {
 		t.Fatalf("bounds after scene drop = %v", e.World.Bounds)
 	}
 	if e.ScenePath != path {
@@ -1305,7 +1305,7 @@ func TestEditorPlaySessionCollectsCoin(t *testing.T) {
 	if !e.TogglePlayer() {
 		t.Fatal("player toggle failed")
 	}
-	coin := scene.NewGameObject("coin", obj.Transform.Position, mgl32.Vec2{8, 8})
+	coin := scene.NewGameObject("coin", obj.Transform.Position, engmath.Vec2{8, 8})
 	coin.Trigger = "coin"
 	e.World.Add(coin)
 	e.SetPlaying(true)
@@ -1333,15 +1333,15 @@ func TestEditorPlaySessionCollectsCoin(t *testing.T) {
 func TestSpawnSnapsToGrid(t *testing.T) {
 	e := newTestEditor(t)
 	e.ShowGrid, e.GridStep = true, 64
-	e.spawnAt("mario", mgl32.Vec2{70, 130})
+	e.spawnAt("mario", engmath.Vec2{70, 130})
 	objects := e.World.Objects()
-	if got := objects[len(objects)-1].Transform.Position; got != (mgl32.Vec2{64, 128}) {
+	if got := objects[len(objects)-1].Transform.Position; got != (engmath.Vec2{64, 128}) {
 		t.Fatalf("snapped spawn = %v, want (64,128)", got)
 	}
 	e.ShowGrid = false
-	e.spawnAt("mario", mgl32.Vec2{70, 130})
+	e.spawnAt("mario", engmath.Vec2{70, 130})
 	objects = e.World.Objects()
-	if got := objects[len(objects)-1].Transform.Position; got != (mgl32.Vec2{70, 130}) {
+	if got := objects[len(objects)-1].Transform.Position; got != (engmath.Vec2{70, 130}) {
 		t.Fatalf("free spawn = %v, want (70,130)", got)
 	}
 }
@@ -1372,7 +1372,7 @@ func TestToggleStaticAndGravity(t *testing.T) {
 func TestEditorLockedObjectsIgnoreEdits(t *testing.T) {
 	e := newTestEditor(t)
 	first := e.Selected
-	second := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	second := addTestObject(e, "Goomba", engmath.Vec2{300, 100})
 	first.Locked = true
 	e.setSelection(first, second)
 
@@ -1382,7 +1382,7 @@ func TestEditorLockedObjectsIgnoreEdits(t *testing.T) {
 	if first.Transform.Position != before {
 		t.Fatalf("locked object moved: %v -> %v", before, first.Transform.Position)
 	}
-	if second.Transform.Position == (mgl32.Vec2{300, 100}) {
+	if second.Transform.Position == (engmath.Vec2{300, 100}) {
 		t.Fatal("unlocked object did not move")
 	}
 
@@ -1415,7 +1415,7 @@ func TestHierarchyFilterHidesObjects(t *testing.T) {
 		t.Skip(err)
 	}
 	e := newTestEditor(t)
-	addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	addTestObject(e, "Goomba", engmath.Vec2{300, 100})
 	e.SetupWindows(h.Ctx)
 	e.hierarchyFilter = "goom"
 
@@ -1432,7 +1432,7 @@ func TestHierarchyFilterHidesObjects(t *testing.T) {
 func TestEditorParentAndDetach(t *testing.T) {
 	e := newTestEditor(t)
 	mario := e.Selected
-	goomba := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	goomba := addTestObject(e, "Goomba", engmath.Vec2{300, 100})
 	e.setSelection(mario, goomba)
 
 	if !e.ParentSelection() {
@@ -1457,15 +1457,15 @@ func TestEditorParentAndDetach(t *testing.T) {
 func TestEditorMovingParentMovesChildren(t *testing.T) {
 	e := newTestEditor(t)
 	parent := e.Selected
-	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
+	child := addTestObject(e, "Child", engmath.Vec2{300, 100})
 	e.World.SetParent(child, parent)
 	e.Select(parent)
 
 	e.nudgeSelected(10, 0, false)
-	if parent.Transform.Position != (mgl32.Vec2{110, 100}) {
+	if parent.Transform.Position != (engmath.Vec2{110, 100}) {
 		t.Fatalf("parent position = %v", parent.Transform.Position)
 	}
-	if child.Transform.Position != (mgl32.Vec2{310, 100}) {
+	if child.Transform.Position != (engmath.Vec2{310, 100}) {
 		t.Fatalf("child position = %v", child.Transform.Position)
 	}
 
@@ -1475,7 +1475,7 @@ func TestEditorMovingParentMovesChildren(t *testing.T) {
 	if child.Transform.Rotation != 90 {
 		t.Fatalf("child rotation = %v", child.Transform.Rotation)
 	}
-	if child.Transform.Position != (mgl32.Vec2{206, 300}) {
+	if child.Transform.Position != (engmath.Vec2{206, 300}) {
 		t.Fatalf("rotated child position = %v, want (206,300)", child.Transform.Position)
 	}
 }
@@ -1483,8 +1483,8 @@ func TestEditorMovingParentMovesChildren(t *testing.T) {
 func TestEditorDeleteRemovesChildren(t *testing.T) {
 	e := newTestEditor(t)
 	parent := e.Selected
-	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
-	sibling := addTestObject(e, "Sibling", mgl32.Vec2{400, 100})
+	child := addTestObject(e, "Child", engmath.Vec2{300, 100})
+	sibling := addTestObject(e, "Sibling", engmath.Vec2{400, 100})
 	e.World.SetParent(child, parent)
 	e.Select(parent)
 
@@ -1502,8 +1502,8 @@ func TestEditorDeleteRemovesChildren(t *testing.T) {
 func TestEditorDuplicateSubtree(t *testing.T) {
 	e := newTestEditor(t)
 	parent := e.Selected
-	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
-	grand := addTestObject(e, "Grand", mgl32.Vec2{320, 100})
+	child := addTestObject(e, "Child", engmath.Vec2{300, 100})
+	grand := addTestObject(e, "Grand", engmath.Vec2{320, 100})
 	e.World.SetParent(child, parent)
 	e.World.SetParent(grand, child)
 	e.Select(parent)
@@ -1525,10 +1525,10 @@ func TestEditorDuplicateSubtree(t *testing.T) {
 		t.Fatalf("copy children = %d", len(copyParent.Children()))
 	}
 	copyChild := copyParent.Children()[0]
-	if copyChild.Transform.Position != (mgl32.Vec2{316, 116}) {
+	if copyChild.Transform.Position != (engmath.Vec2{316, 116}) {
 		t.Fatalf("copy child position = %v", copyChild.Transform.Position)
 	}
-	if len(copyChild.Children()) != 1 || copyChild.Children()[0].Transform.Position != (mgl32.Vec2{336, 116}) {
+	if len(copyChild.Children()) != 1 || copyChild.Children()[0].Transform.Position != (engmath.Vec2{336, 116}) {
 		t.Fatalf("copy grandchild is wrong: %v", copyChild.Children())
 	}
 }
@@ -1536,7 +1536,7 @@ func TestEditorDuplicateSubtree(t *testing.T) {
 func TestEditorCopyPasteSubtree(t *testing.T) {
 	e := newTestEditor(t)
 	parent := e.Selected
-	child := addTestObject(e, "Child", mgl32.Vec2{300, 100})
+	child := addTestObject(e, "Child", engmath.Vec2{300, 100})
 	e.World.SetParent(child, parent)
 	e.Select(parent)
 
@@ -1554,7 +1554,7 @@ func TestEditorCopyPasteSubtree(t *testing.T) {
 	if pastedChild.Parent() != pasted {
 		t.Fatal("pasted child points to the original parent")
 	}
-	if pastedChild.Transform.Position != (mgl32.Vec2{316, 116}) {
+	if pastedChild.Transform.Position != (engmath.Vec2{316, 116}) {
 		t.Fatalf("pasted child position = %v", pastedChild.Transform.Position)
 	}
 }
@@ -1566,7 +1566,7 @@ func TestHierarchyCollapseHidesChildren(t *testing.T) {
 	}
 	e := newTestEditor(t)
 	parent := e.Selected
-	child := addTestObject(e, "Goomba", mgl32.Vec2{300, 100})
+	child := addTestObject(e, "Goomba", engmath.Vec2{300, 100})
 	e.World.SetParent(child, parent)
 	e.SetupWindows(h.Ctx)
 	e.collapsed[parent.ID] = true
@@ -1589,20 +1589,20 @@ func TestHierarchyCollapseHidesChildren(t *testing.T) {
 func TestInspectorEditsPropagateToChildren(t *testing.T) {
 	e := newTestEditor(t)
 	parent := e.Selected
-	child := addTestObject(e, "Child", mgl32.Vec2{300, 400})
+	child := addTestObject(e, "Child", engmath.Vec2{300, 400})
 	e.World.SetParent(child, parent)
 
 	oldPos, oldScale, oldRot := parent.Transform.Position, parent.Transform.Scale, parent.Transform.Rotation
-	parent.Transform.Position = parent.Transform.Position.Add(mgl32.Vec2{50, 20})
+	parent.Transform.Position = parent.Transform.Position.Add(engmath.Vec2{50, 20})
 	e.propagateDescendants(parent, oldPos, oldScale, oldRot)
-	if child.Transform.Position != (mgl32.Vec2{350, 420}) {
+	if child.Transform.Position != (engmath.Vec2{350, 420}) {
 		t.Fatalf("child after move = %v", child.Transform.Position)
 	}
 
 	oldPos, oldScale, oldRot = parent.Transform.Position, parent.Transform.Scale, parent.Transform.Rotation
 	parent.Transform.Rotation = 90
 	e.propagateDescendants(parent, oldPos, oldScale, oldRot)
-	if child.Transform.Position != (mgl32.Vec2{-54, 320}) {
+	if child.Transform.Position != (engmath.Vec2{-54, 320}) {
 		t.Fatalf("child after rotate = %v, want (-54,320)", child.Transform.Position)
 	}
 	if child.Transform.Rotation != 90 {
@@ -1612,7 +1612,7 @@ func TestInspectorEditsPropagateToChildren(t *testing.T) {
 	oldPos, oldScale, oldRot = parent.Transform.Position, parent.Transform.Scale, parent.Transform.Rotation
 	parent.Transform.Scale = parent.Transform.Scale.Mul(2)
 	e.propagateDescendants(parent, oldPos, oldScale, oldRot)
-	if child.Transform.Scale != (mgl32.Vec2{64, 64}) {
+	if child.Transform.Scale != (engmath.Vec2{64, 64}) {
 		t.Fatalf("child scale = %v", child.Transform.Scale)
 	}
 }
@@ -1622,7 +1622,7 @@ func TestEditorPrefabSaveAndSpawn(t *testing.T) {
 	e.PrefabDir = t.TempDir()
 	e.prefabName = "My Group"
 	parent := e.Selected
-	child := addTestObject(e, "Child", mgl32.Vec2{300, 400})
+	child := addTestObject(e, "Child", engmath.Vec2{300, 400})
 	e.World.SetParent(child, parent)
 	e.Select(parent)
 
@@ -1640,10 +1640,10 @@ func TestEditorPrefabSaveAndSpawn(t *testing.T) {
 	if len(frag.Objects()) != 2 {
 		t.Fatalf("fragment objects = %d", len(frag.Objects()))
 	}
-	if frag.Objects()[0].Transform.Position != (mgl32.Vec2{}) {
+	if frag.Objects()[0].Transform.Position != (engmath.Vec2{}) {
 		t.Fatalf("fragment root = %v, want the origin", frag.Objects()[0].Transform.Position)
 	}
-	if frag.Objects()[1].Transform.Position != (mgl32.Vec2{200, 300}) {
+	if frag.Objects()[1].Transform.Position != (engmath.Vec2{200, 300}) {
 		t.Fatalf("fragment child = %v", frag.Objects()[1].Transform.Position)
 	}
 
@@ -1661,7 +1661,7 @@ func TestEditorPrefabSaveAndSpawn(t *testing.T) {
 	if len(root.Children()) != 1 {
 		t.Fatalf("spawned children = %d", len(root.Children()))
 	}
-	if delta := root.Children()[0].Transform.Position.Sub(root.Transform.Position); delta != (mgl32.Vec2{200, 300}) {
+	if delta := root.Children()[0].Transform.Position.Sub(root.Transform.Position); delta != (engmath.Vec2{200, 300}) {
 		t.Fatalf("spawned child offset = %v", delta)
 	}
 }
@@ -1807,7 +1807,7 @@ func TestEditorNewSceneKeepsBounds(t *testing.T) {
 	if len(e.World.Objects()) != 0 || e.Selected != nil {
 		t.Fatalf("new scene is not empty: %d objects", len(e.World.Objects()))
 	}
-	if e.World.Bounds != (mgl32.Vec2{1024, 768}) {
+	if e.World.Bounds != (engmath.Vec2{1024, 768}) {
 		t.Fatalf("bounds = %v", e.World.Bounds)
 	}
 	if e.Status != "new scene" {
@@ -1837,7 +1837,7 @@ func TestEditorUndoRedo(t *testing.T) {
 	start := obj.Transform.Position
 
 	e.captureUndo()
-	obj.Transform.Position = start.Add(mgl32.Vec2{40, 20})
+	obj.Transform.Position = start.Add(engmath.Vec2{40, 20})
 	if !e.Undo() {
 		t.Fatal("undo returned false")
 	}
@@ -1847,7 +1847,7 @@ func TestEditorUndoRedo(t *testing.T) {
 	if !e.Redo() {
 		t.Fatal("redo returned false")
 	}
-	if got := e.Selected.Transform.Position; got != start.Add(mgl32.Vec2{40, 20}) {
+	if got := e.Selected.Transform.Position; got != start.Add(engmath.Vec2{40, 20}) {
 		t.Fatalf("after redo position = %v", got)
 	}
 }
@@ -1887,7 +1887,7 @@ func TestEditorDuplicateSelected(t *testing.T) {
 	if cp.Name != orig.Name+" copy" {
 		t.Fatalf("name = %q", cp.Name)
 	}
-	if cp.Transform.Position != orig.Transform.Position.Add(mgl32.Vec2{16, 16}) {
+	if cp.Transform.Position != orig.Transform.Position.Add(engmath.Vec2{16, 16}) {
 		t.Fatalf("position = %v", cp.Transform.Position)
 	}
 	if !cp.Solid || cp.Sprite == nil || cp.Sprite.Texture != orig.Sprite.Texture {
@@ -1897,64 +1897,64 @@ func TestEditorDuplicateSelected(t *testing.T) {
 
 func TestScaleChildWithDriver(t *testing.T) {
 	world := scene.NewWorld()
-	driverObj := world.Add(scene.NewGameObject("driver", mgl32.Vec2{0, 0}, mgl32.Vec2{100, 100}))
-	childObj := world.Add(scene.NewGameObject("child", mgl32.Vec2{50, 50}, mgl32.Vec2{10, 10}))
+	driverObj := world.Add(scene.NewGameObject("driver", engmath.Vec2{0, 0}, engmath.Vec2{100, 100}))
+	childObj := world.Add(scene.NewGameObject("child", engmath.Vec2{50, 50}, engmath.Vec2{10, 10}))
 	driver := objectStart{object: driverObj, pos: driverObj.Transform.Position, scale: driverObj.Transform.Scale}
 	child := objectStart{object: childObj, pos: childObj.Transform.Position, scale: childObj.Transform.Scale}
 
-	scaleChildWithDriver(child, driver, mgl32.Vec2{0, 0}, mgl32.Vec2{200, 200})
+	scaleChildWithDriver(child, driver, engmath.Vec2{0, 0}, engmath.Vec2{200, 200})
 
-	if childObj.Transform.Position != (mgl32.Vec2{100, 100}) {
+	if childObj.Transform.Position != (engmath.Vec2{100, 100}) {
 		t.Fatalf("child position = %v", childObj.Transform.Position)
 	}
-	if childObj.Transform.Scale != (mgl32.Vec2{20, 20}) {
+	if childObj.Transform.Scale != (engmath.Vec2{20, 20}) {
 		t.Fatalf("child scale = %v", childObj.Transform.Scale)
 	}
 }
 
 func TestResizeFromAnchor(t *testing.T) {
-	pos, size := resizeFromAnchor(mgl32.Vec2{100, 100}, mgl32.Vec2{140, 160}, 8)
-	if pos != (mgl32.Vec2{100, 100}) || size != (mgl32.Vec2{40, 60}) {
+	pos, size := resizeFromAnchor(engmath.Vec2{100, 100}, engmath.Vec2{140, 160}, 8)
+	if pos != (engmath.Vec2{100, 100}) || size != (engmath.Vec2{40, 60}) {
 		t.Fatalf("resize = %v %v", pos, size)
 	}
 
-	pos, size = resizeFromAnchor(mgl32.Vec2{100, 100}, mgl32.Vec2{60, 40}, 8)
-	if pos != (mgl32.Vec2{60, 40}) || size != (mgl32.Vec2{40, 60}) {
+	pos, size = resizeFromAnchor(engmath.Vec2{100, 100}, engmath.Vec2{60, 40}, 8)
+	if pos != (engmath.Vec2{60, 40}) || size != (engmath.Vec2{40, 60}) {
 		t.Fatalf("reverse resize = %v %v", pos, size)
 	}
 
-	_, size = resizeFromAnchor(mgl32.Vec2{100, 100}, mgl32.Vec2{101, 102}, 8)
-	if size != (mgl32.Vec2{8, 8}) {
+	_, size = resizeFromAnchor(engmath.Vec2{100, 100}, engmath.Vec2{101, 102}, 8)
+	if size != (engmath.Vec2{8, 8}) {
 		t.Fatalf("minimum size = %v", size)
 	}
 }
 
 func TestHandleAtCorners(t *testing.T) {
-	obj := scene.NewGameObject("box", mgl32.Vec2{10, 20}, mgl32.Vec2{40, 30})
+	obj := scene.NewGameObject("box", engmath.Vec2{10, 20}, engmath.Vec2{40, 30})
 	corners := objectCorners(obj.Transform.Position, obj.Transform.Scale)
-	want := [4]mgl32.Vec2{{10, 20}, {50, 20}, {50, 50}, {10, 50}}
+	want := [4]engmath.Vec2{{10, 20}, {50, 20}, {50, 50}, {10, 50}}
 	if corners != want {
 		t.Fatalf("corners = %v", corners)
 	}
-	handle, ok := handleAt(obj, mgl32.Vec2{50, 50}, 2)
+	handle, ok := handleAt(obj, engmath.Vec2{50, 50}, 2)
 	if !ok || handle != 2 {
 		t.Fatalf("handle = %d %v, want 2", handle, ok)
 	}
-	if _, ok := handleAt(obj, mgl32.Vec2{30, 35}, 2); ok {
+	if _, ok := handleAt(obj, engmath.Vec2{30, 35}, 2); ok {
 		t.Fatal("center must not hit a corner handle")
 	}
 }
 
 func TestResizeObjectRotatedKeepsAnchor(t *testing.T) {
 	start := objectStart{
-		pos:      mgl32.Vec2{0, 0},
-		scale:    mgl32.Vec2{10, 10},
+		pos:      engmath.Vec2{0, 0},
+		scale:    engmath.Vec2{10, 10},
 		rotation: 90,
 	}
 	startTransform := scene.Transform{Position: start.pos, Scale: start.scale, Rotation: start.rotation}
 	anchor := startTransform.Corners()[2]
 
-	pos, size := resizeObject(start, 0, mgl32.Vec2{-5, 10}, 8)
+	pos, size := resizeObject(start, 0, engmath.Vec2{-5, 10}, 8)
 	got := scene.Transform{Position: pos, Scale: size, Rotation: 90}.Corners()[2]
 	if delta := got.Sub(anchor).Len(); delta > 1e-4 {
 		t.Fatalf("anchor moved: %v -> %v (pos=%v size=%v)", anchor, got, pos, size)
@@ -1962,8 +1962,8 @@ func TestResizeObjectRotatedKeepsAnchor(t *testing.T) {
 }
 
 func TestResizeObjectUnrotatedMatchesAnchorResize(t *testing.T) {
-	start := objectStart{pos: mgl32.Vec2{10, 20}, scale: mgl32.Vec2{40, 60}}
-	mouse := mgl32.Vec2{80, 110}
+	start := objectStart{pos: engmath.Vec2{10, 20}, scale: engmath.Vec2{40, 60}}
+	mouse := engmath.Vec2{80, 110}
 
 	wantPos, wantSize := resizeFromAnchor(start.pos, mouse, 8)
 	gotPos, gotSize := resizeObject(start, 2, mouse, 8)

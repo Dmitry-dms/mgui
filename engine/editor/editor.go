@@ -13,11 +13,11 @@ import (
 	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/engine/assets"
 	"github.com/Dmitry-dms/mgui/engine/game"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/utils"
 	"github.com/Dmitry-dms/mgui/widgets"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 // Editor holds editor-only state: selection, play mode and panel visibility.
@@ -76,7 +76,7 @@ type Editor struct {
 	openPrompt    bool
 
 	dragAsset    string
-	dragStart    mgl32.Vec2
+	dragStart    engmath.Vec2
 	viewportRect [4]float32
 
 	drag    gizmoDrag
@@ -154,8 +154,8 @@ const (
 type objectStart struct {
 	object   *scene.GameObject
 	driver   *scene.GameObject
-	pos      mgl32.Vec2
-	scale    mgl32.Vec2
+	pos      engmath.Vec2
+	scale    engmath.Vec2
 	rotation float32
 }
 
@@ -177,9 +177,9 @@ type gizmoDrag struct {
 	mode          gizmoMode
 	handle        int
 	object        *scene.GameObject
-	startMouse    mgl32.Vec2
+	startMouse    engmath.Vec2
 	starts        []objectStart
-	center        mgl32.Vec2
+	center        engmath.Vec2
 	startRotation float32
 	startAngle    float32
 }
@@ -188,8 +188,8 @@ type gizmoDrag struct {
 type marqueeDrag struct {
 	active   bool
 	additive bool
-	start    mgl32.Vec2
-	current  mgl32.Vec2
+	start    engmath.Vec2
+	current  engmath.Vec2
 	base     []*scene.GameObject
 }
 
@@ -327,14 +327,14 @@ func (e *Editor) RenderGame() {
 		if len(e.selectionList()) == 1 && e.Selected != nil && !e.Selected.Hidden && !e.Selected.Locked {
 			hs := 8 / zoom
 			for _, corner := range e.Selected.Transform.Corners() {
-				e.Renderer.DrawFill(corner.Sub(mgl32.Vec2{hs / 2, hs / 2}),
-					mgl32.Vec2{hs, hs}, handleColor)
+				e.Renderer.DrawFill(corner.Sub(engmath.Vec2{hs / 2, hs / 2}),
+					engmath.Vec2{hs, hs}, handleColor)
 			}
 			top := e.rotationHandleBase(e.Selected)
 			handle := e.rotationHandlePos(e.Selected)
 			e.Renderer.DrawLine(top, handle, 1/zoom, handleColor)
-			e.Renderer.DrawFill(handle.Sub(mgl32.Vec2{hs / 2, hs / 2}),
-				mgl32.Vec2{hs, hs}, handleColor)
+			e.Renderer.DrawFill(handle.Sub(engmath.Vec2{hs / 2, hs / 2}),
+				engmath.Vec2{hs, hs}, handleColor)
 		}
 		if e.marquee.active {
 			min, size := marqueeRect(e.marquee.start, e.marquee.current)
@@ -989,7 +989,7 @@ func (e *Editor) DuplicateSelected() bool {
 	if e.Runtime != nil || len(selected) == 0 {
 		return false
 	}
-	copies, _ := e.cloneTrees(selected, mgl32.Vec2{16, 16}, true)
+	copies, _ := e.cloneTrees(selected, engmath.Vec2{16, 16}, true)
 	if len(copies) == 0 {
 		e.Status = "selection is locked"
 		return false
@@ -1005,7 +1005,7 @@ func (e *Editor) AddEmptyObject() *scene.GameObject {
 	if e.Runtime != nil {
 		return nil
 	}
-	obj := scene.NewGameObject("Object", e.snapPosition(e.viewportCenter()), mgl32.Vec2{128, 128})
+	obj := scene.NewGameObject("Object", e.snapPosition(e.viewportCenter()), engmath.Vec2{128, 128})
 	e.World.Add(obj)
 	obj.Name = fmt.Sprintf("Object %d", obj.ID)
 	e.setSelection(obj)
@@ -1026,7 +1026,7 @@ func (e *Editor) GroupSelection() *scene.GameObject {
 	}
 	min, max := objectBounds(roots)
 	center := min.Add(max.Sub(min).Mul(0.5))
-	group := scene.NewGameObject("Group", center, mgl32.Vec2{1, 1})
+	group := scene.NewGameObject("Group", center, engmath.Vec2{1, 1})
 	e.World.Add(group)
 	group.Name = fmt.Sprintf("Group %d", group.ID)
 	for _, root := range roots {
@@ -1131,7 +1131,7 @@ func (e *Editor) PasteClipboard() bool {
 		return false
 	}
 	e.clipboardPaste++
-	offset := mgl32.Vec2{16 * float32(e.clipboardPaste), 16 * float32(e.clipboardPaste)}
+	offset := engmath.Vec2{16 * float32(e.clipboardPaste), 16 * float32(e.clipboardPaste)}
 	clones := make([]*scene.GameObject, len(e.clipboard))
 	for i, item := range e.clipboard {
 		cp := item.object.Clone()
@@ -1531,7 +1531,7 @@ func (e *Editor) treeNodes(selected []*scene.GameObject, skipLocked bool) []tree
 
 // cloneTrees copies nodes into the world with an offset and returns the clones
 // of the requested objects plus the clone roots.
-func (e *Editor) cloneTrees(selected []*scene.GameObject, offset mgl32.Vec2, skipLocked bool) ([]*scene.GameObject, []*scene.GameObject) {
+func (e *Editor) cloneTrees(selected []*scene.GameObject, offset engmath.Vec2, skipLocked bool) ([]*scene.GameObject, []*scene.GameObject) {
 	nodes := e.treeNodes(selected, skipLocked)
 	if len(nodes) == 0 {
 		return nil, nil
@@ -1584,8 +1584,8 @@ func (e *Editor) selectedRoots() []*scene.GameObject {
 	return roots
 }
 
-func (e *Editor) translateTree(obj *scene.GameObject, delta mgl32.Vec2) {
-	if obj == nil || delta == (mgl32.Vec2{}) {
+func (e *Editor) translateTree(obj *scene.GameObject, delta engmath.Vec2) {
+	if obj == nil || delta == (engmath.Vec2{}) {
 		return
 	}
 	obj.Transform.Position = obj.Transform.Position.Add(delta)
@@ -1607,7 +1607,7 @@ func (e *Editor) AlignSelection(mode alignMode) bool {
 	min, max := objectBounds(roots)
 	for _, obj := range roots {
 		objMin, objMax := obj.Transform.AABB()
-		var delta mgl32.Vec2
+		var delta engmath.Vec2
 		switch mode {
 		case alignLeft:
 			delta[0] = min.X() - objMin.X()
@@ -1666,9 +1666,9 @@ func (e *Editor) DistributeSelection(horizontal bool) bool {
 	for _, s := range spans {
 		delta := cursor - s.min
 		if horizontal {
-			e.translateTree(s.object, mgl32.Vec2{delta, 0})
+			e.translateTree(s.object, engmath.Vec2{delta, 0})
 		} else {
-			e.translateTree(s.object, mgl32.Vec2{0, delta})
+			e.translateTree(s.object, engmath.Vec2{0, delta})
 		}
 		cursor += (s.max - s.min) + gap
 	}
@@ -1723,7 +1723,7 @@ func (e *Editor) nudgeSelected(dx, dy float32, big bool) {
 	}
 	e.captureUndo()
 	for _, start := range e.dragStarts() {
-		start.object.Transform.Position = start.pos.Add(mgl32.Vec2{dx * step, dy * step})
+		start.object.Transform.Position = start.pos.Add(engmath.Vec2{dx * step, dy * step})
 	}
 	e.Status = "moved"
 }
@@ -1836,7 +1836,7 @@ func (e *Editor) SpawnPrefab(file string) bool {
 		e.Status = "prefab load failed: " + err.Error()
 		return false
 	}
-	center := mgl32.Vec2{160, 160}
+	center := engmath.Vec2{160, 160}
 	if e.Target != nil {
 		tw, th := e.Target.Size()
 		if tw > 0 && th > 0 {
@@ -2015,7 +2015,7 @@ func (e *Editor) FitView() {
 		e.Camera.FitToBounds(e.World.Bounds, tw, th, 20)
 		return
 	}
-	e.Camera.Position = mgl32.Vec2{}
+	e.Camera.Position = engmath.Vec2{}
 	e.Camera.Zoom = 1
 }
 
@@ -2030,21 +2030,21 @@ func actionButton(c *ui.UiContext, id, label string) bool {
 }
 
 var (
-	gridColor               = mgl32.Vec4{0.16, 0.17, 0.20, 1}
-	axisXColor              = mgl32.Vec4{0.65, 0.18, 0.20, 1}
-	axisYColor              = mgl32.Vec4{0.18, 0.60, 0.28, 1}
-	selectionColor          = mgl32.Vec4{1, 0.72, 0.18, 1}
-	secondarySelectionColor = mgl32.Vec4{0.40, 0.72, 1, 1}
-	lockedColor             = mgl32.Vec4{1, 0.35, 0.30, 1}
-	handleColor             = mgl32.Vec4{1, 0.88, 0.42, 1}
-	colliderColor           = mgl32.Vec4{0.20, 0.80, 0.45, 0.9}
-	oneWayColor             = mgl32.Vec4{1.00, 0.78, 0.25, 0.9}
-	slopeColor              = mgl32.Vec4{0.35, 0.85, 1.00, 0.9}
-	marqueeColor            = mgl32.Vec4{0.75, 0.85, 1, 1}
-	marqueeFillColor        = mgl32.Vec4{0.35, 0.55, 0.95, 0.18}
-	hierarchySelectedColor  = mgl32.Vec4{210, 140, 50, 1}
-	hierarchyHiddenColor    = mgl32.Vec4{90, 90, 96, 1}
-	hierarchyLockedColor    = mgl32.Vec4{160, 80, 80, 1}
+	gridColor               = engmath.Vec4{0.16, 0.17, 0.20, 1}
+	axisXColor              = engmath.Vec4{0.65, 0.18, 0.20, 1}
+	axisYColor              = engmath.Vec4{0.18, 0.60, 0.28, 1}
+	selectionColor          = engmath.Vec4{1, 0.72, 0.18, 1}
+	secondarySelectionColor = engmath.Vec4{0.40, 0.72, 1, 1}
+	lockedColor             = engmath.Vec4{1, 0.35, 0.30, 1}
+	handleColor             = engmath.Vec4{1, 0.88, 0.42, 1}
+	colliderColor           = engmath.Vec4{0.20, 0.80, 0.45, 0.9}
+	oneWayColor             = engmath.Vec4{1.00, 0.78, 0.25, 0.9}
+	slopeColor              = engmath.Vec4{0.35, 0.85, 1.00, 0.9}
+	marqueeColor            = engmath.Vec4{0.75, 0.85, 1, 1}
+	marqueeFillColor        = engmath.Vec4{0.35, 0.55, 0.95, 0.18}
+	hierarchySelectedColor  = engmath.Vec4{210, 140, 50, 1}
+	hierarchyHiddenColor    = engmath.Vec4{90, 90, 96, 1}
+	hierarchyLockedColor    = engmath.Vec4{160, 80, 80, 1}
 	tileSelectionColor      = [4]float32{255, 210, 80, 1}
 	inspectorTabColor       = [4]float32{210, 140, 50, 1}
 )
@@ -2496,7 +2496,7 @@ func (e *Editor) paintCell(cell [2]int) {
 	}
 	copy.ID = 0
 	copy.Locked = false
-	copy.Transform.Position = mgl32.Vec2{
+	copy.Transform.Position = engmath.Vec2{
 		float32(cell[0]) * e.GridStep,
 		float32(cell[1]) * e.GridStep,
 	}
@@ -3144,25 +3144,25 @@ func (e *Editor) dragStarts() []objectStart {
 }
 
 // rotateVec rotates v by deg degrees around the origin.
-func rotateVec(v mgl32.Vec2, deg float32) mgl32.Vec2 {
+func rotateVec(v engmath.Vec2, deg float32) engmath.Vec2 {
 	if deg == 0 {
 		return v
 	}
 	rad := float64(deg) * math.Pi / 180
 	cos, sin := float32(math.Cos(rad)), float32(math.Sin(rad))
-	return mgl32.Vec2{v.X()*cos - v.Y()*sin, v.X()*sin + v.Y()*cos}
+	return engmath.Vec2{v.X()*cos - v.Y()*sin, v.X()*sin + v.Y()*cos}
 }
 
 // scaleChildWithDriver keeps a child at the same normalized offset inside its
 // driver while the driver is resized.
-func scaleChildWithDriver(child, driver objectStart, newPos, newSize mgl32.Vec2) {
+func scaleChildWithDriver(child, driver objectStart, newPos, newSize engmath.Vec2) {
 	transformChildWithDriver(child, driver, newPos, newSize, driver.rotation)
 }
 
 // transformChildWithDriver maps a child from the driver's old transform to its
 // new one. It preserves the child's normalized offset, scales its size and adds
 // the driver's rotation delta.
-func transformChildWithDriver(child, driver objectStart, newPos, newScale mgl32.Vec2, newRotation float32) {
+func transformChildWithDriver(child, driver objectStart, newPos, newScale engmath.Vec2, newRotation float32) {
 	if driver.scale.X() == 0 || driver.scale.Y() == 0 {
 		return
 	}
@@ -3172,8 +3172,8 @@ func transformChildWithDriver(child, driver objectStart, newPos, newScale mgl32.
 	local := rotateVec(childCenter.Sub(oldCenter), -driver.rotation)
 	nx := local.X() / (driver.scale.X() / 2)
 	ny := local.Y() / (driver.scale.Y() / 2)
-	offset := rotateVec(mgl32.Vec2{nx * newScale.X() / 2, ny * newScale.Y() / 2}, newRotation)
-	scale := mgl32.Vec2{
+	offset := rotateVec(engmath.Vec2{nx * newScale.X() / 2, ny * newScale.Y() / 2}, newRotation)
+	scale := engmath.Vec2{
 		child.scale.X() * newScale.X() / driver.scale.X(),
 		child.scale.Y() * newScale.Y() / driver.scale.Y(),
 	}
@@ -3184,7 +3184,7 @@ func transformChildWithDriver(child, driver objectStart, newPos, newScale mgl32.
 
 // propagateDescendants updates the subtrees after the driver was edited through
 // the inspector or another direct transform change.
-func (e *Editor) propagateDescendants(driver *scene.GameObject, oldPos, oldScale mgl32.Vec2, oldRot float32) {
+func (e *Editor) propagateDescendants(driver *scene.GameObject, oldPos, oldScale engmath.Vec2, oldRot float32) {
 	if driver == nil {
 		return
 	}
@@ -3216,7 +3216,7 @@ func (e *Editor) propagateDescendants(driver *scene.GameObject, oldPos, oldScale
 	}
 }
 
-func angleAt(center, point mgl32.Vec2) float32 {
+func angleAt(center, point engmath.Vec2) float32 {
 	d := point.Sub(center)
 	return float32(math.Atan2(float64(d.Y()), float64(d.X())))
 }
@@ -3242,7 +3242,7 @@ func angleDelta(from, to float32) float32 {
 
 // resizeObject resizes an object from a handle while keeping the opposite
 // corner fixed. Rotation is handled in local space.
-func resizeObject(start objectStart, handle int, mouse mgl32.Vec2, minSize float32) (mgl32.Vec2, mgl32.Vec2) {
+func resizeObject(start objectStart, handle int, mouse engmath.Vec2, minSize float32) (engmath.Vec2, engmath.Vec2) {
 	signs := [4][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}
 	sx, sy := signs[handle][0], signs[handle][1]
 
@@ -3252,7 +3252,7 @@ func resizeObject(start objectStart, handle int, mouse mgl32.Vec2, minSize float
 
 	ax := -sx * start.scale.X() / 2
 	ay := -sy * start.scale.Y() / 2
-	anchor := mgl32.Vec2{
+	anchor := engmath.Vec2{
 		center.X() + ax*cos - ay*sin,
 		center.Y() + ax*sin + ay*cos,
 	}
@@ -3264,38 +3264,38 @@ func resizeObject(start objectStart, handle int, mouse mgl32.Vec2, minSize float
 	width := float32(math.Max(float64(minSize), math.Abs(float64(localX))))
 	height := float32(math.Max(float64(minSize), math.Abs(float64(localY))))
 	cx, cy := sx*width/2, sy*height/2
-	newCenter := mgl32.Vec2{
+	newCenter := engmath.Vec2{
 		anchor.X() + cx*cos - cy*sin,
 		anchor.Y() + cx*sin + cy*cos,
 	}
-	return mgl32.Vec2{newCenter.X() - width/2, newCenter.Y() - height/2},
-		mgl32.Vec2{width, height}
+	return engmath.Vec2{newCenter.X() - width/2, newCenter.Y() - height/2},
+		engmath.Vec2{width, height}
 }
 
-func (e *Editor) rotationHandleBase(obj *scene.GameObject) mgl32.Vec2 {
+func (e *Editor) rotationHandleBase(obj *scene.GameObject) engmath.Vec2 {
 	corners := obj.Transform.Corners()
 	return corners[2].Add(corners[3]).Mul(0.5)
 }
 
-func (e *Editor) rotationHandlePos(obj *scene.GameObject) mgl32.Vec2 {
+func (e *Editor) rotationHandlePos(obj *scene.GameObject) engmath.Vec2 {
 	base := e.rotationHandleBase(obj)
 	dir := base.Sub(obj.Transform.Center())
 	length := dir.Len()
 	if length == 0 {
-		dir = mgl32.Vec2{0, 1}
+		dir = engmath.Vec2{0, 1}
 		length = 1
 	}
 	return base.Add(dir.Mul(28 / e.zoom() / length))
 }
 
-func (e *Editor) drawTransformOutline(obj *scene.GameObject, thickness float32, clr mgl32.Vec4) {
+func (e *Editor) drawTransformOutline(obj *scene.GameObject, thickness float32, clr engmath.Vec4) {
 	corners := obj.Transform.Corners()
 	for i := 0; i < 4; i++ {
 		e.Renderer.DrawLine(corners[i], corners[(i+1)%4], thickness, clr)
 	}
 }
 
-func (e *Editor) moveDrag(world mgl32.Vec2) gizmoDrag {
+func (e *Editor) moveDrag(world engmath.Vec2) gizmoDrag {
 	starts := e.dragStarts()
 	var primary *scene.GameObject
 	if len(starts) > 0 {
@@ -3327,18 +3327,18 @@ func (e *Editor) finishMarquee() {
 	e.marquee = marqueeDrag{}
 }
 
-func marqueeRect(a, b mgl32.Vec2) (mgl32.Vec2, mgl32.Vec2) {
+func marqueeRect(a, b engmath.Vec2) (engmath.Vec2, engmath.Vec2) {
 	minX := float32(math.Min(float64(a.X()), float64(b.X())))
 	minY := float32(math.Min(float64(a.Y()), float64(b.Y())))
 	maxX := float32(math.Max(float64(a.X()), float64(b.X())))
 	maxY := float32(math.Max(float64(a.Y()), float64(b.Y())))
-	return mgl32.Vec2{minX, minY}, mgl32.Vec2{maxX - minX, maxY - minY}
+	return engmath.Vec2{minX, minY}, engmath.Vec2{maxX - minX, maxY - minY}
 }
 
 // objectBounds returns the union AABB of the objects.
-func objectBounds(objects []*scene.GameObject) (min, max mgl32.Vec2) {
+func objectBounds(objects []*scene.GameObject) (min, max engmath.Vec2) {
 	if len(objects) == 0 {
-		return mgl32.Vec2{}, mgl32.Vec2{}
+		return engmath.Vec2{}, engmath.Vec2{}
 	}
 	min, max = objects[0].Transform.AABB()
 	for _, obj := range objects[1:] {
@@ -3359,13 +3359,13 @@ func objectBounds(objects []*scene.GameObject) (min, max mgl32.Vec2) {
 	return min, max
 }
 
-func objectIntersects(obj *scene.GameObject, min, size mgl32.Vec2) bool {
+func objectIntersects(obj *scene.GameObject, min, size engmath.Vec2) bool {
 	objMin, objMax := obj.Transform.AABB()
 	return min.X() <= objMax.X() && objMin.X() <= min.X()+size.X() &&
 		min.Y() <= objMax.Y() && objMin.Y() <= min.Y()+size.Y()
 }
 
-func (e *Editor) worldAt(x, y float32) mgl32.Vec2 {
+func (e *Editor) worldAt(x, y float32) engmath.Vec2 {
 	tw, th := e.Target.Size()
 	sx := float32(tw) / e.viewportRect[2]
 	sy := float32(th) / e.viewportRect[3]
@@ -3373,9 +3373,9 @@ func (e *Editor) worldAt(x, y float32) mgl32.Vec2 {
 }
 
 // viewportCenter returns the world point in the middle of the game view.
-func (e *Editor) viewportCenter() mgl32.Vec2 {
+func (e *Editor) viewportCenter() engmath.Vec2 {
 	if e.Target == nil {
-		return mgl32.Vec2{}
+		return engmath.Vec2{}
 	}
 	if e.viewportRect[2] > 0 && e.viewportRect[3] > 0 {
 		return e.worldAt(e.viewportRect[0]+e.viewportRect[2]/2, e.viewportRect[1]+e.viewportRect[3]/2)
@@ -3384,7 +3384,7 @@ func (e *Editor) viewportCenter() mgl32.Vec2 {
 	if tw > 0 && th > 0 {
 		return e.Camera.ScreenToWorld(float32(tw)/2, float32(th)/2, tw, th)
 	}
-	return mgl32.Vec2{}
+	return engmath.Vec2{}
 }
 
 func (e *Editor) zoom() float32 {
@@ -3403,18 +3403,18 @@ func (e *Editor) snapStep() float32 {
 	return step
 }
 
-func snapVec(v mgl32.Vec2, step float32) mgl32.Vec2 {
+func snapVec(v engmath.Vec2, step float32) engmath.Vec2 {
 	if step <= 0 {
 		return v
 	}
-	return mgl32.Vec2{
+	return engmath.Vec2{
 		float32(math.Round(float64(v.X()/step))) * step,
 		float32(math.Round(float64(v.Y()/step))) * step,
 	}
 }
 
-func objectCorners(pos, scale mgl32.Vec2) [4]mgl32.Vec2 {
-	return [4]mgl32.Vec2{
+func objectCorners(pos, scale engmath.Vec2) [4]engmath.Vec2 {
+	return [4]engmath.Vec2{
 		{pos.X(), pos.Y()},
 		{pos.X() + scale.X(), pos.Y()},
 		{pos.X() + scale.X(), pos.Y() + scale.Y()},
@@ -3422,11 +3422,11 @@ func objectCorners(pos, scale mgl32.Vec2) [4]mgl32.Vec2 {
 	}
 }
 
-func pointInObject(obj *scene.GameObject, p mgl32.Vec2) bool {
+func pointInObject(obj *scene.GameObject, p engmath.Vec2) bool {
 	return obj.Transform.Contains(p)
 }
 
-func handleAt(obj *scene.GameObject, p mgl32.Vec2, radius float32) (int, bool) {
+func handleAt(obj *scene.GameObject, p engmath.Vec2, radius float32) (int, bool) {
 	for i, corner := range obj.Transform.Corners() {
 		if corner.Sub(p).Len() <= radius {
 			return i, true
@@ -3435,7 +3435,7 @@ func handleAt(obj *scene.GameObject, p mgl32.Vec2, radius float32) (int, bool) {
 	return 0, false
 }
 
-func resizeFromAnchor(anchor, mouse mgl32.Vec2, minSize float32) (mgl32.Vec2, mgl32.Vec2) {
+func resizeFromAnchor(anchor, mouse engmath.Vec2, minSize float32) (engmath.Vec2, engmath.Vec2) {
 	x0, x1 := anchor.X(), mouse.X()
 	if x1 < x0 {
 		x0, x1 = x1, x0
@@ -3458,10 +3458,10 @@ func resizeFromAnchor(anchor, mouse mgl32.Vec2, minSize float32) (mgl32.Vec2, mg
 			y1 = y0 + minSize
 		}
 	}
-	return mgl32.Vec2{x0, y0}, mgl32.Vec2{x1 - x0, y1 - y0}
+	return engmath.Vec2{x0, y0}, engmath.Vec2{x1 - x0, y1 - y0}
 }
 
-func (e *Editor) pickAt(world mgl32.Vec2) *scene.GameObject {
+func (e *Editor) pickAt(world engmath.Vec2) *scene.GameObject {
 	var best *scene.GameObject
 	bestZ := -1 << 31
 	for _, obj := range e.World.Objects() {
@@ -3555,7 +3555,7 @@ func (e *Editor) drawAssetFiles(c *ui.UiContext, contentW float32) {
 				}
 				if c.Image("asset-"+key, 64, 64, tex) {
 					e.dragAsset = key
-					e.dragStart = mgl32.Vec2{c.GetIo().MousePos.X, c.GetIo().MousePos.Y}
+					e.dragStart = engmath.Vec2{c.GetIo().MousePos.X, c.GetIo().MousePos.Y}
 					e.setSelection()
 				}
 				if w, ok := c.GetWidget("asset-" + key); ok {
@@ -3628,7 +3628,7 @@ func (e *Editor) finishAssetDrag(c *ui.UiContext) {
 	}
 	key := e.dragAsset
 	e.dragAsset = ""
-	moved := e.dragStart.Sub(mgl32.Vec2{io.MousePos.X, io.MousePos.Y}).LenSqr() > 25
+	moved := e.dragStart.Sub(engmath.Vec2{io.MousePos.X, io.MousePos.Y}).LenSqr() > 25
 	if e.viewportRect[2] > 0 && pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y) {
 		tw, th := e.Target.Size()
 		sx := float32(tw) / e.viewportRect[2]
@@ -3864,7 +3864,7 @@ func (e *Editor) ImportFiles(paths []string) {
 				e.captureUndo()
 				pushed = true
 			}
-			pos := center.Add(mgl32.Vec2{offset, -offset})
+			pos := center.Add(engmath.Vec2{offset, -offset})
 			if e.importImage(path, pos) {
 				imported++
 				offset += 24
@@ -3879,7 +3879,7 @@ func (e *Editor) ImportFiles(paths []string) {
 }
 
 // importImage loads one image and adds a sprite object with a sensible size.
-func (e *Editor) importImage(path string, position mgl32.Vec2) bool {
+func (e *Editor) importImage(path string, position engmath.Vec2) bool {
 	if e.Store == nil {
 		e.Status = "no asset store"
 		return false
@@ -3907,7 +3907,7 @@ func (e *Editor) importImage(path string, position mgl32.Vec2) bool {
 			width, height = width*256/long, height*256/long
 		}
 	}
-	obj := scene.NewGameObject(key, e.snapPosition(position), mgl32.Vec2{width, height})
+	obj := scene.NewGameObject(key, e.snapPosition(position), engmath.Vec2{width, height})
 	obj.Sprite = scene.NewSprite(key)
 	e.World.Add(obj)
 	e.setSelection(obj)
@@ -3929,11 +3929,11 @@ func (e *Editor) rescanAssets() {
 }
 
 func (e *Editor) spawn(key string) {
-	e.spawnAt(key, mgl32.Vec2{160, 160})
+	e.spawnAt(key, engmath.Vec2{160, 160})
 }
 
-func (e *Editor) spawnAt(key string, position mgl32.Vec2) {
-	obj := scene.NewGameObject(key, e.snapPosition(position), mgl32.Vec2{128, 128})
+func (e *Editor) spawnAt(key string, position engmath.Vec2) {
+	obj := scene.NewGameObject(key, e.snapPosition(position), engmath.Vec2{128, 128})
 	obj.Sprite = scene.NewSprite(key)
 	// New objects stay still and non-solid; physics is opt-in per object.
 	e.World.Add(obj)
@@ -3942,7 +3942,7 @@ func (e *Editor) spawnAt(key string, position mgl32.Vec2) {
 
 // snapPosition aligns a spawn point to the visible grid so hand-placed
 // platforms line up. Turn the grid off (G) for free placement.
-func (e *Editor) snapPosition(p mgl32.Vec2) mgl32.Vec2 {
+func (e *Editor) snapPosition(p engmath.Vec2) engmath.Vec2 {
 	if !e.ShowGrid || e.GridStep <= 0 {
 		return p
 	}

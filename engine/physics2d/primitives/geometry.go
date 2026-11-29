@@ -3,7 +3,7 @@ package primitives
 import (
 	"math"
 
-	mgl "github.com/go-gl/mathgl/mgl32"
+	mgl "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 // Line2D is a line segment used by the intersection queries.

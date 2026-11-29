@@ -4,25 +4,25 @@ import (
 	"math"
 	"testing"
 
-	"github.com/go-gl/mathgl/mgl32"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 func TestCameraScreenToWorld(t *testing.T) {
 	c := NewCamera()
-	c.Position = mgl32.Vec2{100, 50}
+	c.Position = engmath.Vec2{100, 50}
 	c.Zoom = 2
 
-	if got := c.ScreenToWorld(0, 450, 800, 450); got != (mgl32.Vec2{100, 50}) {
+	if got := c.ScreenToWorld(0, 450, 800, 450); got != (engmath.Vec2{100, 50}) {
 		t.Fatalf("bottom-left = %v, want (100,50)", got)
 	}
-	if got := c.ScreenToWorld(800, 0, 800, 450); got != (mgl32.Vec2{500, 275}) {
+	if got := c.ScreenToWorld(800, 0, 800, 450); got != (engmath.Vec2{500, 275}) {
 		t.Fatalf("top-right = %v, want (500,275)", got)
 	}
 }
 
 func TestCameraZoomAtKeepsPointFixed(t *testing.T) {
 	c := NewCamera()
-	c.Position = mgl32.Vec2{100, 50}
+	c.Position = engmath.Vec2{100, 50}
 	c.Zoom = 1
 
 	before := c.ScreenToWorld(400, 200, 800, 450)

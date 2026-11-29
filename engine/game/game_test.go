@@ -4,16 +4,16 @@ import (
 	"math"
 	"testing"
 
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 func testWorld() (*scene.World, *scene.GameObject) {
 	w := scene.NewWorld()
 	w.SetBounds(2000, 450)
-	w.Gravity = mgl32.Vec2{0, -900}
-	p := scene.NewGameObject("player", mgl32.Vec2{100, 0}, mgl32.Vec2{32, 32})
+	w.Gravity = engmath.Vec2{0, -900}
+	p := scene.NewGameObject("player", engmath.Vec2{100, 0}, engmath.Vec2{32, 32})
 	p.Player, p.Solid, p.Gravity = true, true, true
 	w.Add(p)
 	return w, p
@@ -47,11 +47,11 @@ func TestPlayerMovesAndJumps(t *testing.T) {
 func TestPlayerJumpsFromStaticPlatform(t *testing.T) {
 	w := scene.NewWorld()
 	w.SetBounds(1000, 450)
-	w.Gravity = mgl32.Vec2{0, -900}
-	platform := scene.NewGameObject("platform", mgl32.Vec2{80, 80}, mgl32.Vec2{100, 20})
+	w.Gravity = engmath.Vec2{0, -900}
+	platform := scene.NewGameObject("platform", engmath.Vec2{80, 80}, engmath.Vec2{100, 20})
 	platform.Solid, platform.Static = true, true
 	w.Add(platform)
-	p := scene.NewGameObject("player", mgl32.Vec2{100, 100}, mgl32.Vec2{32, 32})
+	p := scene.NewGameObject("player", engmath.Vec2{100, 100}, engmath.Vec2{32, 32})
 	p.Player, p.Solid, p.Gravity = true, true, true
 	w.Add(p)
 	s := New(w, render2d.NewCamera(), 800, 450)
@@ -68,7 +68,7 @@ func TestPlayerJumpsFromStaticPlatform(t *testing.T) {
 func TestPatrolReverses(t *testing.T) {
 	w := scene.NewWorld()
 	w.SetBounds(0, 0) // no bounds, patrol range controls the path
-	obj := scene.NewGameObject("walker", mgl32.Vec2{150, 100}, mgl32.Vec2{20, 20})
+	obj := scene.NewGameObject("walker", engmath.Vec2{150, 100}, engmath.Vec2{20, 20})
 	obj.Patrol = &scene.PatrolData{MinX: 100, MaxX: 200, Speed: 120, Dir: 1}
 	w.Add(obj)
 	s := New(w, render2d.NewCamera(), 800, 450)
@@ -90,7 +90,7 @@ func TestPatrolReverses(t *testing.T) {
 
 func TestCoinTriggerScoresAndRemoves(t *testing.T) {
 	w, _ := testWorld()
-	coin := scene.NewGameObject("coin", mgl32.Vec2{110, 0}, mgl32.Vec2{20, 20})
+	coin := scene.NewGameObject("coin", engmath.Vec2{110, 0}, engmath.Vec2{20, 20})
 	coin.Trigger, coin.Static = "coin", true
 	w.Add(coin)
 	s := New(w, render2d.NewCamera(), 800, 450)
@@ -106,7 +106,7 @@ func TestCoinTriggerScoresAndRemoves(t *testing.T) {
 
 func TestAnimationAdvancesAndLoops(t *testing.T) {
 	w := scene.NewWorld()
-	obj := scene.NewGameObject("anim", mgl32.Vec2{0, 0}, mgl32.Vec2{32, 32})
+	obj := scene.NewGameObject("anim", engmath.Vec2{0, 0}, engmath.Vec2{32, 32})
 	obj.Sprite = scene.NewSprite("sheet")
 	obj.Animation = &scene.Animation{Frames: 7, FPS: 10, Loop: true}
 	w.Add(obj)
@@ -127,12 +127,12 @@ func TestAnimationAdvancesAndLoops(t *testing.T) {
 
 func TestAnimationClampsAndStartsAtFirst(t *testing.T) {
 	w := scene.NewWorld()
-	clamped := scene.NewGameObject("clamped", mgl32.Vec2{}, mgl32.Vec2{32, 32})
+	clamped := scene.NewGameObject("clamped", engmath.Vec2{}, engmath.Vec2{32, 32})
 	clamped.Sprite = scene.NewSprite("sheet")
 	clamped.Animation = &scene.Animation{Frames: 3, FPS: 10, Loop: false}
 	w.Add(clamped)
 
-	clipped := scene.NewGameObject("clipped", mgl32.Vec2{}, mgl32.Vec2{32, 32})
+	clipped := scene.NewGameObject("clipped", engmath.Vec2{}, engmath.Vec2{32, 32})
 	clipped.Sprite = scene.NewSprite("sheet")
 	clipped.Animation = &scene.Animation{Frames: 7, First: 4, FPS: 10, Loop: true}
 	w.Add(clipped)
@@ -150,14 +150,14 @@ func TestAnimationClampsAndStartsAtFirst(t *testing.T) {
 func TestGroundedOnSolidTilemap(t *testing.T) {
 	w := scene.NewWorld()
 	w.SetBounds(1000, 450)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 	tm := scene.NewTilemap("atlas", 16, 16, 20, 1, 4, 4)
 	tm.Solid = true
 	for col := 0; col < tm.Cols; col++ {
 		tm.SetTile(col, 0, 0)
 	}
 	w.SetTilemap(tm)
-	p := scene.NewGameObject("player", mgl32.Vec2{100, 16}, mgl32.Vec2{32, 32})
+	p := scene.NewGameObject("player", engmath.Vec2{100, 16}, engmath.Vec2{32, 32})
 	p.Player, p.Solid, p.Gravity = true, true, true
 	w.Add(p)
 
@@ -180,7 +180,7 @@ func TestGroundedOnSolidTilemap(t *testing.T) {
 func TestPlayerWalksUpSlope(t *testing.T) {
 	w := scene.NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 	tm := scene.NewTilemap("atlas", 16, 16, 8, 8, 4, 4)
 	tm.Solid = true
 	tm.Slope = 1
@@ -188,7 +188,7 @@ func TestPlayerWalksUpSlope(t *testing.T) {
 		tm.SetTile(1+i, i, 0)
 	}
 	w.SetTilemap(tm)
-	p := scene.NewGameObject("player", mgl32.Vec2{0, 0}, mgl32.Vec2{16, 16})
+	p := scene.NewGameObject("player", engmath.Vec2{0, 0}, engmath.Vec2{16, 16})
 	p.Player, p.Solid, p.Gravity = true, true, true
 	w.Add(p)
 
@@ -204,7 +204,7 @@ func TestPlayerWalksUpSlope(t *testing.T) {
 func TestSessionCountsCoins(t *testing.T) {
 	w, _ := testWorld()
 	for i := 0; i < 3; i++ {
-		coin := scene.NewGameObject("coin", mgl32.Vec2{float32(i) * 10, 0}, mgl32.Vec2{10, 10})
+		coin := scene.NewGameObject("coin", engmath.Vec2{float32(i) * 10, 0}, engmath.Vec2{10, 10})
 		coin.Trigger, coin.Static = "coin", true
 		w.Add(coin)
 	}
@@ -216,7 +216,7 @@ func TestSessionCountsCoins(t *testing.T) {
 
 func TestAnimationMultiRowUV(t *testing.T) {
 	w := scene.NewWorld()
-	obj := scene.NewGameObject("sheet", mgl32.Vec2{}, mgl32.Vec2{16, 16})
+	obj := scene.NewGameObject("sheet", engmath.Vec2{}, engmath.Vec2{16, 16})
 	obj.Sprite = scene.NewSprite("sheet")
 	obj.Animation = &scene.Animation{Frames: 4, Rows: 2, Row: 1, FPS: 10, Loop: true}
 	w.Add(obj)
@@ -234,7 +234,7 @@ func TestAnimationMultiRowUV(t *testing.T) {
 func TestAnimationStatesFollowMotion(t *testing.T) {
 	w := scene.NewWorld()
 	w.SetBounds(1000, 1000)
-	obj := scene.NewGameObject("actor", mgl32.Vec2{100, 0}, mgl32.Vec2{16, 16})
+	obj := scene.NewGameObject("actor", engmath.Vec2{100, 0}, engmath.Vec2{16, 16})
 	obj.Sprite = scene.NewSprite("sheet")
 	obj.Solid = true
 	obj.Player = true
@@ -273,7 +273,7 @@ func TestAnimationStatesFollowMotion(t *testing.T) {
 		t.Fatalf("jump v1 = %v, want 0.5 (top of the second row)", obj.Sprite.UV[3])
 	}
 
-	obj.Velocity = mgl32.Vec2{0, -100}
+	obj.Velocity = engmath.Vec2{0, -100}
 	s.Update(1.0/60, Input{})
 	if got, want := obj.Sprite.UV[0], float32(7)/8; math.Abs(float64(got-want)) > 1e-6 {
 		t.Fatalf("fall u0 = %v, want %v", got, want)
@@ -282,7 +282,7 @@ func TestAnimationStatesFollowMotion(t *testing.T) {
 
 func TestTriggerUsesColliderRect(t *testing.T) {
 	w, _ := testWorld()
-	coin := scene.NewGameObject("coin", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})
+	coin := scene.NewGameObject("coin", engmath.Vec2{0, 0}, engmath.Vec2{10, 10})
 	coin.Trigger, coin.Static = "coin", true
 	coin.Collider = &scene.Collider{OffsetX: 100, W: 20, H: 20}
 	w.Add(coin)
@@ -295,7 +295,7 @@ func TestTriggerUsesColliderRect(t *testing.T) {
 
 func TestGoalAndHazard(t *testing.T) {
 	w, p := testWorld()
-	goal := scene.NewGameObject("goal", mgl32.Vec2{110, 0}, mgl32.Vec2{20, 20})
+	goal := scene.NewGameObject("goal", engmath.Vec2{110, 0}, engmath.Vec2{20, 20})
 	goal.Trigger = "goal"
 	w.Add(goal)
 	s := New(w, render2d.NewCamera(), 800, 450)
@@ -305,7 +305,7 @@ func TestGoalAndHazard(t *testing.T) {
 	}
 
 	w2, p2 := testWorld()
-	hazard := scene.NewGameObject("spike", mgl32.Vec2{160, 0}, mgl32.Vec2{20, 20})
+	hazard := scene.NewGameObject("spike", engmath.Vec2{160, 0}, engmath.Vec2{20, 20})
 	hazard.Trigger = "hazard"
 	w2.Add(hazard)
 	s2 := New(w2, render2d.NewCamera(), 800, 450)
@@ -336,7 +336,7 @@ func TestFollowCameraClampsToBounds(t *testing.T) {
 		t.Fatalf("camera at the right edge = %v, want 1200", cam.Position.X())
 	}
 
-	other := scene.NewGameObject("other", mgl32.Vec2{100, 100}, mgl32.Vec2{20, 20})
+	other := scene.NewGameObject("other", engmath.Vec2{100, 100}, engmath.Vec2{20, 20})
 	w.Add(other)
 	w.Game.CameraTarget = other.ID
 	s.Update(1.0/60, Input{})

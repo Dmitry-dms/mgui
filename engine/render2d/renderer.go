@@ -10,10 +10,10 @@ import (
 	"strings"
 
 	"github.com/Dmitry-dms/mgui/engine/assets"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/scene"
 	"github.com/Dmitry-dms/mgui/render"
 	"github.com/go-gl/gl/v4.2-core/gl"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 //go:embed sprite.vert
@@ -24,7 +24,7 @@ var fragmentSource string
 
 // Camera is a 2D orthographic camera in world pixels.
 type Camera struct {
-	Position mgl32.Vec2
+	Position engmath.Vec2
 	Zoom     float32
 }
 
@@ -33,25 +33,25 @@ func NewCamera() *Camera {
 	return &Camera{Zoom: 1}
 }
 
-func (c *Camera) viewProjection(width, height int) mgl32.Mat4 {
+func (c *Camera) viewProjection(width, height int) engmath.Mat4 {
 	zoom := c.Zoom
 	if zoom <= 0 {
 		zoom = 1
 	}
-	projection := mgl32.Ortho(0, float32(width), 0, float32(height), -1, 1)
-	translate := mgl32.Translate3D(-c.Position.X(), -c.Position.Y(), 0)
-	view := mgl32.Scale3D(zoom, zoom, 1).Mul4(translate)
+	projection := engmath.Ortho(0, float32(width), 0, float32(height), -1, 1)
+	translate := engmath.Translate3D(-c.Position.X(), -c.Position.Y(), 0)
+	view := engmath.Scale3D(zoom, zoom, 1).Mul4(translate)
 	return projection.Mul4(view)
 }
 
 // ScreenToWorld converts a point in viewport pixels (top-left origin) to world
 // coordinates.
-func (c *Camera) ScreenToWorld(x, y float32, width, height int) mgl32.Vec2 {
+func (c *Camera) ScreenToWorld(x, y float32, width, height int) engmath.Vec2 {
 	zoom := c.Zoom
 	if zoom <= 0 {
 		zoom = 1
 	}
-	return mgl32.Vec2{
+	return engmath.Vec2{
 		c.Position.X() + x/zoom,
 		c.Position.Y() + (float32(height)-y)/zoom,
 	}
@@ -59,17 +59,17 @@ func (c *Camera) ScreenToWorld(x, y float32, width, height int) mgl32.Vec2 {
 
 // ViewBounds returns the world-space rectangle currently visible in a
 // width×height viewport.
-func (c *Camera) ViewBounds(width, height int) (min, max mgl32.Vec2) {
+func (c *Camera) ViewBounds(width, height int) (min, max engmath.Vec2) {
 	zoom := c.Zoom
 	if zoom <= 0 {
 		zoom = 1
 	}
-	return c.Position, c.Position.Add(mgl32.Vec2{float32(width) / zoom, float32(height) / zoom})
+	return c.Position, c.Position.Add(engmath.Vec2{float32(width) / zoom, float32(height) / zoom})
 }
 
 // FitRect centers the camera on a world-space rectangle and chooses a zoom
 // that shows it with the given padding in pixels.
-func (c *Camera) FitRect(min, size mgl32.Vec2, width, height int, padding float32) {
+func (c *Camera) FitRect(min, size engmath.Vec2, width, height int, padding float32) {
 	if size.X() <= 0 || size.Y() <= 0 || width <= 0 || height <= 0 {
 		return
 	}
@@ -90,15 +90,15 @@ func (c *Camera) FitRect(min, size mgl32.Vec2, width, height int, padding float3
 	}
 	c.Zoom = zoom
 	center := min.Add(size.Mul(0.5))
-	c.Position = mgl32.Vec2{
+	c.Position = engmath.Vec2{
 		center.X() - float32(width)/(2*zoom),
 		center.Y() - float32(height)/(2*zoom),
 	}
 }
 
 // FitToBounds fits a rectangle whose origin is (0,0).
-func (c *Camera) FitToBounds(size mgl32.Vec2, width, height int, padding float32) {
-	c.FitRect(mgl32.Vec2{}, size, width, height, padding)
+func (c *Camera) FitToBounds(size engmath.Vec2, width, height int, padding float32) {
+	c.FitRect(engmath.Vec2{}, size, width, height, padding)
 }
 
 // Pan moves the camera by a mouse delta in screen pixels.
@@ -192,11 +192,11 @@ type batch struct {
 type SceneRenderer interface {
 	Begin(target *Target)
 	Draw(world *scene.World, camera *Camera, textures assets.Source)
-	DrawGrid(camera *Camera, step float32, clr mgl32.Vec4)
-	DrawAxes(camera *Camera, xColor, yColor mgl32.Vec4)
-	DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl32.Vec4)
-	DrawLine(a, b mgl32.Vec2, thickness float32, clr mgl32.Vec4)
-	DrawFill(min, size mgl32.Vec2, clr mgl32.Vec4)
+	DrawGrid(camera *Camera, step float32, clr engmath.Vec4)
+	DrawAxes(camera *Camera, xColor, yColor engmath.Vec4)
+	DrawOutline(min, size engmath.Vec2, thickness float32, clr engmath.Vec4)
+	DrawLine(a, b engmath.Vec2, thickness float32, clr engmath.Vec4)
+	DrawFill(min, size engmath.Vec2, clr engmath.Vec4)
 	Flush(camera *Camera)
 	End()
 }
@@ -294,7 +294,7 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 			}
 		}
 		started := false
-		clr := mgl32.Vec4{1, 1, 1, 1}
+		clr := engmath.Vec4{1, 1, 1, 1}
 		for row := 0; row < tm.Rows; row++ {
 			for col := 0; col < tm.Cols; col++ {
 				tile := tm.TileAt(col, row)
@@ -366,8 +366,8 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 		corners := obj.Transform.Corners()
 		uv := obj.Sprite.UV
 		clr := obj.Sprite.Color
-		if clr == (mgl32.Vec4{}) {
-			clr = mgl32.Vec4{1, 1, 1, 1}
+		if clr == (engmath.Vec4{}) {
+			clr = engmath.Vec4{1, 1, 1, 1}
 		}
 
 		base := uint32(len(vertices) / 8)

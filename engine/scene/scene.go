@@ -5,36 +5,36 @@ package scene
 import (
 	"math"
 
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/physics2d"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 // Transform is a 2D transform in world pixels (origin at the bottom-left).
 // Rotation is in degrees around the object's center.
 type Transform struct {
-	Position mgl32.Vec2
-	Scale    mgl32.Vec2
+	Position engmath.Vec2
+	Scale    engmath.Vec2
 	Rotation float32
 }
 
 // Center returns the rotation/scale pivot.
-func (t Transform) Center() mgl32.Vec2 {
+func (t Transform) Center() engmath.Vec2 {
 	return t.Position.Add(t.Scale.Mul(0.5))
 }
 
 // Corners returns the rotated corners in bottom-left, bottom-right, top-right,
 // top-left order.
-func (t Transform) Corners() [4]mgl32.Vec2 {
+func (t Transform) Corners() [4]engmath.Vec2 {
 	center := t.Center()
 	half := t.Scale.Mul(0.5)
-	local := [4]mgl32.Vec2{
+	local := [4]engmath.Vec2{
 		{-half.X(), -half.Y()},
 		{half.X(), -half.Y()},
 		{half.X(), half.Y()},
 		{-half.X(), half.Y()},
 	}
 	if t.Rotation == 0 {
-		return [4]mgl32.Vec2{
+		return [4]engmath.Vec2{
 			t.Position,
 			{t.Position.X() + t.Scale.X(), t.Position.Y()},
 			{t.Position.X() + t.Scale.X(), t.Position.Y() + t.Scale.Y()},
@@ -43,9 +43,9 @@ func (t Transform) Corners() [4]mgl32.Vec2 {
 	}
 	rad := float64(t.Rotation) * math.Pi / 180
 	cos, sin := float32(math.Cos(rad)), float32(math.Sin(rad))
-	var out [4]mgl32.Vec2
+	var out [4]engmath.Vec2
 	for i, p := range local {
-		out[i] = mgl32.Vec2{
+		out[i] = engmath.Vec2{
 			center.X() + p.X()*cos - p.Y()*sin,
 			center.Y() + p.X()*sin + p.Y()*cos,
 		}
@@ -55,18 +55,18 @@ func (t Transform) Corners() [4]mgl32.Vec2 {
 
 // LocalPoint converts a world point into the unrotated local space where the
 // object center is the origin. Useful for hit testing.
-func (t Transform) LocalPoint(p mgl32.Vec2) mgl32.Vec2 {
+func (t Transform) LocalPoint(p engmath.Vec2) engmath.Vec2 {
 	d := p.Sub(t.Center())
 	if t.Rotation == 0 {
 		return d
 	}
 	rad := -float64(t.Rotation) * math.Pi / 180
 	cos, sin := float32(math.Cos(rad)), float32(math.Sin(rad))
-	return mgl32.Vec2{d.X()*cos - d.Y()*sin, d.X()*sin + d.Y()*cos}
+	return engmath.Vec2{d.X()*cos - d.Y()*sin, d.X()*sin + d.Y()*cos}
 }
 
 // Contains reports whether a world point lies inside the rotated rectangle.
-func (t Transform) Contains(p mgl32.Vec2) bool {
+func (t Transform) Contains(p engmath.Vec2) bool {
 	if t.Scale.X() <= 0 || t.Scale.Y() <= 0 {
 		return false
 	}
@@ -76,7 +76,7 @@ func (t Transform) Contains(p mgl32.Vec2) bool {
 }
 
 // AABB returns the axis-aligned bounds of the rotated rectangle.
-func (t Transform) AABB() (min, max mgl32.Vec2) {
+func (t Transform) AABB() (min, max engmath.Vec2) {
 	corners := t.Corners()
 	min, max = corners[0], corners[0]
 	for _, p := range corners[1:] {
@@ -101,7 +101,7 @@ func (t Transform) AABB() (min, max mgl32.Vec2) {
 type Sprite struct {
 	Texture string
 	UV      [4]float32
-	Color   mgl32.Vec4
+	Color   engmath.Vec4
 	Z       int
 }
 
@@ -170,7 +170,7 @@ type GameObject struct {
 	Name      string
 	Transform Transform
 	Sprite    *Sprite
-	Velocity  mgl32.Vec2
+	Velocity  engmath.Vec2
 	// Solid makes the object collide with other solid objects during Update.
 	Solid bool
 	// Static objects do not integrate velocity, ignore gravity and are treated
@@ -201,7 +201,7 @@ type GameObject struct {
 }
 
 // NewGameObject builds an object with a default white color and a full UV.
-func NewGameObject(name string, position, scale mgl32.Vec2) *GameObject {
+func NewGameObject(name string, position, scale engmath.Vec2) *GameObject {
 	return &GameObject{
 		Name:      name,
 		Transform: Transform{Position: position, Scale: scale},
@@ -210,14 +210,14 @@ func NewGameObject(name string, position, scale mgl32.Vec2) *GameObject {
 
 // ColliderRect returns the physics AABB in world coordinates. Without a
 // collider override it is the transform rectangle.
-func (o *GameObject) ColliderRect() (min, max mgl32.Vec2) {
+func (o *GameObject) ColliderRect() (min, max engmath.Vec2) {
 	if o == nil {
-		return mgl32.Vec2{}, mgl32.Vec2{}
+		return engmath.Vec2{}, engmath.Vec2{}
 	}
 	min = o.Transform.Position
 	size := o.Transform.Scale
 	if o.Collider != nil {
-		min = min.Add(mgl32.Vec2{o.Collider.OffsetX, o.Collider.OffsetY})
+		min = min.Add(engmath.Vec2{o.Collider.OffsetX, o.Collider.OffsetY})
 		if o.Collider.W > 0 {
 			size[0] = o.Collider.W
 		}
@@ -233,7 +233,7 @@ func NewSprite(texture string) *Sprite {
 	return &Sprite{
 		Texture: texture,
 		UV:      [4]float32{0, 1, 1, 0},
-		Color:   mgl32.Vec4{1, 1, 1, 1},
+		Color:   engmath.Vec4{1, 1, 1, 1},
 	}
 }
 
@@ -242,10 +242,10 @@ type World struct {
 	objects []*GameObject
 	nextID  int
 	// Bounds is the play area for simple velocity integration (0,0 disables it).
-	Bounds mgl32.Vec2
+	Bounds engmath.Vec2
 	// Gravity is the acceleration applied to objects with Gravity enabled,
 	// in pixels per second squared.
-	Gravity mgl32.Vec2
+	Gravity engmath.Vec2
 	// Game holds gameplay settings used by engine/game.
 	Game GameSettings
 	// Tilemaps are the tile layers, drawn back-to-front behind objects. The
@@ -288,7 +288,7 @@ func NewWorld() *World {
 
 // SetBounds sets the play area used for bouncing objects.
 func (w *World) SetBounds(width, height float32) {
-	w.Bounds = mgl32.Vec2{width, height}
+	w.Bounds = engmath.Vec2{width, height}
 }
 
 // Parent returns the parent object, or nil for a root.
@@ -508,7 +508,7 @@ func (w *World) Objects() []*GameObject {
 // Instantiate appends a clone of every object in source to w, assigns fresh
 // IDs, offsets all positions and returns the new roots. Hierarchy inside the
 // source is preserved; the source world is left untouched.
-func (w *World) Instantiate(source *World, offset mgl32.Vec2) []*GameObject {
+func (w *World) Instantiate(source *World, offset engmath.Vec2) []*GameObject {
 	if source == nil || len(source.objects) == 0 {
 		return nil
 	}
@@ -655,7 +655,7 @@ func (w *World) resolveCollisions(prevBottoms map[*GameObject]float32) {
 // oneWayAllows reports whether the pair may collide when platform is one-way.
 // The mover must have been above the platform's top before integration and must
 // not be moving up.
-func oneWayAllows(mover, platform *GameObject, platformMax mgl32.Vec2, prevBottoms map[*GameObject]float32) bool {
+func oneWayAllows(mover, platform *GameObject, platformMax engmath.Vec2, prevBottoms map[*GameObject]float32) bool {
 	if !platform.OneWay || mover.OneWay {
 		return true
 	}
@@ -671,11 +671,11 @@ func oneWayAllows(mover, platform *GameObject, platformMax mgl32.Vec2, prevBotto
 	return prev >= platformMax.Y()-1
 }
 
-func colliderOffset(o *GameObject) mgl32.Vec2 {
+func colliderOffset(o *GameObject) engmath.Vec2 {
 	if o == nil || o.Collider == nil {
-		return mgl32.Vec2{}
+		return engmath.Vec2{}
 	}
-	return mgl32.Vec2{o.Collider.OffsetX, o.Collider.OffsetY}
+	return engmath.Vec2{o.Collider.OffsetX, o.Collider.OffsetY}
 }
 
 // resolveTilemap separates solid dynamic objects from every solid tile layer.
@@ -789,11 +789,11 @@ func (w *World) resolveTilemapLayer(tm *Tilemap, prevBottoms map[*GameObject]flo
 				for col <= lastCol && tm.TileAt(col, row) >= 0 {
 					col++
 				}
-				runMin := mgl32.Vec2{
+				runMin := engmath.Vec2{
 					tm.X + float32(start*tm.TileW),
 					tm.Y + float32(row*tm.TileH),
 				}
-				runSize := mgl32.Vec2{
+				runSize := engmath.Vec2{
 					float32((col - start) * tm.TileW),
 					float32(tm.TileH),
 				}

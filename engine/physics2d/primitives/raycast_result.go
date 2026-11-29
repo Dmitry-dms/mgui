@@ -1,6 +1,6 @@
 package primitives
 
-import mgl "github.com/go-gl/mathgl/mgl32"
+import mgl "github.com/Dmitry-dms/mgui/engine/math"
 
 type RaycastResult struct {
 	point  mgl.Vec2

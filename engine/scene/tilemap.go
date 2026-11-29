@@ -1,6 +1,6 @@
 package scene
 
-import "github.com/go-gl/mathgl/mgl32"
+import engmath "github.com/Dmitry-dms/mgui/engine/math"
 
 // Tilemap is a grid of tiles sampled from one texture atlas. Cell (0,0) is at
 // (X,Y) in world space and rows grow upward. Tiles are a visual layer for now:
@@ -106,12 +106,12 @@ func (t *Tilemap) Fill(tile int) {
 }
 
 // CellRect returns the world rectangle of a cell.
-func (t *Tilemap) CellRect(col, row int) (min, size mgl32.Vec2) {
+func (t *Tilemap) CellRect(col, row int) (min, size engmath.Vec2) {
 	if t == nil {
-		return mgl32.Vec2{}, mgl32.Vec2{}
+		return engmath.Vec2{}, engmath.Vec2{}
 	}
-	min = mgl32.Vec2{t.X + float32(col*t.TileW), t.Y + float32(row*t.TileH)}
-	return min, mgl32.Vec2{float32(t.TileW), float32(t.TileH)}
+	min = engmath.Vec2{t.X + float32(col*t.TileW), t.Y + float32(row*t.TileH)}
+	return min, engmath.Vec2{float32(t.TileW), float32(t.TileH)}
 }
 
 // AtlasUV returns the sprite UV rectangle of an atlas tile. The layout matches
@@ -203,12 +203,12 @@ func (t *Tilemap) AtlasTileCount() int {
 }
 
 // WorldBounds returns the rectangle covered by the whole grid.
-func (t *Tilemap) WorldBounds() (min, max mgl32.Vec2) {
+func (t *Tilemap) WorldBounds() (min, max engmath.Vec2) {
 	if t == nil {
-		return mgl32.Vec2{}, mgl32.Vec2{}
+		return engmath.Vec2{}, engmath.Vec2{}
 	}
-	min = mgl32.Vec2{t.X, t.Y}
-	return min, min.Add(mgl32.Vec2{float32(t.Cols * t.TileW), float32(t.Rows * t.TileH)})
+	min = engmath.Vec2{t.X, t.Y}
+	return min, min.Add(engmath.Vec2{float32(t.Cols * t.TileW), float32(t.Rows * t.TileH)})
 }
 
 // cloneTilemaps deep-copies a slice of tile layers.

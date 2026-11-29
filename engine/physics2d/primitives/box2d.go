@@ -1,8 +1,8 @@
 package primitives
 
 import (
+	mgl "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/physics2d/rigidbody"
-	mgl "github.com/go-gl/mathgl/mgl32"
 )
 
 type Box2D struct {

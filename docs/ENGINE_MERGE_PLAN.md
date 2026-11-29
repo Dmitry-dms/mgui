@@ -81,7 +81,7 @@
 Оставить/унифицировать:
 
 - `github.com/go-gl/gl` и `github.com/go-gl/glfw` — те же версии, что в MGUI;
-- `github.com/go-gl/mathgl` — на первый этап оставить, потом обернуть в `engine/math`;
+- `github.com/go-gl/mathgl` — заменён локальным `engine/math` (vec2/3/4, mat4);
 - `golang.org/x/image`, `golang.org/x/text` — уже есть в MGUI.
 
 ## 4. Целевая структура
@@ -203,7 +203,7 @@ platform.PollEvents
 - [x] Импортировать Moon в `engine/` через `git subtree` в текущую ветку `refactor/render`.
 - [x] Удалить `engine/pkg/ui`, `engine/pkg/fonts`, `engine/pkg/sprite_packer`, `engine/internal/demo`, `engine/internal/platforms`, `engine/internal/core`, `engine/internal/editor`, `engine/internal/listeners`, `engine/internal/renderers/OpenGL3.go`, `engine/test/`, `engine/cmd`, `.idea`, бинарники, `imgui.ini`.
 - [x] Убрать вложенный `engine/go.mod`/`go.sum`, переписать импорты на `github.com/Dmitry-dms/mgui/engine/...`.
-- [x] Унифицировать зависимости: `go-gl/gl`, `go-gl/glfw` версии MGUI; `mathgl` оставлен для MVP.
+- [x] Унифицировать зависимости: `go-gl/gl`, `go-gl/glfw` версии MGUI; `mathgl` заменён на `engine/math`.
 - [x] Удалить imgui из кода и ассетов: импортов `imgui-go` больше нет.
 - [x] Удалить старые шейдеры `imgui.glsl`, `gui.glsl`, `fonts.glsl`; оставить `default.glsl` и `debugLine2D.glsl`.
 - [x] `go build ./engine/...` и `go test ./engine/...` проходят.
@@ -293,7 +293,7 @@ platform.PollEvents
 
 ### Этап 4. Модульность и вынос (2–3 дня) — закрыт
 
-- [x] Удалены `engine/internal`, `engine/pkg/gogl`, `engine/pkg/math`; `physics2d/primitives` переведён на mathgl и локальный `Line2D`.
+- [x] Удалены `engine/internal`, `engine/pkg/gogl`, `engine/pkg/math`; `physics2d/primitives` переведён на `engine/math` и локальный `Line2D`.
 - [x] Границы проверяются `engine/app/boundary_test.go`: ядро UI не импортирует `engine`, а `scene`/`assets`/`app`/`physics2d` — GL/GLFW/`render2d`/`editor`.
 - [x] Вынесены интерфейсы `render2d.SceneRenderer`, `assets.Source`, `platform.Window`; редактор работает через них.
 - [x] CI: ядро собирается и тестируется без cgo, GL-часть — с MinGW; добавлены boundary-тесты.
@@ -328,6 +328,7 @@ platform.PollEvents
 - [x] Вкладки инспектора Object/Sprite/Game и панели Assets Files/Tiles/Prefabs/Scenes: плотные панели разведены.
 - [x] Состояние редактора между запусками: вкладки, сетка, докинг, атлас/слой, `ScenePath` (`engine/editor_state.json`).
 - [x] Сборка standalone-плеера: `scripts/build-player.ps1` → `dist/player` (exe, assets, `demo.json`); ассеты ищутся рядом с exe.
+- [x] `mathgl` заменён на `engine/math` (Vec2/3/4, Mat4, Ortho/Translate3D/Scale3D/Mul4); зависимость удалена из `go.mod`, скриншоты не изменились.
 - [x] Документация управления: [`docs/EDITOR.md`](EDITOR.md), [`docs/PLAYER.md`](PLAYER.md).
 - [x] Основа текстового конвейера: атлас 1:1, Open Sans + JetBrains Mono 16 px, целые квады,
   `NEAREST`, `fonts.Manager`; осталось — плотность виджетов и DPI: [`docs/FONT_PLAN.md`](FONT_PLAN.md).
@@ -342,7 +343,7 @@ platform.PollEvents
 | `pkg/errors` | заменить stdlib |
 | `go-gl/glfw` (2021) | унифицировать с MGUI (2022) |
 | `go-gl/gl` v4.2 | оставить, версия как в MGUI |
-| `go-gl/mathgl` | оставить на MVP, позже `engine/math` |
+| `go-gl/mathgl` | заменён на `engine/math`, зависимость удалена |
 | `x/image`, `x/text` | уже есть в MGUI, унифицировать |
 | `pkg/ui`, `pkg/fonts`, `pkg/sprite_packer` | удалить, использовать текущие пакеты |
 
@@ -359,7 +360,7 @@ platform.PollEvents
 ## 11. Открытые вопросы
 
 1. Сохраняем ли историю Moon через subtree или импортируем копией?
-2. Оставляем ли `mathgl` или сразу делаем `engine/math`?
+2. ~~Оставляем ли `mathgl` или сразу делаем `engine/math`?~~ Решено: `engine/math`.
 3. Нужен ли SDL-бэкенд в будущем? По умолчанию — нет.
 4. Делаем ли докинг панелей в MVP или простые окна MGUI?
 5. Игровой рендер сразу в linear RGBA16F + resolve или на MVP в sRGB8?

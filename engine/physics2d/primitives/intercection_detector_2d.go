@@ -3,7 +3,7 @@ package primitives
 import (
 	"math"
 
-	mgl "github.com/go-gl/mathgl/mgl32"
+	mgl "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 func PointOnLine(point mgl.Vec2, line Line2D) bool {

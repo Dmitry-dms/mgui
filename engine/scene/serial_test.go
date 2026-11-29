@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-gl/mathgl/mgl32"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 func TestMultipleTileLayersRoundTrip(t *testing.T) {
@@ -43,9 +43,9 @@ func TestMultipleTileLayersRoundTrip(t *testing.T) {
 func TestSaveLoadRoundTrip(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(800, 450)
-	w.Gravity = mgl32.Vec2{0, 980}
+	w.Gravity = engmath.Vec2{0, 980}
 	w.Game = GameSettings{CameraTarget: 7, PlayerSpeed: 300, JumpSpeed: 600}
-	obj := NewGameObject("Mario", mgl32.Vec2{12, 34}, mgl32.Vec2{56, 78})
+	obj := NewGameObject("Mario", engmath.Vec2{12, 34}, engmath.Vec2{56, 78})
 	obj.Player = true
 	obj.Trigger = "coin"
 	obj.OneWay = true
@@ -59,10 +59,10 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		Fall: Clip{Row: 1, First: 6, Count: 1},
 	}
 	obj.Sprite = NewSprite("mario")
-	obj.Sprite.Color = mgl32.Vec4{1, 0.5, 0.25, 0.75}
+	obj.Sprite.Color = engmath.Vec4{1, 0.5, 0.25, 0.75}
 	obj.Sprite.Z = 3
 	obj.Transform.Rotation = 45
-	obj.Velocity = mgl32.Vec2{80, 60}
+	obj.Velocity = engmath.Vec2{80, 60}
 	obj.Solid = true
 	obj.Static = true
 	obj.Gravity = true
@@ -84,10 +84,10 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Bounds != (mgl32.Vec2{800, 450}) {
+	if got.Bounds != (engmath.Vec2{800, 450}) {
 		t.Fatalf("bounds = %v", got.Bounds)
 	}
-	if got.Gravity != (mgl32.Vec2{0, 980}) {
+	if got.Gravity != (engmath.Vec2{0, 980}) {
 		t.Fatalf("gravity = %v", got.Gravity)
 	}
 	if got.Game != w.Game {
@@ -131,7 +131,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("sprite = %+v", o.Sprite)
 	}
 
-	next := NewGameObject("next", mgl32.Vec2{}, mgl32.Vec2{1, 1})
+	next := NewGameObject("next", engmath.Vec2{}, engmath.Vec2{1, 1})
 	got.Add(next)
 	if next.ID <= obj.ID {
 		t.Fatalf("id counter did not continue: %d", next.ID)
@@ -163,7 +163,7 @@ func TestParseLegacyArray(t *testing.T) {
 	if o.ID != 7 || o.Name != "Old Mario" {
 		t.Fatalf("legacy identity = %d %q", o.ID, o.Name)
 	}
-	if o.Transform.Position != (mgl32.Vec2{10, 20}) || o.Transform.Scale != (mgl32.Vec2{32, 48}) {
+	if o.Transform.Position != (engmath.Vec2{10, 20}) || o.Transform.Scale != (engmath.Vec2{32, 48}) {
 		t.Fatalf("legacy transform = %+v", o.Transform)
 	}
 	if o.Sprite == nil || o.Sprite.Texture != "mario" || o.Sprite.Z != 2 {
@@ -183,9 +183,9 @@ func TestParseEmptyLegacySaves(t *testing.T) {
 
 func TestSaveLoadHierarchy(t *testing.T) {
 	w := NewWorld()
-	parent := w.Add(NewGameObject("group", mgl32.Vec2{10, 20}, mgl32.Vec2{64, 64}))
-	child := w.Add(NewGameObject("child", mgl32.Vec2{30, 40}, mgl32.Vec2{16, 16}))
-	grand := w.Add(NewGameObject("grand", mgl32.Vec2{40, 50}, mgl32.Vec2{8, 8}))
+	parent := w.Add(NewGameObject("group", engmath.Vec2{10, 20}, engmath.Vec2{64, 64}))
+	child := w.Add(NewGameObject("child", engmath.Vec2{30, 40}, engmath.Vec2{16, 16}))
+	grand := w.Add(NewGameObject("grand", engmath.Vec2{40, 50}, engmath.Vec2{8, 8}))
 	w.SetParent(child, parent)
 	w.SetParent(grand, child)
 

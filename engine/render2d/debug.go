@@ -3,13 +3,13 @@ package render2d
 import (
 	"math"
 
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/go-gl/gl/v4.2-core/gl"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 // DrawGrid draws axis-aligned grid lines over the visible world area. step is
 // the cell size in world units. Lines stay one pixel wide at any zoom.
-func (r *Renderer) DrawGrid(camera *Camera, step float32, clr mgl32.Vec4) {
+func (r *Renderer) DrawGrid(camera *Camera, step float32, clr engmath.Vec4) {
 	if step <= 0 {
 		return
 	}
@@ -23,18 +23,18 @@ func (r *Renderer) DrawGrid(camera *Camera, step float32, clr mgl32.Vec4) {
 	startX := float32(math.Floor(float64(min.X()/step))) * step
 	for x := startX; x <= max.X(); x += step {
 		appendLine(&r.scratchVerts, &r.scratchIndices,
-			mgl32.Vec2{x, min.Y()}, mgl32.Vec2{x, max.Y()}, thickness, clr)
+			engmath.Vec2{x, min.Y()}, engmath.Vec2{x, max.Y()}, thickness, clr)
 	}
 	startY := float32(math.Floor(float64(min.Y()/step))) * step
 	for y := startY; y <= max.Y(); y += step {
 		appendLine(&r.scratchVerts, &r.scratchIndices,
-			mgl32.Vec2{min.X(), y}, mgl32.Vec2{max.X(), y}, thickness, clr)
+			engmath.Vec2{min.X(), y}, engmath.Vec2{max.X(), y}, thickness, clr)
 	}
 	r.drawSolid(camera)
 }
 
 // DrawAxes draws the world X (red) and Y (green) axes.
-func (r *Renderer) DrawAxes(camera *Camera, xColor, yColor mgl32.Vec4) {
+func (r *Renderer) DrawAxes(camera *Camera, xColor, yColor engmath.Vec4) {
 	zoom := camera.Zoom
 	if zoom <= 0 {
 		zoom = 1
@@ -43,25 +43,25 @@ func (r *Renderer) DrawAxes(camera *Camera, xColor, yColor mgl32.Vec4) {
 	thickness := 1.5 / zoom
 	if min.Y() <= 0 && max.Y() >= 0 {
 		appendLine(&r.scratchVerts, &r.scratchIndices,
-			mgl32.Vec2{min.X(), 0}, mgl32.Vec2{max.X(), 0}, thickness, xColor)
+			engmath.Vec2{min.X(), 0}, engmath.Vec2{max.X(), 0}, thickness, xColor)
 	}
 	if min.X() <= 0 && max.X() >= 0 {
 		appendLine(&r.scratchVerts, &r.scratchIndices,
-			mgl32.Vec2{0, min.Y()}, mgl32.Vec2{0, max.Y()}, thickness, yColor)
+			engmath.Vec2{0, min.Y()}, engmath.Vec2{0, max.Y()}, thickness, yColor)
 	}
 	r.drawSolid(camera)
 }
 
 // DrawOutline draws a world-space rectangle outline.
-func (r *Renderer) DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl32.Vec4) {
+func (r *Renderer) DrawOutline(min, size engmath.Vec2, thickness float32, clr engmath.Vec4) {
 	if size.X() < 0 || size.Y() < 0 {
 		return
 	}
 	max := min.Add(size)
 	a := min
-	b := mgl32.Vec2{max.X(), min.Y()}
+	b := engmath.Vec2{max.X(), min.Y()}
 	c := max
-	d := mgl32.Vec2{min.X(), max.Y()}
+	d := engmath.Vec2{min.X(), max.Y()}
 	appendLine(&r.scratchVerts, &r.scratchIndices, a, b, thickness, clr)
 	appendLine(&r.scratchVerts, &r.scratchIndices, b, c, thickness, clr)
 	appendLine(&r.scratchVerts, &r.scratchIndices, c, d, thickness, clr)
@@ -69,12 +69,12 @@ func (r *Renderer) DrawOutline(min, size mgl32.Vec2, thickness float32, clr mgl3
 }
 
 // DrawLine queues a world-space line segment.
-func (r *Renderer) DrawLine(a, b mgl32.Vec2, thickness float32, clr mgl32.Vec4) {
+func (r *Renderer) DrawLine(a, b engmath.Vec2, thickness float32, clr engmath.Vec4) {
 	appendLine(&r.scratchVerts, &r.scratchIndices, a, b, thickness, clr)
 }
 
 // DrawFill queues a filled world-space rectangle, for example a gizmo handle.
-func (r *Renderer) DrawFill(min, size mgl32.Vec2, clr mgl32.Vec4) {
+func (r *Renderer) DrawFill(min, size engmath.Vec2, clr engmath.Vec4) {
 	if size.X() <= 0 || size.Y() <= 0 {
 		return
 	}
@@ -114,17 +114,17 @@ func (r *Renderer) drawSolid(camera *Camera) {
 	r.scratchIndices = r.scratchIndices[:0]
 }
 
-func appendLine(vertices *[]float32, indices *[]uint32, a, b mgl32.Vec2, thickness float32, clr mgl32.Vec4) {
+func appendLine(vertices *[]float32, indices *[]uint32, a, b engmath.Vec2, thickness float32, clr engmath.Vec4) {
 	delta := b.Sub(a)
 	length := delta.Len()
 	if length == 0 || thickness <= 0 {
 		return
 	}
 	half := thickness / 2
-	n := mgl32.Vec2{-delta.Y() / length * half, delta.X() / length * half}
+	n := engmath.Vec2{-delta.Y() / length * half, delta.X() / length * half}
 
 	base := uint32(len(*vertices) / 8)
-	add := func(p mgl32.Vec2) {
+	add := func(p engmath.Vec2) {
 		*vertices = append(*vertices,
 			p.X(), p.Y(),
 			clr.X(), clr.Y(), clr.Z(), clr.W(),
@@ -137,7 +137,7 @@ func appendLine(vertices *[]float32, indices *[]uint32, a, b mgl32.Vec2, thickne
 	*indices = append(*indices, base, base+1, base+2, base, base+2, base+3)
 }
 
-func appendQuad(vertices *[]float32, indices *[]uint32, x0, y0, x1, y1 float32, clr mgl32.Vec4) {
+func appendQuad(vertices *[]float32, indices *[]uint32, x0, y0, x1, y1 float32, clr engmath.Vec4) {
 	base := uint32(len(*vertices) / 8)
 	add := func(x, y float32) {
 		*vertices = append(*vertices,

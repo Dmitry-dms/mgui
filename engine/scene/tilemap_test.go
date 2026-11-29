@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/go-gl/mathgl/mgl32"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 func TestTilemapCellsAndBounds(t *testing.T) {
@@ -27,11 +27,11 @@ func TestTilemapCellsAndBounds(t *testing.T) {
 
 	tm.X, tm.Y = 8, 4
 	min, size := tm.CellRect(2, 1)
-	if min != (mgl32.Vec2{8 + 32, 4 + 16}) || size != (mgl32.Vec2{16, 16}) {
+	if min != (engmath.Vec2{8 + 32, 4 + 16}) || size != (engmath.Vec2{16, 16}) {
 		t.Fatalf("cell rect = %v %v", min, size)
 	}
 	min, max := tm.WorldBounds()
-	if min != (mgl32.Vec2{8, 4}) || max != (mgl32.Vec2{8 + 64, 4 + 48}) {
+	if min != (engmath.Vec2{8, 4}) || max != (engmath.Vec2{8 + 64, 4 + 48}) {
 		t.Fatalf("world bounds = %v..%v", min, max)
 	}
 }

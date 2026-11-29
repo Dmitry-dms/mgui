@@ -4,8 +4,8 @@
 package demo
 
 import (
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/scene"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 // Asset is one logical texture key and its path below engine/assets.
@@ -32,11 +32,11 @@ func Assets() []Asset {
 func NewWorld() *scene.World {
 	world := scene.NewWorld()
 	world.SetBounds(800, 450)
-	world.Gravity = mgl32.Vec2{0, -900}
+	world.Gravity = engmath.Vec2{0, -900}
 
 	// The 224x32 sheet is a 14x2 grid of 16x16 frames: the top row is Mario,
 	// the bottom row is a recolourable enemy reel.
-	player := scene.NewGameObject("Mario", mgl32.Vec2{60, 32}, mgl32.Vec2{96, 96})
+	player := scene.NewGameObject("Mario", engmath.Vec2{60, 32}, engmath.Vec2{96, 96})
 	player.Sprite = scene.NewSprite("spritesheet")
 	player.Sprite.UV = [4]float32{0, 0.5, 1.0 / 14, 0}
 	player.Solid = true
@@ -56,7 +56,7 @@ func NewWorld() *scene.World {
 	}
 	world.Add(player)
 
-	goomba := scene.NewGameObject("Goomba", mgl32.Vec2{260, 32}, mgl32.Vec2{96, 96})
+	goomba := scene.NewGameObject("Goomba", engmath.Vec2{260, 32}, engmath.Vec2{96, 96})
 	goomba.Sprite = scene.NewSprite("goomba")
 	goomba.Solid = true
 	goomba.Gravity = true
@@ -64,18 +64,18 @@ func NewWorld() *scene.World {
 	world.Add(goomba)
 
 	// A group shows the hierarchy: moving it moves both actors.
-	actors := scene.NewGameObject("Actors", mgl32.Vec2{80, 80}, mgl32.Vec2{400, 250})
+	actors := scene.NewGameObject("Actors", engmath.Vec2{80, 80}, engmath.Vec2{400, 250})
 	world.Add(actors)
 	world.SetParent(player, actors)
 	world.SetParent(goomba, actors)
 
 	addPlatform := func(x, y, w, h float32, oneWay bool) {
-		platform := scene.NewGameObject("Platform", mgl32.Vec2{x, y}, mgl32.Vec2{w, h})
+		platform := scene.NewGameObject("Platform", engmath.Vec2{x, y}, engmath.Vec2{w, h})
 		platform.Sprite = scene.NewSprite("")
 		if oneWay {
-			platform.Sprite.Color = mgl32.Vec4{0.85, 0.7, 0.3, 1}
+			platform.Sprite.Color = engmath.Vec4{0.85, 0.7, 0.3, 1}
 		} else {
-			platform.Sprite.Color = mgl32.Vec4{0.55, 0.58, 0.62, 1}
+			platform.Sprite.Color = engmath.Vec4{0.55, 0.58, 0.62, 1}
 		}
 		platform.Solid = true
 		platform.Static = true
@@ -86,9 +86,9 @@ func NewWorld() *scene.World {
 	addPlatform(470, 150, 150, 16, false)
 
 	addCoin := func(x, y float32) {
-		coin := scene.NewGameObject("Coin", mgl32.Vec2{x, y}, mgl32.Vec2{24, 24})
+		coin := scene.NewGameObject("Coin", engmath.Vec2{x, y}, engmath.Vec2{24, 24})
 		coin.Sprite = scene.NewSprite("")
-		coin.Sprite.Color = mgl32.Vec4{1, 0.85, 0.2, 1}
+		coin.Sprite.Color = engmath.Vec4{1, 0.85, 0.2, 1}
 		coin.Trigger = "coin"
 		coin.Static = true
 		world.Add(coin)
@@ -97,15 +97,15 @@ func NewWorld() *scene.World {
 	addCoin(510, 200)
 	addCoin(680, 60)
 
-	goal := scene.NewGameObject("Goal", mgl32.Vec2{740, 32}, mgl32.Vec2{48, 120})
+	goal := scene.NewGameObject("Goal", engmath.Vec2{740, 32}, engmath.Vec2{48, 120})
 	goal.Sprite = scene.NewSprite("")
-	goal.Sprite.Color = mgl32.Vec4{0.3, 0.95, 0.5, 1}
+	goal.Sprite.Color = engmath.Vec4{0.3, 0.95, 0.5, 1}
 	goal.Trigger = "goal"
 	goal.Static = true
 	world.Add(goal)
 
 	// A floating reel on the sheet's bottom row: 14 frames of 16x16.
-	reel := scene.NewGameObject("Reel", mgl32.Vec2{560, 260}, mgl32.Vec2{64, 64})
+	reel := scene.NewGameObject("Reel", engmath.Vec2{560, 260}, engmath.Vec2{64, 64})
 	reel.Sprite = scene.NewSprite("spritesheet")
 	reel.Sprite.UV = [4]float32{0, 1, 1.0 / 14, 0.5}
 	reel.Animation = &scene.Animation{Frames: 14, Rows: 2, Row: 1, FPS: 8, Loop: true}

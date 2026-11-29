@@ -177,9 +177,11 @@ func main() {
 	application.OnFrame = func(dt float32) {
 		if *screenshot != "" {
 			// Park the cursor outside the window so hover highlights do not
-			// depend on the real mouse position.
+			// depend on the real mouse position, and use fixed simulation steps
+			// so play-mode screenshots are reproducible.
 			io := uiCtx.GetIo()
 			io.MousePos.X, io.MousePos.Y = -10000, -10000
+			dt = 1.0 / 60.0
 		}
 		gl.ClearColor(0.05, 0.06, 0.08, 1)
 		gl.Clear(gl.COLOR_BUFFER_BIT)

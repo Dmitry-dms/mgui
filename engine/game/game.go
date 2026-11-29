@@ -6,9 +6,9 @@ package game
 import (
 	"math"
 
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
 	"github.com/Dmitry-dms/mgui/engine/scene"
-	"github.com/go-gl/mathgl/mgl32"
 )
 
 // Input is one frame of gameplay controls.
@@ -31,7 +31,7 @@ type Session struct {
 	// Player is the object marked with Player (nil when the scene has none).
 	Player *scene.GameObject
 
-	spawn        mgl32.Vec2
+	spawn        engmath.Vec2
 	viewW, viewH int
 	anim         map[*scene.GameObject]float32
 	states       map[*scene.GameObject]string
@@ -313,7 +313,7 @@ func (s *Session) resolveTriggers() {
 		case "hazard":
 			s.Deaths++
 			p.Transform.Position = s.spawn
-			p.Velocity = mgl32.Vec2{}
+			p.Velocity = engmath.Vec2{}
 			return
 		}
 	}
@@ -344,7 +344,7 @@ func (s *Session) follow() {
 	if s.World.Bounds.Y() > 0 {
 		y = followAxis(y, s.World.Bounds.Y(), viewH)
 	}
-	s.Camera.Position = mgl32.Vec2{x, y}
+	s.Camera.Position = engmath.Vec2{x, y}
 }
 
 func (s *Session) playerTarget() *scene.GameObject {

@@ -3,7 +3,7 @@ package primitives
 import (
 	"testing"
 
-	mgl "github.com/go-gl/mathgl/mgl32"
+	mgl "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 func TestPointOnLine(t *testing.T) {

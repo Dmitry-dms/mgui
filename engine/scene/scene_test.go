@@ -4,13 +4,13 @@ import (
 	"math"
 	"testing"
 
-	"github.com/go-gl/mathgl/mgl32"
+	engmath "github.com/Dmitry-dms/mgui/engine/math"
 )
 
 func TestWorldAddAssignsIDs(t *testing.T) {
 	w := NewWorld()
-	a := w.Add(NewGameObject("a", mgl32.Vec2{10, 20}, mgl32.Vec2{32, 32}))
-	b := w.Add(NewGameObject("b", mgl32.Vec2{0, 0}, mgl32.Vec2{8, 8}))
+	a := w.Add(NewGameObject("a", engmath.Vec2{10, 20}, engmath.Vec2{32, 32}))
+	b := w.Add(NewGameObject("b", engmath.Vec2{0, 0}, engmath.Vec2{8, 8}))
 
 	if a.ID != 1 || b.ID != 2 {
 		t.Fatalf("ids = %d, %d; want 1, 2", a.ID, b.ID)
@@ -28,23 +28,23 @@ func TestSpriteDefaults(t *testing.T) {
 	if s.UV != [4]float32{0, 1, 1, 0} {
 		t.Fatalf("uv = %v", s.UV)
 	}
-	if s.Color != (mgl32.Vec4{1, 1, 1, 1}) {
+	if s.Color != (engmath.Vec4{1, 1, 1, 1}) {
 		t.Fatalf("color = %v", s.Color)
 	}
 }
 
 func TestTransformRotation(t *testing.T) {
 	tr := Transform{
-		Position: mgl32.Vec2{0, 0},
-		Scale:    mgl32.Vec2{10, 20},
+		Position: engmath.Vec2{0, 0},
+		Scale:    engmath.Vec2{10, 20},
 		Rotation: 90,
 	}
-	if got := tr.Center(); got != (mgl32.Vec2{5, 10}) {
+	if got := tr.Center(); got != (engmath.Vec2{5, 10}) {
 		t.Fatalf("center = %v", got)
 	}
 
 	corners := tr.Corners()
-	want := [4]mgl32.Vec2{{15, 5}, {15, 15}, {-5, 15}, {-5, 5}}
+	want := [4]engmath.Vec2{{15, 5}, {15, 15}, {-5, 15}, {-5, 5}}
 	for i := range corners {
 		if delta := corners[i].Sub(want[i]).Len(); delta > 1e-4 {
 			t.Fatalf("corner %d = %v, want %v", i, corners[i], want[i])
@@ -52,13 +52,13 @@ func TestTransformRotation(t *testing.T) {
 	}
 
 	min, max := tr.AABB()
-	if min != (mgl32.Vec2{-5, 5}) || max != (mgl32.Vec2{15, 15}) {
+	if min != (engmath.Vec2{-5, 5}) || max != (engmath.Vec2{15, 15}) {
 		t.Fatalf("aabb = %v..%v", min, max)
 	}
-	if !tr.Contains(mgl32.Vec2{5, 10}) {
+	if !tr.Contains(engmath.Vec2{5, 10}) {
 		t.Fatal("center must be inside")
 	}
-	if tr.Contains(mgl32.Vec2{0, 0}) {
+	if tr.Contains(engmath.Vec2{0, 0}) {
 		t.Fatal("unrotated corner must be outside after 90 degree rotation")
 	}
 }
@@ -66,9 +66,9 @@ func TestTransformRotation(t *testing.T) {
 func TestWorldCloneIsIndependent(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(320, 180)
-	obj := NewGameObject("sprite", mgl32.Vec2{10, 20}, mgl32.Vec2{32, 32})
+	obj := NewGameObject("sprite", engmath.Vec2{10, 20}, engmath.Vec2{32, 32})
 	obj.Sprite = NewSprite("mario")
-	obj.Velocity = mgl32.Vec2{1, 2}
+	obj.Velocity = engmath.Vec2{1, 2}
 	w.Add(obj)
 	w.SetTilemap(NewTilemap("decorations", 16, 16, 2, 2, 7, 12))
 	w.Tilemap().SetTile(0, 0, 5)
@@ -100,7 +100,7 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 func TestWorldCloneCopiesGameplay(t *testing.T) {
 	w := NewWorld()
 	w.Game = GameSettings{CameraTarget: 3, PlayerSpeed: 300, JumpSpeed: 600}
-	obj := NewGameObject("player", mgl32.Vec2{10, 20}, mgl32.Vec2{32, 32})
+	obj := NewGameObject("player", engmath.Vec2{10, 20}, engmath.Vec2{32, 32})
 	obj.Player = true
 	obj.Trigger = "goal"
 	obj.OneWay = true
@@ -146,9 +146,9 @@ func TestWorldCloneCopiesGameplay(t *testing.T) {
 
 func TestWorldHierarchyLinksAndClone(t *testing.T) {
 	w := NewWorld()
-	parent := w.Add(NewGameObject("group", mgl32.Vec2{100, 100}, mgl32.Vec2{64, 64}))
-	child := w.Add(NewGameObject("child", mgl32.Vec2{120, 120}, mgl32.Vec2{16, 16}))
-	grand := w.Add(NewGameObject("grand", mgl32.Vec2{130, 130}, mgl32.Vec2{8, 8}))
+	parent := w.Add(NewGameObject("group", engmath.Vec2{100, 100}, engmath.Vec2{64, 64}))
+	child := w.Add(NewGameObject("child", engmath.Vec2{120, 120}, engmath.Vec2{16, 16}))
+	grand := w.Add(NewGameObject("grand", engmath.Vec2{130, 130}, engmath.Vec2{8, 8}))
 
 	if parent.Parent() != nil || len(parent.Children()) != 0 {
 		t.Fatal("new objects must be roots")
@@ -180,8 +180,8 @@ func TestWorldHierarchyLinksAndClone(t *testing.T) {
 
 func TestWorldSetParentRejectsCycles(t *testing.T) {
 	w := NewWorld()
-	a := w.Add(NewGameObject("a", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
-	b := w.Add(NewGameObject("b", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+	a := w.Add(NewGameObject("a", engmath.Vec2{}, engmath.Vec2{10, 10}))
+	b := w.Add(NewGameObject("b", engmath.Vec2{}, engmath.Vec2{10, 10}))
 	if !w.SetParent(b, a) {
 		t.Fatal("first parent failed")
 	}
@@ -198,25 +198,25 @@ func TestWorldSetParentRejectsCycles(t *testing.T) {
 
 func TestWorldInstantiateKeepsHierarchy(t *testing.T) {
 	source := NewWorld()
-	parent := source.Add(NewGameObject("group", mgl32.Vec2{100, 100}, mgl32.Vec2{64, 64}))
-	child := source.Add(NewGameObject("child", mgl32.Vec2{120, 140}, mgl32.Vec2{16, 16}))
+	parent := source.Add(NewGameObject("group", engmath.Vec2{100, 100}, engmath.Vec2{64, 64}))
+	child := source.Add(NewGameObject("child", engmath.Vec2{120, 140}, engmath.Vec2{16, 16}))
 	source.SetParent(child, parent)
 
 	target := NewWorld()
-	existing := target.Add(NewGameObject("existing", mgl32.Vec2{0, 0}, mgl32.Vec2{8, 8}))
-	roots := target.Instantiate(source, mgl32.Vec2{300, 200})
+	existing := target.Add(NewGameObject("existing", engmath.Vec2{0, 0}, engmath.Vec2{8, 8}))
+	roots := target.Instantiate(source, engmath.Vec2{300, 200})
 	if len(roots) != 1 || len(target.Objects()) != 3 {
 		t.Fatalf("roots = %d, objects = %d", len(roots), len(target.Objects()))
 	}
 	root := roots[0]
-	if root.Transform.Position != (mgl32.Vec2{400, 300}) {
+	if root.Transform.Position != (engmath.Vec2{400, 300}) {
 		t.Fatalf("root position = %v", root.Transform.Position)
 	}
 	if len(root.Children()) != 1 {
 		t.Fatalf("children = %d", len(root.Children()))
 	}
 	childCopy := root.Children()[0]
-	if childCopy.Transform.Position != (mgl32.Vec2{420, 340}) {
+	if childCopy.Transform.Position != (engmath.Vec2{420, 340}) {
 		t.Fatalf("child position = %v", childCopy.Transform.Position)
 	}
 	if root.ID <= existing.ID || childCopy.ID <= existing.ID {
@@ -225,16 +225,16 @@ func TestWorldInstantiateKeepsHierarchy(t *testing.T) {
 	if childCopy.ID == child.ID || root.ID == parent.ID {
 		t.Fatal("instantiate reused source IDs")
 	}
-	if parent.Transform.Position != (mgl32.Vec2{100, 100}) {
+	if parent.Transform.Position != (engmath.Vec2{100, 100}) {
 		t.Fatal("source world was modified")
 	}
 }
 
 func TestWorldRemoveDeletesSubtree(t *testing.T) {
 	w := NewWorld()
-	parent := w.Add(NewGameObject("group", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
-	child := w.Add(NewGameObject("child", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
-	sibling := w.Add(NewGameObject("sibling", mgl32.Vec2{}, mgl32.Vec2{10, 10}))
+	parent := w.Add(NewGameObject("group", engmath.Vec2{}, engmath.Vec2{10, 10}))
+	child := w.Add(NewGameObject("child", engmath.Vec2{}, engmath.Vec2{10, 10}))
+	sibling := w.Add(NewGameObject("sibling", engmath.Vec2{}, engmath.Vec2{10, 10}))
 	w.SetParent(child, parent)
 
 	if !w.Remove(parent) {
@@ -254,11 +254,11 @@ func TestWorldRemoveDeletesSubtree(t *testing.T) {
 func TestWorldResolvesSolidCollisions(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	a := NewGameObject("a", mgl32.Vec2{0, 0}, mgl32.Vec2{20, 20})
-	b := NewGameObject("b", mgl32.Vec2{30, 0}, mgl32.Vec2{20, 20})
+	a := NewGameObject("a", engmath.Vec2{0, 0}, engmath.Vec2{20, 20})
+	b := NewGameObject("b", engmath.Vec2{30, 0}, engmath.Vec2{20, 20})
 	a.Solid, b.Solid = true, true
-	a.Velocity = mgl32.Vec2{100, 0}
-	b.Velocity = mgl32.Vec2{-100, 0}
+	a.Velocity = engmath.Vec2{100, 0}
+	b.Velocity = engmath.Vec2{-100, 0}
 	w.Add(a)
 	w.Add(b)
 
@@ -275,10 +275,10 @@ func TestWorldResolvesSolidCollisions(t *testing.T) {
 func TestWorldNonSolidObjectsPassThrough(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	a := NewGameObject("a", mgl32.Vec2{0, 0}, mgl32.Vec2{20, 20})
-	b := NewGameObject("b", mgl32.Vec2{30, 0}, mgl32.Vec2{20, 20})
-	a.Velocity = mgl32.Vec2{100, 0}
-	b.Velocity = mgl32.Vec2{-100, 0}
+	a := NewGameObject("a", engmath.Vec2{0, 0}, engmath.Vec2{20, 20})
+	b := NewGameObject("b", engmath.Vec2{30, 0}, engmath.Vec2{20, 20})
+	a.Velocity = engmath.Vec2{100, 0}
+	b.Velocity = engmath.Vec2{-100, 0}
 	w.Add(a)
 	w.Add(b)
 
@@ -290,21 +290,21 @@ func TestWorldNonSolidObjectsPassThrough(t *testing.T) {
 }
 
 func TestColliderRectDefaultsAndOverride(t *testing.T) {
-	obj := NewGameObject("box", mgl32.Vec2{10, 20}, mgl32.Vec2{64, 32})
+	obj := NewGameObject("box", engmath.Vec2{10, 20}, engmath.Vec2{64, 32})
 	min, max := obj.ColliderRect()
-	if min != (mgl32.Vec2{10, 20}) || max != (mgl32.Vec2{74, 52}) {
+	if min != (engmath.Vec2{10, 20}) || max != (engmath.Vec2{74, 52}) {
 		t.Fatalf("auto collider = %v..%v", min, max)
 	}
 
 	obj.Collider = &Collider{OffsetX: 4, OffsetY: 6, W: 20, H: 10}
 	min, max = obj.ColliderRect()
-	if min != (mgl32.Vec2{14, 26}) || max != (mgl32.Vec2{34, 36}) {
+	if min != (engmath.Vec2{14, 26}) || max != (engmath.Vec2{34, 36}) {
 		t.Fatalf("custom collider = %v..%v", min, max)
 	}
 
 	obj.Collider = &Collider{W: 16}
 	min, max = obj.ColliderRect()
-	if min != (mgl32.Vec2{10, 20}) || max != (mgl32.Vec2{26, 52}) {
+	if min != (engmath.Vec2{10, 20}) || max != (engmath.Vec2{26, 52}) {
 		t.Fatalf("partial collider = %v..%v", min, max)
 	}
 }
@@ -312,7 +312,7 @@ func TestColliderRectDefaultsAndOverride(t *testing.T) {
 func TestSolidTilemapStopsFallingBody(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 	tm := NewTilemap("atlas", 16, 16, 3, 3, 4, 4)
 	tm.Solid = true
 	for row := 0; row < 3; row++ {
@@ -321,7 +321,7 @@ func TestSolidTilemapStopsFallingBody(t *testing.T) {
 		}
 	}
 	w.SetTilemap(tm)
-	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
+	box := NewGameObject("box", engmath.Vec2{20, 200}, engmath.Vec2{20, 20})
 	box.Solid, box.Gravity = true, true
 	w.Add(box)
 
@@ -344,9 +344,9 @@ func TestSolidTilemapBlocksHorizontalMove(t *testing.T) {
 		}
 	}
 	w.SetTilemap(tm)
-	box := NewGameObject("box", mgl32.Vec2{70, 20}, mgl32.Vec2{20, 20})
+	box := NewGameObject("box", engmath.Vec2{70, 20}, engmath.Vec2{20, 20})
 	box.Solid = true
-	box.Velocity = mgl32.Vec2{-120, 0}
+	box.Velocity = engmath.Vec2{-120, 0}
 	w.Add(box)
 
 	for i := 0; i < 120; i++ {
@@ -360,7 +360,7 @@ func TestSolidTilemapBlocksHorizontalMove(t *testing.T) {
 func TestNonSolidTilemapDoesNotCollide(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 	tm := NewTilemap("atlas", 16, 16, 3, 3, 4, 4)
 	for row := 0; row < 3; row++ {
 		for col := 0; col < 3; col++ {
@@ -368,7 +368,7 @@ func TestNonSolidTilemapDoesNotCollide(t *testing.T) {
 		}
 	}
 	w.SetTilemap(tm)
-	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
+	box := NewGameObject("box", engmath.Vec2{20, 200}, engmath.Vec2{20, 20})
 	box.Solid, box.Gravity = true, true
 	w.Add(box)
 
@@ -383,7 +383,7 @@ func TestNonSolidTilemapDoesNotCollide(t *testing.T) {
 func TestSolidTilemapInSecondLayerStopsBody(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 	back := NewTilemap("back", 16, 16, 4, 4, 4, 4)
 	floor := NewTilemap("floor", 16, 16, 4, 4, 4, 4)
 	floor.Solid = true
@@ -393,7 +393,7 @@ func TestSolidTilemapInSecondLayerStopsBody(t *testing.T) {
 		}
 	}
 	w.Tilemaps = []*Tilemap{back, floor}
-	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
+	box := NewGameObject("box", engmath.Vec2{20, 200}, engmath.Vec2{20, 20})
 	box.Solid, box.Gravity = true, true
 	w.Add(box)
 
@@ -437,7 +437,7 @@ func TestSlopeSurfaceAt(t *testing.T) {
 func TestSlopeLayerLandsBox(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 	tm := NewTilemap("atlas", 16, 16, 4, 4, 4, 4)
 	tm.Solid = true
 	tm.Slope = 1
@@ -446,7 +446,7 @@ func TestSlopeLayerLandsBox(t *testing.T) {
 	}
 	w.SetTilemap(tm)
 
-	box := NewGameObject("box", mgl32.Vec2{20, 300}, mgl32.Vec2{8, 8})
+	box := NewGameObject("box", engmath.Vec2{20, 300}, engmath.Vec2{8, 8})
 	box.Solid, box.Gravity = true, true
 	w.Add(box)
 	for i := 0; i < 300; i++ {
@@ -468,9 +468,9 @@ func TestSlopeLayerPassesFromBelow(t *testing.T) {
 	}
 	w.SetTilemap(tm)
 
-	box := NewGameObject("box", mgl32.Vec2{20, -40}, mgl32.Vec2{8, 8})
+	box := NewGameObject("box", engmath.Vec2{20, -40}, engmath.Vec2{8, 8})
 	box.Solid = true
-	box.Velocity = mgl32.Vec2{0, 400}
+	box.Velocity = engmath.Vec2{0, 400}
 	w.Add(box)
 	for i := 0; i < 30; i++ {
 		w.Update(1.0 / 60.0)
@@ -483,7 +483,7 @@ func TestSlopeLayerPassesFromBelow(t *testing.T) {
 func TestOneWayTilemapLayer(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 	tm := NewTilemap("atlas", 16, 16, 6, 1, 4, 4)
 	tm.Y = 100
 	tm.Solid = true
@@ -493,7 +493,7 @@ func TestOneWayTilemapLayer(t *testing.T) {
 	}
 	w.SetTilemap(tm)
 
-	drop := NewGameObject("drop", mgl32.Vec2{40, 300}, mgl32.Vec2{20, 20})
+	drop := NewGameObject("drop", engmath.Vec2{40, 300}, engmath.Vec2{20, 20})
 	drop.Solid, drop.Gravity = true, true
 	w.Add(drop)
 	for i := 0; i < 300; i++ {
@@ -503,9 +503,9 @@ func TestOneWayTilemapLayer(t *testing.T) {
 		t.Fatalf("drop Y = %v, want it resting on the one-way tilemap at 116", got)
 	}
 
-	jump := NewGameObject("jump", mgl32.Vec2{40, 20}, mgl32.Vec2{20, 20})
+	jump := NewGameObject("jump", engmath.Vec2{40, 20}, engmath.Vec2{20, 20})
 	jump.Solid = true
-	jump.Velocity = mgl32.Vec2{0, 400}
+	jump.Velocity = engmath.Vec2{0, 400}
 	w.Add(jump)
 	for i := 0; i < 40; i++ {
 		w.Update(1.0 / 60.0)
@@ -514,9 +514,9 @@ func TestOneWayTilemapLayer(t *testing.T) {
 		t.Fatalf("jump Y = %v, want it to pass through the one-way layer", jump.Transform.Position.Y())
 	}
 
-	side := NewGameObject("side", mgl32.Vec2{80, 100}, mgl32.Vec2{20, 20})
+	side := NewGameObject("side", engmath.Vec2{80, 100}, engmath.Vec2{20, 20})
 	side.Solid = true
-	side.Velocity = mgl32.Vec2{-200, 0}
+	side.Velocity = engmath.Vec2{-200, 0}
 	w.Add(side)
 	for i := 0; i < 10; i++ {
 		w.Update(1.0 / 60.0)
@@ -529,10 +529,10 @@ func TestOneWayTilemapLayer(t *testing.T) {
 func TestOneWayPlatformLandsFromAbove(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
-	platform := NewGameObject("platform", mgl32.Vec2{0, 100}, mgl32.Vec2{200, 10})
+	w.Gravity = engmath.Vec2{0, -900}
+	platform := NewGameObject("platform", engmath.Vec2{0, 100}, engmath.Vec2{200, 10})
 	platform.Solid, platform.Static, platform.OneWay = true, true, true
-	box := NewGameObject("box", mgl32.Vec2{50, 200}, mgl32.Vec2{20, 20})
+	box := NewGameObject("box", engmath.Vec2{50, 200}, engmath.Vec2{20, 20})
 	box.Solid, box.Gravity = true, true
 	w.Add(platform)
 	w.Add(box)
@@ -545,8 +545,8 @@ func TestOneWayPlatformLandsFromAbove(t *testing.T) {
 	}
 
 	// A mover at the platform's height must pass through from the side.
-	box.Transform.Position = mgl32.Vec2{250, 105}
-	box.Velocity = mgl32.Vec2{-140, 0}
+	box.Transform.Position = engmath.Vec2{250, 105}
+	box.Velocity = engmath.Vec2{-140, 0}
 	box.Gravity = false
 	for i := 0; i < 60; i++ {
 		w.Update(1.0 / 60.0)
@@ -559,16 +559,16 @@ func TestOneWayPlatformLandsFromAbove(t *testing.T) {
 func TestCustomColliderOffsetsCollision(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	wall := NewGameObject("wall", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})
+	wall := NewGameObject("wall", engmath.Vec2{0, 0}, engmath.Vec2{10, 10})
 	wall.Solid, wall.Static = true, true
 	wall.Collider = &Collider{OffsetX: 100, W: 10, H: 10}
-	box := NewGameObject("box", mgl32.Vec2{105, 0}, mgl32.Vec2{10, 10})
+	box := NewGameObject("box", engmath.Vec2{105, 0}, engmath.Vec2{10, 10})
 	box.Solid = true
 	w.Add(wall)
 	w.Add(box)
 
 	w.Update(1.0 / 60.0)
-	if wall.Transform.Position != (mgl32.Vec2{0, 0}) {
+	if wall.Transform.Position != (engmath.Vec2{0, 0}) {
 		t.Fatalf("static wall moved: %v", wall.Transform.Position)
 	}
 	if box.Transform.Position.X() != 110 {
@@ -579,12 +579,12 @@ func TestCustomColliderOffsetsCollision(t *testing.T) {
 func TestWorldGravityMovesOnlyDynamicObjects(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -200}
+	w.Gravity = engmath.Vec2{0, -200}
 
-	falling := NewGameObject("falling", mgl32.Vec2{100, 500}, mgl32.Vec2{10, 10})
+	falling := NewGameObject("falling", engmath.Vec2{100, 500}, engmath.Vec2{10, 10})
 	falling.Gravity = true
-	idle := NewGameObject("idle", mgl32.Vec2{200, 100}, mgl32.Vec2{10, 10})
-	frozen := NewGameObject("frozen", mgl32.Vec2{300, 100}, mgl32.Vec2{10, 10})
+	idle := NewGameObject("idle", engmath.Vec2{200, 100}, engmath.Vec2{10, 10})
+	frozen := NewGameObject("frozen", engmath.Vec2{300, 100}, engmath.Vec2{10, 10})
 	frozen.Gravity = true
 	frozen.Static = true
 	w.Add(falling)
@@ -597,7 +597,7 @@ func TestWorldGravityMovesOnlyDynamicObjects(t *testing.T) {
 		t.Fatalf("falling = velocity %v position %v, want -100 and 450",
 			falling.Velocity, falling.Transform.Position)
 	}
-	if idle.Velocity != (mgl32.Vec2{}) || idle.Transform.Position.Y() != 100 {
+	if idle.Velocity != (engmath.Vec2{}) || idle.Transform.Position.Y() != 100 {
 		t.Fatalf("idle object moved: velocity %v position %v", idle.Velocity, idle.Transform.Position)
 	}
 	if frozen.Transform.Position.Y() != 100 {
@@ -608,11 +608,11 @@ func TestWorldGravityMovesOnlyDynamicObjects(t *testing.T) {
 func TestWorldGravityRestsOnStaticPlatform(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)
-	w.Gravity = mgl32.Vec2{0, -900}
+	w.Gravity = engmath.Vec2{0, -900}
 
-	platform := NewGameObject("ground", mgl32.Vec2{0, 100}, mgl32.Vec2{400, 20})
+	platform := NewGameObject("ground", engmath.Vec2{0, 100}, engmath.Vec2{400, 20})
 	platform.Solid, platform.Static = true, true
-	box := NewGameObject("box", mgl32.Vec2{150, 300}, mgl32.Vec2{20, 20})
+	box := NewGameObject("box", engmath.Vec2{150, 300}, engmath.Vec2{20, 20})
 	box.Solid, box.Gravity = true, true
 	w.Add(platform)
 	w.Add(box)
@@ -621,7 +621,7 @@ func TestWorldGravityRestsOnStaticPlatform(t *testing.T) {
 		w.Update(1.0 / 120.0)
 	}
 
-	if platform.Transform.Position != (mgl32.Vec2{0, 100}) {
+	if platform.Transform.Position != (engmath.Vec2{0, 100}) {
 		t.Fatalf("static platform moved: %v", platform.Transform.Position)
 	}
 	if got := box.Transform.Position.Y(); got < 119 || got > 121 {
@@ -635,12 +635,12 @@ func TestWorldGravityRestsOnStaticPlatform(t *testing.T) {
 func TestWorldVelocityAndBounce(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(100, 100)
-	obj := NewGameObject("box", mgl32.Vec2{0, 0}, mgl32.Vec2{10, 10})
-	obj.Velocity = mgl32.Vec2{50, 10}
+	obj := NewGameObject("box", engmath.Vec2{0, 0}, engmath.Vec2{10, 10})
+	obj.Velocity = engmath.Vec2{50, 10}
 	w.Add(obj)
 
 	w.Update(1)
-	if obj.Transform.Position != (mgl32.Vec2{50, 10}) {
+	if obj.Transform.Position != (engmath.Vec2{50, 10}) {
 		t.Fatalf("position = %v, want (50,10)", obj.Transform.Position)
 	}
 	w.Update(2) // 50 + 100 -> clamp to 90, bounce
