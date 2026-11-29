@@ -41,10 +41,17 @@ func TestWorldHasPlayableContent(t *testing.T) {
 	if player.Animation.Run.Count == 0 {
 		t.Fatalf("player run clip is empty: %+v", player.Animation.Run)
 	}
-	tm := w.Tilemap
+	if len(w.Tilemaps) != 2 {
+		t.Fatalf("demo tile layers = %d, want 2", len(w.Tilemaps))
+	}
+	back := w.Tilemaps[0]
+	if back == nil || back.Solid || back.TileAt(0, 26) < 0 || back.TileAt(49, 27) < 0 {
+		t.Fatalf("ceiling layer = %+v", back)
+	}
+	tm := w.Tilemaps[1]
 	if tm == nil || tm.Rows != 28 || !tm.Solid ||
 		tm.TileAt(0, 0) < 0 || tm.TileAt(0, 1) < 0 {
-		t.Fatalf("demo tilemap = %+v", tm)
+		t.Fatalf("demo floor layer = %+v", tm)
 	}
 	// The 4x2 floating platform uses the 3x3 green border block (63..79).
 	corners := map[[2]int]int{

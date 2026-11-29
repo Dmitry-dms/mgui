@@ -9,6 +9,34 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 )
 
+func TestMultipleTileLayersRoundTrip(t *testing.T) {
+	w := NewWorld()
+	a := NewTilemap("a", 16, 16, 2, 2, 4, 4)
+	a.SetTile(0, 0, 1)
+	b := NewTilemap("b", 16, 16, 2, 2, 4, 4)
+	b.Solid = true
+	b.SetTile(1, 1, 2)
+	w.Tilemaps = []*Tilemap{a, b}
+
+	path := filepath.Join(t.TempDir(), "layers.json")
+	if err := w.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Tilemaps) != 2 {
+		t.Fatalf("layers = %d, want 2", len(got.Tilemaps))
+	}
+	if got.Tilemaps[0].Texture != "a" || got.Tilemaps[0].TileAt(0, 0) != 1 {
+		t.Fatalf("layer 0 = %+v", got.Tilemaps[0])
+	}
+	if got.Tilemaps[1].Texture != "b" || !got.Tilemaps[1].Solid || got.Tilemaps[1].TileAt(1, 1) != 2 {
+		t.Fatalf("layer 1 = %+v", got.Tilemaps[1])
+	}
+}
+
 func TestSaveLoadRoundTrip(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(800, 450)
@@ -39,10 +67,10 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.Locked = true
 	w.Add(obj)
 
-	w.Tilemap = NewTilemap("decorations", 16, 16, 4, 2, 7, 12)
-	w.Tilemap.X, w.Tilemap.Y = 8, -32
-	w.Tilemap.SetTile(0, 0, 5)
-	w.Tilemap.SetTile(3, 1, 36)
+	w.SetTilemap(NewTilemap("decorations", 16, 16, 4, 2, 7, 12))
+	w.Tilemap().X, w.Tilemap().Y = 8, -32
+	w.Tilemap().SetTile(0, 0, 5)
+	w.Tilemap().SetTile(3, 1, 36)
 
 	path := filepath.Join(t.TempDir(), "scene.json")
 	if err := w.Save(path); err != nil {
@@ -62,13 +90,13 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if got.Game != w.Game {
 		t.Fatalf("game settings = %+v, want %+v", got.Game, w.Game)
 	}
-	if got.Tilemap == nil || got.Tilemap.Texture != "decorations" ||
-		got.Tilemap.TileW != 16 || got.Tilemap.Cols != 4 || got.Tilemap.Rows != 2 ||
-		got.Tilemap.AtlasCols != 7 || got.Tilemap.AtlasRows != 12 ||
-		got.Tilemap.X != 8 || got.Tilemap.Y != -32 ||
-		got.Tilemap.TileAt(0, 0) != 5 || got.Tilemap.TileAt(3, 1) != 36 ||
-		got.Tilemap.TileAt(1, 0) != -1 {
-		t.Fatalf("tilemap = %+v", got.Tilemap)
+	if got.Tilemap() == nil || got.Tilemap().Texture != "decorations" ||
+		got.Tilemap().TileW != 16 || got.Tilemap().Cols != 4 || got.Tilemap().Rows != 2 ||
+		got.Tilemap().AtlasCols != 7 || got.Tilemap().AtlasRows != 12 ||
+		got.Tilemap().X != 8 || got.Tilemap().Y != -32 ||
+		got.Tilemap().TileAt(0, 0) != 5 || got.Tilemap().TileAt(3, 1) != 36 ||
+		got.Tilemap().TileAt(1, 0) != -1 {
+		t.Fatalf("tilemap = %+v", got.Tilemap())
 	}
 	objs := got.Objects()
 	if len(objs) != 1 {

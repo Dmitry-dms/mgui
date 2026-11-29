@@ -25,10 +25,12 @@ type Document struct {
 	Gravity [2]float32 `json:"gravity,omitempty"`
 	// Game stores gameplay settings (camera target, run/jump speeds).
 	Game GameSettings `json:"game,omitempty"`
-	// Tilemap is an optional visual tile grid.
-	Tilemap *Tilemap     `json:"tilemap,omitempty"`
-	NextID  int          `json:"next_id"`
-	Objects []ObjectData `json:"objects"`
+	// Tilemap is the legacy single background layer; Tilemaps holds any
+	// additional layers. Together they form the ordered tile stack.
+	Tilemap  *Tilemap     `json:"tilemap,omitempty"`
+	Tilemaps []*Tilemap   `json:"tilemaps,omitempty"`
+	NextID   int          `json:"next_id"`
+	Objects  []ObjectData `json:"objects"`
 }
 
 // ObjectData is the serialized form of a GameObject.
@@ -69,9 +71,14 @@ func (w *World) Document() Document {
 		Bounds:  [2]float32{w.Bounds.X(), w.Bounds.Y()},
 		Gravity: [2]float32{w.Gravity.X(), w.Gravity.Y()},
 		Game:    w.Game,
-		Tilemap: w.Tilemap.Clone(),
 		NextID:  w.nextID,
 		Objects: make([]ObjectData, 0, len(w.objects)),
+	}
+	if len(w.Tilemaps) > 0 {
+		doc.Tilemap = w.Tilemaps[0].Clone()
+		if len(w.Tilemaps) > 1 {
+			doc.Tilemaps = cloneTilemaps(w.Tilemaps[1:])
+		}
 	}
 	for _, obj := range w.objects {
 		od := ObjectData{
@@ -194,7 +201,14 @@ func (d Document) World() *World {
 	w.SetBounds(d.Bounds[0], d.Bounds[1])
 	w.Gravity = mgl32.Vec2{d.Gravity[0], d.Gravity[1]}
 	w.Game = d.Game
-	w.Tilemap = d.Tilemap.Clone()
+	if d.Tilemap != nil {
+		w.Tilemaps = append(w.Tilemaps, d.Tilemap.Clone())
+	}
+	for _, t := range d.Tilemaps {
+		if t != nil {
+			w.Tilemaps = append(w.Tilemaps, t.Clone())
+		}
+	}
 	if w.Game.PlayerSpeed <= 0 {
 		w.Game.PlayerSpeed = 260
 	}

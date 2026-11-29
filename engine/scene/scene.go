@@ -248,8 +248,37 @@ type World struct {
 	Gravity mgl32.Vec2
 	// Game holds gameplay settings used by engine/game.
 	Game GameSettings
-	// Tilemap is an optional visual tile layer drawn behind objects.
-	Tilemap *Tilemap
+	// Tilemaps are the tile layers, drawn back-to-front behind objects. The
+	// first entry is the background layer.
+	Tilemaps []*Tilemap
+}
+
+// Tilemap returns the first (background) tile layer, or nil when empty.
+func (w *World) Tilemap() *Tilemap {
+	if w == nil || len(w.Tilemaps) == 0 {
+		return nil
+	}
+	return w.Tilemaps[0]
+}
+
+// SetTilemap replaces all tile layers with a single background layer.
+func (w *World) SetTilemap(t *Tilemap) {
+	if w == nil {
+		return
+	}
+	if t == nil {
+		w.Tilemaps = nil
+		return
+	}
+	w.Tilemaps = []*Tilemap{t}
+}
+
+// AddTilemap appends a tile layer on top of the existing ones.
+func (w *World) AddTilemap(t *Tilemap) {
+	if w == nil || t == nil {
+		return
+	}
+	w.Tilemaps = append(w.Tilemaps, t)
 }
 
 // NewWorld creates an empty world with default gameplay tuning.
@@ -339,12 +368,12 @@ func (o *GameObject) Clone() *GameObject {
 // hierarchy.
 func (w *World) Clone() *World {
 	cp := &World{
-		Bounds:  w.Bounds,
-		Gravity: w.Gravity,
-		Game:    w.Game,
-		Tilemap: w.Tilemap.Clone(),
-		nextID:  w.nextID,
-		objects: make([]*GameObject, 0, len(w.objects)),
+		Bounds:   w.Bounds,
+		Gravity:  w.Gravity,
+		Game:     w.Game,
+		Tilemaps: cloneTilemaps(w.Tilemaps),
+		nextID:   w.nextID,
+		objects:  make([]*GameObject, 0, len(w.objects)),
 	}
 	byID := make(map[int]*GameObject, len(w.objects))
 	for _, obj := range w.objects {
@@ -648,11 +677,16 @@ func colliderOffset(o *GameObject) mgl32.Vec2 {
 	return mgl32.Vec2{o.Collider.OffsetX, o.Collider.OffsetY}
 }
 
-// resolveTilemap separates solid dynamic objects from a solid tilemap. Tiles
-// are merged into horizontal runs per row, so a wide floor behaves as one
+// resolveTilemap separates solid dynamic objects from every solid tile layer.
+// Tiles are merged into horizontal runs per row, so a wide floor behaves as one
 // rectangle instead of pushing the object sideways at every tile seam.
 func (w *World) resolveTilemap() {
-	tm := w.Tilemap
+	for _, tm := range w.Tilemaps {
+		w.resolveTilemapLayer(tm)
+	}
+}
+
+func (w *World) resolveTilemapLayer(tm *Tilemap) {
 	if tm == nil || !tm.Solid || tm.TileW <= 0 || tm.TileH <= 0 || tm.Cols <= 0 || tm.Rows <= 0 {
 		return
 	}

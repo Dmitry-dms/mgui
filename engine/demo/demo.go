@@ -112,8 +112,14 @@ func NewWorld() *scene.World {
 	reel.Static = true
 	world.Add(reel)
 
-	// The tilemap covers the world: rows 0-1 are the solid floor, the rest is
-	// empty except for a floating platform.
+	// Layer 0 is a decorative brick ceiling; layer 1 is the solid floor plus a
+	// floating autotiled platform.
+	back := scene.NewTilemap("decorations", 16, 16, 50, 28, 7, 12)
+	for col := 0; col < back.Cols; col++ {
+		back.SetTile(col, 26, 5)
+		back.SetTile(col, 27, 5)
+	}
+
 	tiles := scene.NewTilemap("decorations", 16, 16, 50, 28, 7, 12)
 	tiles.Solid = true
 	for col := 0; col < tiles.Cols; col++ {
@@ -132,7 +138,7 @@ func NewWorld() *scene.World {
 			tiles.Autotile3x3At(col, row, autoCenter)
 		}
 	}
-	world.Tilemap = tiles
+	world.Tilemaps = []*scene.Tilemap{back, tiles}
 
 	return world
 }

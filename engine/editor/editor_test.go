@@ -810,7 +810,7 @@ func TestTilemapCreatePaintAndRemove(t *testing.T) {
 	if !e.CreateTilemap() {
 		t.Fatal("CreateTilemap failed")
 	}
-	tm := e.World.Tilemap
+	tm := e.activeTilemap()
 	if tm == nil || tm.Cols != 50 || tm.Rows != 28 || tm.AtlasCols != 14 || tm.AtlasRows != 2 {
 		t.Fatalf("tilemap = %+v", tm)
 	}
@@ -836,7 +836,7 @@ func TestTilemapCreatePaintAndRemove(t *testing.T) {
 	if !e.ClearTilemap() {
 		t.Fatal("ClearTilemap failed")
 	}
-	if !e.RemoveTilemap() || e.World.Tilemap != nil || e.TileMode {
+	if !e.RemoveTilemap() || e.activeTilemap() != nil || e.TileMode {
 		t.Fatal("RemoveTilemap did not drop the layer")
 	}
 }
@@ -844,7 +844,7 @@ func TestTilemapCreatePaintAndRemove(t *testing.T) {
 func TestAutotileBrushUpdatesNeighbours(t *testing.T) {
 	e := newTestEditor(t)
 	tm := scene.NewTilemap("decorations", 16, 16, 10, 10, 7, 12)
-	e.World.Tilemap = tm
+	e.World.SetTilemap(tm)
 	e.TileMode = true
 	e.AutoTile = true
 	e.TileIndex = 71
@@ -882,7 +882,7 @@ func TestTileStrokeIsOneUndoStep(t *testing.T) {
 		t.Skip(err)
 	}
 	e := newTestEditor(t)
-	e.World.Tilemap = scene.NewTilemap("decorations", 16, 16, 4, 4, 7, 12)
+	e.World.SetTilemap(scene.NewTilemap("decorations", 16, 16, 4, 4, 7, 12))
 	h.Frame(nil)
 	h.Click(10, 10)
 	h.Frame(nil)
@@ -899,7 +899,7 @@ func TestTileStrokeIsOneUndoStep(t *testing.T) {
 	if !e.Undo() {
 		t.Fatal("undo failed")
 	}
-	if got := e.World.Tilemap.TileAt(0, 0); got != -1 {
+	if got := e.activeTilemap().TileAt(0, 0); got != -1 {
 		t.Fatalf("tile after undo = %d, want -1", got)
 	}
 }
@@ -986,7 +986,7 @@ func TestTilesPanelRendersPalette(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Store = store
-	e.World.Tilemap = scene.NewTilemap("decorations", 16, 16, 10, 5, 7, 12)
+	e.World.SetTilemap(scene.NewTilemap("decorations", 16, 16, 10, 5, 7, 12))
 	e.TileMode = true
 	e.TileIndex = 36
 

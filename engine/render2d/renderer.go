@@ -282,8 +282,11 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 	var indices []uint32
 	var batches []batch
 
-	// The tilemap is a background layer, so it is emitted before objects.
-	if tm := world.Tilemap; tm != nil && !tm.Hidden && len(tm.Tiles) > 0 {
+	// Tile layers are emitted back-to-front before objects.
+	for _, tm := range world.Tilemaps {
+		if tm == nil || tm.Hidden || len(tm.Tiles) == 0 {
+			continue
+		}
 		texture := r.whiteHandle
 		if tm.Texture != "" && textures != nil {
 			if tex, ok := textures.Get(tm.Texture); ok {

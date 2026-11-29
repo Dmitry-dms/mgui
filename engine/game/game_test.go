@@ -156,7 +156,7 @@ func TestGroundedOnSolidTilemap(t *testing.T) {
 	for col := 0; col < tm.Cols; col++ {
 		tm.SetTile(col, 0, 0)
 	}
-	w.Tilemap = tm
+	w.SetTilemap(tm)
 	p := scene.NewGameObject("player", mgl32.Vec2{100, 16}, mgl32.Vec2{32, 32})
 	p.Player, p.Solid, p.Gravity = true, true, true
 	w.Add(p)

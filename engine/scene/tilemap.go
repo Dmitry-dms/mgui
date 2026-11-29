@@ -182,6 +182,18 @@ func (t *Tilemap) WorldBounds() (min, max mgl32.Vec2) {
 	return min, min.Add(mgl32.Vec2{float32(t.Cols * t.TileW), float32(t.Rows * t.TileH)})
 }
 
+// cloneTilemaps deep-copies a slice of tile layers.
+func cloneTilemaps(in []*Tilemap) []*Tilemap {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]*Tilemap, len(in))
+	for i, t := range in {
+		out[i] = t.Clone()
+	}
+	return out
+}
+
 // Clone returns an independent copy of the tilemap.
 func (t *Tilemap) Clone() *Tilemap {
 	if t == nil {

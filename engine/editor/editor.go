@@ -95,6 +95,8 @@ type Editor struct {
 	TileTexture string
 	AutoTile    bool
 	AutoCenter  int
+	// ActiveLayer is the index into World.Tilemaps edited by the tile brush.
+	ActiveLayer int
 	tileLast    [2]int
 	tileHasLast bool
 	tileActive  bool
@@ -289,9 +291,11 @@ func (e *Editor) RenderGame() {
 				e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, clr)
 			}
 		}
-		if tm := world.Tilemap; tm != nil && tm.Solid {
-			min, max := tm.WorldBounds()
-			e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, colliderColor)
+		for _, tm := range world.Tilemaps {
+			if tm != nil && tm.Solid {
+				min, max := tm.WorldBounds()
+				e.Renderer.DrawOutline(min, max.Sub(min), 1/zoom, colliderColor)
+			}
 		}
 	}
 	if e.Runtime == nil {
@@ -1727,6 +1731,9 @@ func (e *Editor) NewScene() {
 	e.World = scene.NewWorld()
 	e.World.SetBounds(bounds.X(), bounds.Y())
 	e.setSelection()
+	e.ActiveLayer = 0
+	e.TileMode = false
+	e.AutoTile = false
 	e.Frames = 0
 	e.FitView()
 	e.savedDoc = e.World.Document()
@@ -1859,6 +1866,9 @@ func (e *Editor) LoadScene() error {
 	e.World = world
 	e.savedDoc = e.World.Document()
 	e.setSelection()
+	e.ActiveLayer = 0
+	e.TileMode = false
+	e.AutoTile = false
 	e.RefreshScenes()
 	e.FitView()
 	e.Status = "loaded"
@@ -2515,8 +2525,36 @@ func absInt(v int) int {
 	return v
 }
 
+// activeTilemap returns the tile layer edited by the brush, or nil.
+func (e *Editor) activeTilemap() *scene.Tilemap {
+	if e.World == nil || e.ActiveLayer < 0 || e.ActiveLayer >= len(e.World.Tilemaps) {
+		return nil
+	}
+	return e.World.Tilemaps[e.ActiveLayer]
+}
+
+// setActiveLayer clamps the active layer index into the tile layer range.
+func (e *Editor) setActiveLayer(index int) {
+	if e.World == nil {
+		e.ActiveLayer = 0
+		return
+	}
+	n := len(e.World.Tilemaps)
+	if index < 0 {
+		index = 0
+	}
+	if n == 0 {
+		e.ActiveLayer = 0
+		return
+	}
+	if index >= n {
+		index = n - 1
+	}
+	e.ActiveLayer = index
+}
+
 // ToggleTileMode enables the tile brush. Clicking the palette selects a tile;
-// dragging over the viewport paints it into World.Tilemap.
+// dragging over the viewport paints it into the active tile layer.
 func (e *Editor) ToggleTileMode() {
 	if e.TileMode {
 		e.TileMode = false
@@ -2525,7 +2563,7 @@ func (e *Editor) ToggleTileMode() {
 		e.Status = "tiles off"
 		return
 	}
-	if e.World == nil || e.World.Tilemap == nil {
+	if e.World == nil || e.activeTilemap() == nil {
 		e.Status = "create a tilemap first"
 		return
 	}
@@ -2540,7 +2578,7 @@ func (e *Editor) ToggleTileMode() {
 }
 
 func (e *Editor) handleTilePaint(io *ui.Io) {
-	if e.viewportRect[2] <= 0 || e.viewportRect[3] <= 0 || e.World == nil || e.World.Tilemap == nil {
+	if e.viewportRect[2] <= 0 || e.viewportRect[3] <= 0 || e.World == nil || e.activeTilemap() == nil {
 		return
 	}
 	inside := pointIn(e.viewportRect, io.MousePos.X, io.MousePos.Y)
@@ -2576,7 +2614,7 @@ func (e *Editor) paintTileAt(pos utils.Vec2) {
 }
 
 func (e *Editor) tileCellAt(pos utils.Vec2) [2]int {
-	tm := e.World.Tilemap
+	tm := e.activeTilemap()
 	if tm == nil || tm.TileW <= 0 || tm.TileH <= 0 {
 		return [2]int{}
 	}
@@ -2588,7 +2626,7 @@ func (e *Editor) tileCellAt(pos utils.Vec2) [2]int {
 }
 
 func (e *Editor) paintTileCell(cell [2]int) {
-	tm := e.World.Tilemap
+	tm := e.activeTilemap()
 	if tm == nil || !tm.InBounds(cell[0], cell[1]) {
 		return
 	}
@@ -2634,7 +2672,7 @@ func inAutoBlock(tm *scene.Tilemap, tile, center int) bool {
 // paintAutoTileCell fills a cell and re-tiles the neighboring cells that
 // belong to the same 3x3 block. With TileIndex < 0 it erases and fixes edges.
 func (e *Editor) paintAutoTileCell(cell [2]int) {
-	tm := e.World.Tilemap
+	tm := e.activeTilemap()
 	if tm == nil || !tm.InBounds(cell[0], cell[1]) {
 		return
 	}
@@ -2682,7 +2720,7 @@ func (e *Editor) retileAutoBlock(tm *scene.Tilemap, cell [2]int, center int, inc
 
 // ToggleAutoTile switches the 3x3 border brush on or off.
 func (e *Editor) ToggleAutoTile() {
-	if e.World == nil || e.World.Tilemap == nil {
+	if e.World == nil || e.activeTilemap() == nil {
 		return
 	}
 	e.AutoTile = !e.AutoTile
@@ -2694,7 +2732,7 @@ func (e *Editor) ToggleAutoTile() {
 		e.Status = "autotile: pick the center tile"
 		return
 	}
-	if !autoTemplateFits(e.World.Tilemap, e.TileIndex) {
+	if !autoTemplateFits(e.activeTilemap(), e.TileIndex) {
 		e.Status = "autotile: the center needs a full 3x3 block"
 		return
 	}
@@ -2768,7 +2806,8 @@ func (e *Editor) CreateTilemap() bool {
 	if rows <= 0 {
 		rows = 20
 	}
-	e.World.Tilemap = scene.NewTilemap(key, tileW, tileH, cols, rows, atlasCols, atlasRows)
+	e.World.AddTilemap(scene.NewTilemap(key, tileW, tileH, cols, rows, atlasCols, atlasRows))
+	e.ActiveLayer = len(e.World.Tilemaps) - 1
 	e.TileIndex = 0
 	e.AutoTile = false
 	e.AutoCenter = 0
@@ -2776,26 +2815,56 @@ func (e *Editor) CreateTilemap() bool {
 	return true
 }
 
-// ClearTilemap empties every cell but keeps the grid.
-func (e *Editor) ClearTilemap() bool {
-	if e.Runtime != nil || e.World == nil || e.World.Tilemap == nil {
+// AddTileLayer appends an empty tile layer with the background's grid and
+// texture, and makes it the active layer.
+func (e *Editor) AddTileLayer() bool {
+	if e.Runtime != nil || e.World == nil || e.Store == nil {
 		return false
 	}
-	e.World.Tilemap.Fill(-1)
-	e.Status = "tilemap cleared"
+	key, tileW, tileH := e.TileTexture, 16, 16
+	cols, rows, atlasCols, atlasRows := 40, 20, 1, 1
+	if base := e.World.Tilemap(); base != nil {
+		key = base.Texture
+		tileW, tileH = base.TileW, base.TileH
+		cols, rows = base.Cols, base.Rows
+		atlasCols, atlasRows = base.AtlasCols, base.AtlasRows
+	} else if tex, ok := e.Store.Get(key); ok && tileW > 0 && tileH > 0 {
+		atlasCols, atlasRows = tex.Width()/tileW, tex.Height()/tileH
+	}
+	if key == "" || !e.hasTexture(key) {
+		e.Status = "pick an atlas"
+		return false
+	}
+	e.World.AddTilemap(scene.NewTilemap(key, tileW, tileH, cols, rows, atlasCols, atlasRows))
+	e.ActiveLayer = len(e.World.Tilemaps) - 1
+	e.TileMode = true
+	e.Status = fmt.Sprintf("layer %d added", e.ActiveLayer+1)
 	return true
 }
 
-// RemoveTilemap deletes the whole tile layer.
-func (e *Editor) RemoveTilemap() bool {
-	if e.Runtime != nil || e.World == nil || e.World.Tilemap == nil {
+// ClearTilemap empties every cell of the active layer but keeps the grid.
+func (e *Editor) ClearTilemap() bool {
+	tm := e.activeTilemap()
+	if e.Runtime != nil || e.World == nil || tm == nil {
 		return false
 	}
-	e.World.Tilemap = nil
+	tm.Fill(-1)
+	e.Status = "layer cleared"
+	return true
+}
+
+// RemoveTilemap deletes the active tile layer.
+func (e *Editor) RemoveTilemap() bool {
+	if e.Runtime != nil || e.World == nil || e.ActiveLayer < 0 || e.ActiveLayer >= len(e.World.Tilemaps) {
+		return false
+	}
+	layers := e.World.Tilemaps
+	e.World.Tilemaps = append(layers[:e.ActiveLayer], layers[e.ActiveLayer+1:]...)
+	e.setActiveLayer(e.ActiveLayer)
 	e.TileMode = false
 	e.AutoTile = false
 	e.AutoCenter = 0
-	e.Status = "tilemap removed"
+	e.Status = "layer removed"
 	return true
 }
 
@@ -3294,9 +3363,9 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 	if e.World == nil {
 		return
 	}
-	tm := e.World.Tilemap
-	if tm == nil {
+	if len(e.World.Tilemaps) == 0 {
 		c.Row("tiles-setup", widgets.VerticalAlign, func() {
+
 			c.Text("tiles-atlas", "Atlas: "+e.TileTexture, ui.DefaultTextFlag)
 			if textButton(c, "tiles-atlas-cycle", "Cycle") {
 				e.CycleTileAtlas()
@@ -3308,7 +3377,24 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		c.Text("tiles-hint", "No tilemap: pick an atlas and press Create.", ui.DefaultTextFlag)
 		return
 	}
+	e.setActiveLayer(e.ActiveLayer)
+	tm := e.activeTilemap()
+	if tm == nil {
+		return
+	}
 
+	c.Row("tiles-layers", widgets.VerticalAlign, func() {
+		if textButton(c, "tiles-layer-prev", "<") {
+			e.setActiveLayer(e.ActiveLayer - 1)
+		}
+		c.Text("tiles-layer-idx", fmt.Sprintf("Layer %d/%d", e.ActiveLayer+1, len(e.World.Tilemaps)), ui.DefaultTextFlag)
+		if textButton(c, "tiles-layer-next", ">") {
+			e.setActiveLayer(e.ActiveLayer + 1)
+		}
+		if textButton(c, "tiles-layer-add", "Add") {
+			e.AddTileLayer()
+		}
+	}, ui.RowGap(6))
 	c.Text("tiles-info", fmt.Sprintf("%s   %dpx   %dx%d cells",
 		tm.Texture, tm.TileW, tm.Cols, tm.Rows), ui.DefaultTextFlag)
 	c.Row("tiles-mode", widgets.VerticalAlign, func() {
@@ -3344,7 +3430,7 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			tm.Hidden = !tm.Hidden
 		}
 	}, ui.RowGap(6))
-	if e.World.Tilemap != tm {
+	if e.activeTilemap() != tm {
 		return
 	}
 

@@ -70,8 +70,8 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 	obj.Sprite = NewSprite("mario")
 	obj.Velocity = mgl32.Vec2{1, 2}
 	w.Add(obj)
-	w.Tilemap = NewTilemap("decorations", 16, 16, 2, 2, 7, 12)
-	w.Tilemap.SetTile(0, 0, 5)
+	w.SetTilemap(NewTilemap("decorations", 16, 16, 2, 2, 7, 12))
+	w.Tilemap().SetTile(0, 0, 5)
 
 	clone := w.Clone()
 	if len(clone.Objects()) != 1 {
@@ -88,11 +88,11 @@ func TestWorldCloneIsIndependent(t *testing.T) {
 	if clone.Bounds != w.Bounds || co.ID != obj.ID {
 		t.Fatal("clone must keep bounds and IDs")
 	}
-	if clone.Tilemap == nil || clone.Tilemap == w.Tilemap || clone.Tilemap.TileAt(0, 0) != 5 {
-		t.Fatalf("clone tilemap = %+v", clone.Tilemap)
+	if clone.Tilemap() == nil || clone.Tilemap() == w.Tilemap() || clone.Tilemap().TileAt(0, 0) != 5 {
+		t.Fatalf("clone tilemap = %+v", clone.Tilemap())
 	}
-	clone.Tilemap.SetTile(0, 0, 9)
-	if w.Tilemap.TileAt(0, 0) != 5 {
+	clone.Tilemap().SetTile(0, 0, 9)
+	if w.Tilemap().TileAt(0, 0) != 5 {
 		t.Fatal("clone shares the tile slice")
 	}
 }
@@ -320,7 +320,7 @@ func TestSolidTilemapStopsFallingBody(t *testing.T) {
 			tm.SetTile(col, row, 0)
 		}
 	}
-	w.Tilemap = tm
+	w.SetTilemap(tm)
 	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
 	box.Solid, box.Gravity = true, true
 	w.Add(box)
@@ -343,7 +343,7 @@ func TestSolidTilemapBlocksHorizontalMove(t *testing.T) {
 			tm.SetTile(col, row, 0)
 		}
 	}
-	w.Tilemap = tm
+	w.SetTilemap(tm)
 	box := NewGameObject("box", mgl32.Vec2{70, 20}, mgl32.Vec2{20, 20})
 	box.Solid = true
 	box.Velocity = mgl32.Vec2{-120, 0}
@@ -367,7 +367,7 @@ func TestNonSolidTilemapDoesNotCollide(t *testing.T) {
 			tm.SetTile(col, row, 0)
 		}
 	}
-	w.Tilemap = tm
+	w.SetTilemap(tm)
 	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
 	box.Solid, box.Gravity = true, true
 	w.Add(box)
@@ -377,6 +377,31 @@ func TestNonSolidTilemapDoesNotCollide(t *testing.T) {
 	}
 	if got := box.Transform.Position.Y(); math.Abs(float64(got)) > 1 {
 		t.Fatalf("box Y = %v, want it to fall through the visual-only tilemap to 0", got)
+	}
+}
+
+func TestSolidTilemapInSecondLayerStopsBody(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = mgl32.Vec2{0, -900}
+	back := NewTilemap("back", 16, 16, 4, 4, 4, 4)
+	floor := NewTilemap("floor", 16, 16, 4, 4, 4, 4)
+	floor.Solid = true
+	for row := 0; row < 3; row++ {
+		for col := 0; col < 3; col++ {
+			floor.SetTile(col, row, 0)
+		}
+	}
+	w.Tilemaps = []*Tilemap{back, floor}
+	box := NewGameObject("box", mgl32.Vec2{20, 200}, mgl32.Vec2{20, 20})
+	box.Solid, box.Gravity = true, true
+	w.Add(box)
+
+	for i := 0; i < 300; i++ {
+		w.Update(1.0 / 60.0)
+	}
+	if got := box.Transform.Position.Y(); math.Abs(float64(got-48)) > 1 {
+		t.Fatalf("box Y = %v, want 48 (resting on the second layer)", got)
 	}
 }
 
