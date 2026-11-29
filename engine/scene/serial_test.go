@@ -16,6 +16,7 @@ func TestMultipleTileLayersRoundTrip(t *testing.T) {
 	b := NewTilemap("b", 16, 16, 2, 2, 4, 4)
 	b.Solid = true
 	b.OneWay = true
+	b.Locked = true
 	b.SetTile(1, 1, 2)
 	w.Tilemaps = []*Tilemap{a, b}
 
@@ -34,7 +35,7 @@ func TestMultipleTileLayersRoundTrip(t *testing.T) {
 		t.Fatalf("layer 0 = %+v", got.Tilemaps[0])
 	}
 	if got.Tilemaps[1].Texture != "b" || !got.Tilemaps[1].Solid || !got.Tilemaps[1].OneWay ||
-		got.Tilemaps[1].TileAt(1, 1) != 2 {
+		!got.Tilemaps[1].Locked || got.Tilemaps[1].TileAt(1, 1) != 2 {
 		t.Fatalf("layer 1 = %+v", got.Tilemaps[1])
 	}
 }

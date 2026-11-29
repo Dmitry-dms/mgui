@@ -114,6 +114,7 @@ func NewWorld() *scene.World {
 
 	// Layer 0 is a decorative brick ceiling, layer 1 is the solid floor.
 	back := scene.NewTilemap("decorations", 16, 16, 50, 28, 7, 12)
+	back.Locked = true
 	for col := 0; col < back.Cols; col++ {
 		back.SetTile(col, 26, 5)
 		back.SetTile(col, 27, 5)

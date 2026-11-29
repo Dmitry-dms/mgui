@@ -2563,6 +2563,39 @@ func (e *Editor) setActiveLayer(index int) {
 	e.ActiveLayer = index
 }
 
+// MoveTileLayer swaps the active layer with its neighbour. Positive delta
+// moves it toward the camera (later draw order), negative toward the back.
+func (e *Editor) MoveTileLayer(delta int) bool {
+	if e.Runtime != nil || e.World == nil {
+		return false
+	}
+	i := e.ActiveLayer
+	j := i + delta
+	if i < 0 || i >= len(e.World.Tilemaps) || j < 0 || j >= len(e.World.Tilemaps) {
+		e.Status = "layer is already at the edge"
+		return false
+	}
+	e.World.Tilemaps[i], e.World.Tilemaps[j] = e.World.Tilemaps[j], e.World.Tilemaps[i]
+	e.ActiveLayer = j
+	e.Status = fmt.Sprintf("layer %d moved", j+1)
+	return true
+}
+
+// ToggleTileLayerLock locks or unlocks the active layer for painting.
+func (e *Editor) ToggleTileLayerLock() bool {
+	tm := e.activeTilemap()
+	if e.Runtime != nil || tm == nil {
+		return false
+	}
+	tm.Locked = !tm.Locked
+	if tm.Locked {
+		e.Status = "layer locked"
+	} else {
+		e.Status = "layer unlocked"
+	}
+	return true
+}
+
 // ToggleTileMode enables the tile brush. Clicking the palette selects a tile;
 // dragging over the viewport paints it into the active tile layer.
 func (e *Editor) ToggleTileMode() {
@@ -2651,6 +2684,10 @@ func (e *Editor) fillTileCells(start [2]int) bool {
 	if tm == nil || !tm.InBounds(start[0], start[1]) {
 		return false
 	}
+	if tm.Locked {
+		e.Status = "layer is locked"
+		return false
+	}
 	from := tm.TileAt(start[0], start[1])
 	target := e.TileIndex
 	if target >= tm.AtlasTileCount() {
@@ -2728,6 +2765,10 @@ func (e *Editor) eraseTileAt(pos utils.Vec2) bool {
 	if tm == nil {
 		return false
 	}
+	if tm.Locked {
+		e.Status = "layer is locked"
+		return false
+	}
 	cell := e.tileCellAt(pos)
 	if !tm.InBounds(cell[0], cell[1]) || tm.TileAt(cell[0], cell[1]) < 0 {
 		return false
@@ -2766,6 +2807,10 @@ func (e *Editor) tileCellAt(pos utils.Vec2) [2]int {
 func (e *Editor) paintTileCell(cell [2]int) {
 	tm := e.activeTilemap()
 	if tm == nil || !tm.InBounds(cell[0], cell[1]) {
+		return
+	}
+	if tm.Locked {
+		e.Status = "layer is locked"
 		return
 	}
 	if e.AutoTile {
@@ -3002,6 +3047,10 @@ func (e *Editor) ClearTilemap() bool {
 	if e.Runtime != nil || e.World == nil || tm == nil {
 		return false
 	}
+	if tm.Locked {
+		e.Status = "layer is locked"
+		return false
+	}
 	tm.Fill(-1)
 	e.Status = "layer cleared"
 	return true
@@ -3010,6 +3059,10 @@ func (e *Editor) ClearTilemap() bool {
 // RemoveTilemap deletes the active tile layer.
 func (e *Editor) RemoveTilemap() bool {
 	if e.Runtime != nil || e.World == nil || e.ActiveLayer < 0 || e.ActiveLayer >= len(e.World.Tilemaps) {
+		return false
+	}
+	if e.World.Tilemaps[e.ActiveLayer].Locked {
+		e.Status = "layer is locked"
 		return false
 	}
 	layers := e.World.Tilemaps
@@ -3550,6 +3603,24 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			e.AddTileLayer()
 		}
 	}, ui.RowGap(6))
+	c.Row("tiles-layer-order", widgets.VerticalAlign, func() {
+		if textButton(c, "tiles-layer-down", "Down") {
+			e.MoveTileLayer(-1)
+		}
+		if textButton(c, "tiles-layer-up", "Up") {
+			e.MoveTileLayer(1)
+		}
+		lock := "Lock off"
+		if tm.Locked {
+			lock = "Lock on"
+		}
+		if textButton(c, "tiles-layer-lock", lock) {
+			e.ToggleTileLayerLock()
+		}
+	}, ui.RowGap(6))
+	if tm.Locked {
+		c.Text("tiles-locked-hint", "Layer locked: unlock to paint.", ui.DefaultTextFlag)
+	}
 	c.Text("tiles-info", fmt.Sprintf("%s   %dpx   %dx%d cells",
 		tm.Texture, tm.TileW, tm.Cols, tm.Rows), ui.DefaultTextFlag)
 	c.Row("tiles-mode", widgets.VerticalAlign, func() {

@@ -23,6 +23,9 @@ type Tilemap struct {
 	Solid bool `json:"solid,omitempty"`
 	// OneWay makes a solid layer collide only from above, like a platform.
 	OneWay bool `json:"one_way,omitempty"`
+	// Locked prevents painting, clearing and removing the layer. Its visual
+	// and collision properties stay editable.
+	Locked bool `json:"locked,omitempty"`
 	// Tiles stores Cols*Rows atlas indices in row-major order; -1 is empty.
 	Tiles []int `json:"tiles,omitempty"`
 }

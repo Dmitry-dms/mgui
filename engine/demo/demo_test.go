@@ -45,7 +45,7 @@ func TestWorldHasPlayableContent(t *testing.T) {
 		t.Fatalf("demo tile layers = %d, want 3", len(w.Tilemaps))
 	}
 	back := w.Tilemaps[0]
-	if back == nil || back.Solid || back.TileAt(0, 26) < 0 || back.TileAt(49, 27) < 0 {
+	if back == nil || back.Solid || !back.Locked || back.TileAt(0, 26) < 0 || back.TileAt(49, 27) < 0 {
 		t.Fatalf("ceiling layer = %+v", back)
 	}
 	floor := w.Tilemaps[1]

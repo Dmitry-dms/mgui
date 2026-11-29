@@ -841,6 +841,43 @@ func TestTilemapCreatePaintAndRemove(t *testing.T) {
 	}
 }
 
+func TestTileLayerOrderAndLock(t *testing.T) {
+	e := newTestEditor(t)
+	a := scene.NewTilemap("a", 16, 16, 4, 4, 7, 12)
+	b := scene.NewTilemap("b", 16, 16, 4, 4, 7, 12)
+	e.World.Tilemaps = []*scene.Tilemap{a, b}
+	e.ActiveLayer = 0
+	e.TileIndex = 3
+
+	if !e.MoveTileLayer(1) || e.World.Tilemaps[0] != b || e.World.Tilemaps[1] != a || e.ActiveLayer != 1 {
+		t.Fatalf("move up = %v/%v active %d", e.World.Tilemaps[0].Texture, e.World.Tilemaps[1].Texture, e.ActiveLayer)
+	}
+	if !e.MoveTileLayer(-1) || e.World.Tilemaps[0] != a || e.World.Tilemaps[1] != b || e.ActiveLayer != 0 {
+		t.Fatal("move down did not restore the order")
+	}
+	if e.MoveTileLayer(-1) {
+		t.Fatal("moving past the back layer must fail")
+	}
+
+	if !e.ToggleTileLayerLock() || !a.Locked {
+		t.Fatal("lock did not turn on")
+	}
+	e.paintTileCell([2]int{0, 0})
+	if got := a.TileAt(0, 0); got != -1 {
+		t.Fatalf("locked layer accepted a tile: %d", got)
+	}
+	if e.ClearTilemap() || e.RemoveTilemap() {
+		t.Fatal("locked layer was cleared or removed")
+	}
+	if !e.ToggleTileLayerLock() || a.Locked {
+		t.Fatal("lock did not turn off")
+	}
+	e.paintTileCell([2]int{0, 0})
+	if got := a.TileAt(0, 0); got != 3 {
+		t.Fatalf("unlocked layer tile = %d, want 3", got)
+	}
+}
+
 func TestTilemapOneWayToggle(t *testing.T) {
 	e := newTestEditor(t)
 	tm := scene.NewTilemap("decorations", 16, 16, 4, 4, 7, 12)
