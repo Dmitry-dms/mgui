@@ -103,6 +103,9 @@ type Sprite struct {
 	UV      [4]float32
 	Color   engmath.Vec4
 	Z       int
+	// FlipX mirrors the sprite horizontally. The game layer sets it from
+	// horizontal movement so characters face where they walk.
+	FlipX bool
 }
 
 // PatrolData moves an object back and forth between two world X positions.

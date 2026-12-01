@@ -62,6 +62,7 @@ type SpriteData struct {
 	UV      [4]float32 `json:"uv"`
 	Color   [4]float32 `json:"color"`
 	Z       int        `json:"z"`
+	FlipX   bool       `json:"flip_x,omitempty"`
 }
 
 // Document returns a snapshot of the world in the current format.
@@ -118,6 +119,7 @@ func (w *World) Document() Document {
 				UV:      obj.Sprite.UV,
 				Color:   [4]float32{obj.Sprite.Color.X(), obj.Sprite.Color.Y(), obj.Sprite.Color.Z(), obj.Sprite.Color.W()},
 				Z:       obj.Sprite.Z,
+				FlipX:   obj.Sprite.FlipX,
 			}
 		}
 		doc.Objects = append(doc.Objects, od)
@@ -252,6 +254,7 @@ func (d Document) World() *World {
 				UV:      od.Sprite.UV,
 				Color:   engmath.Vec4{od.Sprite.Color[0], od.Sprite.Color[1], od.Sprite.Color[2], od.Sprite.Color[3]},
 				Z:       od.Sprite.Z,
+				FlipX:   od.Sprite.FlipX,
 			}
 		}
 		w.AddWithID(obj, id)

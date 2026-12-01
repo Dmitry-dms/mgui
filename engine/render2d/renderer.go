@@ -264,6 +264,16 @@ func (r *Renderer) Begin(target *Target) {
 	gl.Clear(gl.COLOR_BUFFER_BIT)
 }
 
+// spriteUV returns the sprite's source rectangle, mirrored horizontally when
+// FlipX is set.
+func spriteUV(sprite *scene.Sprite) [4]float32 {
+	uv := sprite.UV
+	if sprite.FlipX {
+		uv[0], uv[2] = uv[2], uv[0]
+	}
+	return uv
+}
+
 // Draw renders all sprites in world order, batching consecutive textures.
 func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Source) {
 	objects := append([]*scene.GameObject(nil), world.Objects()...)
@@ -300,7 +310,7 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 		}
 
 		corners := obj.Transform.Corners()
-		uv := obj.Sprite.UV
+		uv := spriteUV(obj.Sprite)
 		clr := obj.Sprite.Color
 		if clr == (engmath.Vec4{}) {
 			clr = engmath.Vec4{1, 1, 1, 1}

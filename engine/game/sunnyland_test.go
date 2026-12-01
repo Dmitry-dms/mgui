@@ -5,6 +5,7 @@ import (
 
 	"github.com/Dmitry-dms/mgui/engine/demo"
 	"github.com/Dmitry-dms/mgui/engine/render2d"
+	"github.com/Dmitry-dms/mgui/engine/scene"
 )
 
 func sunnyLandSession(t *testing.T) *Session {
@@ -52,6 +53,66 @@ func TestSunnyLandPlayerRunsAndJumps(t *testing.T) {
 	}
 	if y := s.Player.Transform.Position.Y(); y <= beforeY {
 		t.Fatalf("player Y = %v after jumping, start %v", y, beforeY)
+	}
+}
+
+func TestSunnyLandCharactersFaceMovement(t *testing.T) {
+	s := sunnyLandSession(t)
+	p := s.Player
+
+	// Running left mirrors the player and keeps the facing while standing.
+	for i := 0; i < 5; i++ {
+		s.Update(1.0/60, Input{Move: -1})
+	}
+	if !p.Sprite.FlipX {
+		t.Fatal("player did not turn left")
+	}
+	for i := 0; i < 5; i++ {
+		s.Update(1.0/60, Input{})
+	}
+	if !p.Sprite.FlipX {
+		t.Fatal("player turned back to the right while standing still")
+	}
+
+	// Running right restores the original orientation.
+	for i := 0; i < 5; i++ {
+		s.Update(1.0/60, Input{Move: 1})
+	}
+	if p.Sprite.FlipX {
+		t.Fatal("player did not turn right")
+	}
+
+	// Patrolling animals turn with their patrol direction.
+	var patrol *scene.GameObject
+	for _, obj := range s.World.Objects() {
+		if obj.Patrol != nil && obj.Animation != nil {
+			patrol = obj
+			break
+		}
+	}
+	if patrol == nil {
+		t.Fatal("level has no animated patrol")
+	}
+	patrol.Transform.Position[0] = patrol.Patrol.MaxX
+	patrol.Patrol.Dir = 1
+	s.Update(1.0/60, Input{})
+	if !patrol.Sprite.FlipX {
+		t.Fatal("patrol did not turn left at its right bound")
+	}
+	patrol.Transform.Position[0] = patrol.Patrol.MinX
+	patrol.Patrol.Dir = -1
+	s.Update(1.0/60, Input{})
+	if patrol.Sprite.FlipX {
+		t.Fatal("patrol did not turn right at its left bound")
+	}
+
+	// Characters without an animation (the old demo's Goomba) still turn.
+	patrol.Animation = nil
+	patrol.Transform.Position[0] = patrol.Patrol.MaxX
+	patrol.Patrol.Dir = 1
+	s.Update(1.0/60, Input{})
+	if !patrol.Sprite.FlipX {
+		t.Fatal("non-animated patrol did not turn left")
 	}
 }
 

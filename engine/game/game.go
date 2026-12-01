@@ -117,6 +117,17 @@ func (s *Session) applyAnimations(dt float32) {
 		s.states = make(map[*scene.GameObject]string)
 	}
 	for _, obj := range s.World.Objects() {
+		// Face the direction of horizontal travel. This also covers characters
+		// without an animation, such as the old demo's Goomba. Standing still
+		// keeps the last facing, so a character does not snap back to the right.
+		if obj.Sprite != nil {
+			if vx := obj.Velocity.X(); vx > 1 {
+				obj.Sprite.FlipX = false
+			} else if vx < -1 {
+				obj.Sprite.FlipX = true
+			}
+		}
+
 		anim := obj.Animation
 		if anim == nil || obj.Sprite == nil || anim.Frames <= 0 {
 			continue
