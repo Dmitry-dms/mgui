@@ -34,21 +34,23 @@ go run ./cmd/editor -screenshot docs/editor.png -frames 8
 перетащить в окно редактора — файл скопируется в `engine/assets/images` и
 появится в сцене.
 
-Standalone-плеер сцены (без редактора). По умолчанию открывается уровень
-Sunny Land на бесплатном CC0-паке:
+Standalone-плеер сцены (без редактора). По умолчанию запускается кампания из
+двух уровней на бесплатном CC0-паке: **Sunny Land** и **Sunset Ridge**.
 
 ```powershell
 go run ./cmd/player
 go run ./cmd/player -scene engine/saves/platformer.json
+go run ./cmd/player -scene engine/saves/level2.json
 go run ./cmd/player -scene engine/saves/demo.json
 # скриншот с фиксированным шагом симуляции
 go run ./cmd/player -screenshot docs/player.png -frames 60
 ```
 
 Управление и флаги: [`docs/PLAYER.md`](docs/PLAYER.md). Ассеты, кадры и
-устройство уровня: [`docs/LEVEL_SUNNYLAND.md`](docs/LEVEL_SUNNYLAND.md).
+устройство уровней: [`docs/LEVEL_SUNNYLAND.md`](docs/LEVEL_SUNNYLAND.md).
 В игре есть coyote time, jump buffer, переменная высота прыжка, приседание,
-лестницы, здоровье, урон с неуязвимостью, стомп врагов и one-shot эффекты.
+лестницы, здоровье, урон с неуязвимостью, стомп врагов, орлы и one-shot
+эффекты.
 Сборка standalone-плеера в `dist/player`:
 
 ```powershell

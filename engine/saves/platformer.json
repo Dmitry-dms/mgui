@@ -21661,7 +21661,7 @@
       ]
     }
   ],
-  "next_id": 96,
+  "next_id": 97,
   "objects": [
     {
       "id": 1,
@@ -25572,6 +25572,66 @@
     },
     {
       "id": 96,
+      "name": "Eagle",
+      "position": [
+        1120,
+        230
+      ],
+      "scale": [
+        40,
+        41
+      ],
+      "velocity": [
+        0,
+        0
+      ],
+      "animation": {
+        "frames": 4,
+        "fps": 8,
+        "loop": true,
+        "idle": {},
+        "run": {},
+        "jump": {},
+        "fall": {},
+        "crouch": {},
+        "climb": {},
+        "hurt": {}
+      },
+      "collider": {
+        "offset_x": 4,
+        "offset_y": 8,
+        "w": 32,
+        "h": 24
+      },
+      "fly": true,
+      "patrol": {
+        "min_x": 980,
+        "max_x": 1240,
+        "speed": 50,
+        "dir": 1
+      },
+      "trigger": "damage",
+      "effect": "sl_enemy_death",
+      "sprite": {
+        "texture": "sl_eagle",
+        "uv": [
+          0,
+          1,
+          1,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "z": 1,
+        "faces_left": true
+      }
+    },
+    {
+      "id": 97,
       "name": "Player",
       "position": [
         128,

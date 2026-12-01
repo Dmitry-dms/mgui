@@ -38,6 +38,7 @@ dist/
 !docs/editor.png
 !docs/game.png
 !docs/player.png
+!docs/level2.png
 # Engine/game assets are tracked
 !assets/**/*.png
 !engine/assets/**/*.png

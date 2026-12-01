@@ -50,6 +50,7 @@ type ObjectData struct {
 	OneWay    bool        `json:"one_way,omitempty"`
 	Player    bool        `json:"player,omitempty"`
 	Ladder    bool        `json:"ladder,omitempty"`
+	Fly       bool        `json:"fly,omitempty"`
 	Patrol    *PatrolData `json:"patrol,omitempty"`
 	Trigger   string      `json:"trigger,omitempty"`
 	Effect    string      `json:"effect,omitempty"`
@@ -98,6 +99,7 @@ func (w *World) Document() Document {
 			OneWay:   obj.OneWay,
 			Player:   obj.Player,
 			Ladder:   obj.Ladder,
+			Fly:      obj.Fly,
 			Trigger:  obj.Trigger,
 			Effect:   obj.Effect,
 			Hidden:   obj.Hidden,
@@ -240,6 +242,7 @@ func (d Document) World() *World {
 		obj.OneWay = od.OneWay
 		obj.Player = od.Player
 		obj.Ladder = od.Ladder
+		obj.Fly = od.Fly
 		obj.Trigger = od.Trigger
 		obj.Effect = od.Effect
 		if od.Patrol != nil {

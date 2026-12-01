@@ -39,7 +39,7 @@ try {
             Copy-Item -Recurse -Force $src (Join-Path $assets $sub)
         }
     }
-    foreach ($save in @("platformer.json", "demo.json")) {
+    foreach ($save in @("platformer.json", "level2.json", "demo.json")) {
         $src = Join-Path $root "engine\saves\$save"
         if (Test-Path $src) {
             Copy-Item -Force $src (Join-Path $out $save)
@@ -53,6 +53,7 @@ MGUI Player
 Run:
   mgui-player.exe
   mgui-player.exe -scene platformer.json
+  mgui-player.exe -scene level2.json
   mgui-player.exe -scene demo.json
 
 Controls:

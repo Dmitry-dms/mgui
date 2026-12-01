@@ -67,6 +67,7 @@ type Session struct {
 	standCollider, crouchCollider scene.Collider
 	prevBottom, prevVelocityY     float32
 	cameraReady                   bool
+	elapsed                       float32
 }
 
 // New starts a session and frames the camera on the player immediately.
@@ -122,6 +123,7 @@ func (s *Session) Update(dt float32, in Input) {
 		dt = 0
 	}
 	s.tickTimers(dt)
+	s.elapsed += dt
 	if !s.Won {
 		s.resolveLadder(in)
 		s.applyPlayer(dt, in)
@@ -538,6 +540,10 @@ func (s *Session) applyPatrols() {
 		}
 		patrol.Dir = dir
 		obj.Velocity[0] = float32(dir) * speed
+		if obj.Fly {
+			// A slow sine keeps the eagle at roughly its authored altitude.
+			obj.Velocity[1] = float32(math.Sin(float64(s.elapsed*2+float32(obj.ID)))) * 26
+		}
 	}
 }
 

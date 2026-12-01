@@ -20,8 +20,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
 1. включает `CGO_ENABLED=1`, при необходимости подставляет `C:/msys64/mingw64`;
 2. собирает `dist/player/mgui-player.exe` с `-trimpath -ldflags "-s -w"`;
 3. копирует `engine/assets` в `dist/player/assets`;
-4. копирует `engine/saves/platformer.json` и `engine/saves/demo.json` в
-   `dist/player`;
+4. копирует `engine/saves/platformer.json`, `engine/saves/level2.json` и
+   `engine/saves/demo.json` в `dist/player`;
 5. пишет короткий `README.txt` с управлением.
 
 `dist/` не коммитится.
@@ -32,6 +32,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
 cd dist\player
 .\mgui-player.exe
 .\mgui-player.exe -scene platformer.json
+.\mgui-player.exe -scene level2.json
 .\mgui-player.exe -scene demo.json
 ```
 
@@ -39,7 +40,8 @@ cd dist\player
 затем `engine/assets` относительно рабочего каталога. Флаг `-assets <dir>`
 задаёт корень явно.
 
-Управление: `A/D`/`←/→`, `Space/W/↑`, `R` — рестарт, `Esc` — пауза,
+Управление: `A/D`/`←/→`, `Space` — прыжок, `W/↑` — лестница вверх,
+`S/↓` — лестница вниз/приседание, `R` — рестарт, `Esc` — пауза,
 `Ctrl+Q` — выход.
 
 ## Ручная сборка
@@ -49,6 +51,7 @@ $env:CGO_ENABLED="1"
 go build -trimpath -ldflags "-s -w" -o dist/player/mgui-player.exe ./cmd/player
 Copy-Item -Recurse engine/assets dist/player/assets
 Copy-Item engine/saves/platformer.json dist/player/platformer.json
+Copy-Item engine/saves/level2.json dist/player/level2.json
 Copy-Item engine/saves/demo.json dist/player/demo.json
 ```
 
@@ -70,6 +73,7 @@ dist\player\mgui-player.exe -screenshot docs/player.png -frames 60
 - `engine/game` — игрок, патрули, триггеры, камера;
 - `engine/render2d` — FBO и спрайты;
 - `engine/assets` — текстуры и шрифты;
-- `engine/saves/demo.json` — сцена демо-уровня.
+- `engine/saves/platformer.json`, `level2.json` — кампания Sunny Land;
+- `engine/saves/demo.json` — старое демо с Mario.
 
 Редактор и его сцены в дистрибутив не входят.

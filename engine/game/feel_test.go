@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"testing"
 
 	engmath "github.com/Dmitry-dms/mgui/engine/math"
@@ -162,6 +163,30 @@ func TestLadderClimbAndHang(t *testing.T) {
 	s.Update(1.0/60, Input{})
 	if s.climbing || !p.Gravity {
 		t.Fatalf("left the ladder: climbing=%v gravity=%v", s.climbing, p.Gravity)
+	}
+}
+
+func TestFlyingEnemyPatrolsAndBobs(t *testing.T) {
+	w := scene.NewWorld()
+	w.SetBounds(1000, 450)
+	eagle := scene.NewGameObject("eagle", engmath.Vec2{100, 200}, engmath.Vec2{40, 41})
+	eagle.Fly = true
+	eagle.Patrol = &scene.PatrolData{MinX: 50, MaxX: 300, Speed: 100, Dir: 1}
+	w.Add(eagle)
+	s := New(w, render2d.NewCamera(), 800, 450)
+
+	startX, startY := eagle.Transform.Position.X(), eagle.Transform.Position.Y()
+	for i := 0; i < 30; i++ {
+		s.Update(1.0/60, Input{})
+	}
+	if eagle.Transform.Position.X() <= startX+20 {
+		t.Fatalf("eagle X = %v, want horizontal patrol from %v", eagle.Transform.Position.X(), startX)
+	}
+	if math.Abs(float64(eagle.Transform.Position.Y()-startY)) < 1 {
+		t.Fatalf("eagle Y = %v, want a vertical bob from %v", eagle.Transform.Position.Y(), startY)
+	}
+	if eagle.Gravity {
+		t.Fatal("flying enemy has gravity enabled")
 	}
 }
 

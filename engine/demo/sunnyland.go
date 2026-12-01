@@ -20,6 +20,7 @@ const (
 	SunnyLandGem          = "sl_gem"
 	SunnyLandCherry       = "sl_cherry"
 	SunnyLandSpikes       = "sl_spikes"
+	SunnyLandEagle        = "sl_eagle"
 	SunnyLandEnemyDeath   = "sl_enemy_death"
 	SunnyLandItemFeedback = "sl_item_feedback"
 	SunnyLandTree         = "sl_tree"
@@ -66,6 +67,7 @@ func SunnyLandAssets() []Asset {
 		{Key: SunnyLandGem, Path: "images/sl_gem.png"},
 		{Key: SunnyLandCherry, Path: "images/sl_cherry.png"},
 		{Key: SunnyLandSpikes, Path: "images/sl_spikes.png"},
+		{Key: SunnyLandEagle, Path: "images/sl_eagle.png"},
 		{Key: SunnyLandEnemyDeath, Path: "images/sl_enemy_death.png"},
 		{Key: SunnyLandItemFeedback, Path: "images/sl_item_feedback.png"},
 		{Key: SunnyLandTree, Path: "images/sl_tree.png"},
@@ -195,8 +197,15 @@ func NewSunnyLandWorld() *scene.World {
 
 	addGoal(world, 2330, 32)
 	addProp(world, "DoorFrame", SunnyLandDoorOpen, 2366, 32, 32, 48, -1, false)
+	addEagle(world, 1120, 230, 980, 1240, 50)
+	addSunnyPlayer(world, 128, 32)
 
-	player := scene.NewGameObject("Player", engmath.Vec2{128, 32}, engmath.Vec2{33, 32})
+	return world
+}
+
+// addSunnyPlayer places the fox with the complete state animation set.
+func addSunnyPlayer(world *scene.World, x, y float32) *scene.GameObject {
+	player := scene.NewGameObject("Player", engmath.Vec2{x, y}, engmath.Vec2{33, 32})
 	player.Sprite = scene.NewSprite(SunnyLandPlayer)
 	player.Sprite.Z = 2
 	player.Collider = &scene.Collider{OffsetX: 4, OffsetY: 0, W: 25, H: 30}
@@ -218,8 +227,7 @@ func NewSunnyLandWorld() *scene.World {
 		Hurt:   scene.Clip{Row: 5, First: 0, Count: 2},
 	}
 	world.Add(player)
-
-	return world
+	return player
 }
 
 // addBackground paints a flat sky and tiles the 384x150 cloud/sea band just
@@ -241,6 +249,20 @@ func addBackground(world *scene.World) {
 		sky.Static = true
 		world.Add(sky)
 	}
+}
+
+// addBackgroundTint washes the sky, clouds and sea without touching the
+// foreground tile layers. Alpha zero is a no-op.
+func addBackgroundTint(world *scene.World, color engmath.Vec4) {
+	if world == nil || color.W() <= 0 {
+		return
+	}
+	tint := scene.NewGameObject("Dusk", engmath.Vec2{0, 0}, engmath.Vec2{slWorldW, slWorldH})
+	tint.Sprite = scene.NewSprite("")
+	tint.Sprite.Color = color
+	tint.Sprite.Z = -5
+	tint.Static = true
+	world.Add(tint)
 }
 
 // fillGround writes two rows: grass on top and dirt below.
@@ -349,6 +371,22 @@ func addSpikes(world *scene.World, x, y float32, tiles int) {
 		obj.Static = true
 		world.Add(obj)
 	}
+}
+
+// addEagle places a flying enemy that patrols horizontally and bobs vertically.
+func addEagle(world *scene.World, x, y, minX, maxX, speed float32) {
+	obj := scene.NewGameObject("Eagle", engmath.Vec2{x, y}, engmath.Vec2{40, 41})
+	obj.Sprite = scene.NewSprite(SunnyLandEagle)
+	obj.Sprite.FacesLeft = true
+	obj.Sprite.Z = 1
+	obj.Collider = &scene.Collider{OffsetX: 4, OffsetY: 8, W: 32, H: 24}
+	obj.Gravity = false
+	obj.Fly = true
+	obj.Trigger = "damage"
+	obj.Effect = SunnyLandEnemyDeath
+	obj.Patrol = &scene.PatrolData{MinX: minX, MaxX: maxX, Speed: speed, Dir: 1}
+	obj.Animation = &scene.Animation{Frames: 4, FPS: 8, Loop: true}
+	world.Add(obj)
 }
 
 func addOpossum(world *scene.World, x, y, minX, maxX, speed float32) {

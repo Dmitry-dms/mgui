@@ -2,20 +2,27 @@
 
 `cmd/player` запускает сцену без редактора: тот же `engine/game` (ввод, игрок,
 патрули, триггеры, follow-камера), тот же `engine/render2d` и HUD на MGUI.
-Уровень по умолчанию — Sunny Land из `engine/demo/sunnyland.go`: лиса с
-клипами idle/run/jump/fall, три слоя тайлмапа (земля, декор, one-way
-платформы), ямы с шипами, гемы, вишни, патрулирующие опоссумы и лягушки и
-дверь-финиш. Сцена лежит в `engine/saves/platformer.json`.
+По умолчанию запускается кампания из двух уровней:
+
+1. **Sunny Land** — `engine/saves/platformer.json`;
+2. **Sunset Ridge** — `engine/saves/level2.json`.
+
+После двери-финиша плеер через 1.2 с загружает следующий уровень; на последнем
+показывает `ALL LEVELS COMPLETE`. В уровне есть лиса с клипами
+idle/run/jump/crouch/climb/hurt, земля и one-way платформы, лестницы, ямы с
+шипами, гемы, вишни, опоссумы, лягушки и летающие орлы.
 
 Старое демо с Марио осталось в `engine/demo/demo.go` и
-`engine/saves/demo.json`; его можно открыть через `-scene`.
+`engine/saves/demo.json`; его можно открыть через `-scene`. С `-scene`
+запускается ровно одна сцена, без перехода на следующий уровень.
 
 ```powershell
-# встроенный уровень Sunny Land
+# кампания Sunny Land + Sunset Ridge
 go run ./cmd/player
 
-# сохранённая сцена (.json) или старое демо
+# конкретная сцена или старое демо
 go run ./cmd/player -scene engine/saves/platformer.json
+go run ./cmd/player -scene engine/saves/level2.json
 go run ./cmd/player -scene engine/saves/demo.json
 
 # детерминированный скриншот (фиксированный шаг 1/60)
@@ -26,7 +33,7 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 
 | Флаг | Значение |
 |---|---|
-| `-scene path` | сцена для запуска; пусто — встроенный Sunny Land |
+| `-scene path` | одна сцена для запуска; пусто — кампания из двух уровней |
 | `-assets dir` | корень ассетов; по умолчанию `engine/assets` или `assets` рядом с exe |
 | `-width`, `-height` | размер окна (по умолчанию 1280×720) |
 | `-screenshot path` | отрисовать `-frames` кадров, сохранить PNG и выйти |
@@ -64,8 +71,9 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 
 ## HUD
 
-- Слева сверху: `Score N/M` (собрано/всего монет), `HP N/3`, `Deaths N`, при
-  победе — `LEVEL COMPLETE`.
+- Слева сверху: `Score N/M` (собрано/всего монет), `HP N/3`, `Level N/2`,
+  `Deaths N`; при победе — `LEVEL COMPLETE`, после финального уровня —
+  `ALL LEVELS COMPLETE`.
 - Справа сверху: подсказка по управлению; скрывается, если окно слишком узкое.
 - На паузе экран затемняется и показывается `PAUSED`.
 
@@ -81,7 +89,8 @@ letterbox и масштаба окна.
    монет для HUD.
 3. Каждый кадр: ввод → `Session.Update` → `render2d` в FBO → `ImageAspect`
    на всё окно с letterbox → HUD.
-4. `R` пересоздаёт клон из исходной сцены; редакторский файл не меняется.
+4. `R` пересоздаёт клон текущего уровня. После победы через 1.2 с
+   загружается следующий уровень кампании; редакторские файлы не меняются.
 
 ## Ассеты
 
@@ -99,8 +108,8 @@ letterbox и масштаба окна.
 powershell -ExecutionPolicy Bypass -File scripts/build-player.ps1
 ```
 
-Результат — `dist/player` с exe, `assets`, `platformer.json` и `demo.json`;
-подробности в
+Результат — `dist/player` с exe, `assets`, `platformer.json`, `level2.json` и
+`demo.json`; подробности в
 [`docs/BUILD_PLAYER.md`](BUILD_PLAYER.md).
 
 ## Ограничения

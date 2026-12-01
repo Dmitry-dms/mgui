@@ -138,18 +138,23 @@ func main() {
 		}
 	}
 
-	title := "Sunny Land"
-	base := demo.NewSunnyLandWorld()
+	var levels []levelSource
 	if *scenePath != "" {
 		loaded, err := scene.Load(*scenePath)
 		if err != nil {
 			panic(fmt.Sprintf("load %s: %v", *scenePath, err))
 		}
-		base = loaded
-		title = filepath.Base(*scenePath)
+		levels = []levelSource{{name: filepath.Base(*scenePath), world: loaded}}
+	} else {
+		for _, level := range demo.Levels() {
+			levels = append(levels, levelSource{name: level.Name, world: level.NewWorld()})
+		}
+	}
+	if len(levels) == 0 {
+		panic("no levels to play")
 	}
 
-	tw, th := targetSize(base)
+	tw, th := targetSize(levels[0].world)
 	target, err := render2d.NewTarget(tw, th)
 	if err != nil {
 		panic(err)
@@ -167,14 +172,21 @@ func main() {
 		camera       *render2d.Camera
 		session      *game.Session
 		paused       bool
+		levelIndex   int
+		winTimer     float32
+		allDone      bool
 	)
-	restart := func() {
-		runtimeWorld = base.Clone()
+	loadLevel := func(i int) {
+		levelIndex = i
+		runtimeWorld = levels[i].world.Clone()
 		camera = render2d.NewCamera()
 		session = game.New(runtimeWorld, camera, tw, th)
 		paused = false
+		winTimer = 0
+		allDone = false
+		win.SetTitle("MGUI Player - " + levels[i].name)
 	}
-	restart()
+	loadLevel(0)
 
 	win.OnResize(func(w, h int) {
 		gl.Viewport(0, 0, int32(w), int32(h))
@@ -200,7 +212,7 @@ func main() {
 			case ui.GuiKey_Escape:
 				paused = !paused
 			case ui.GuiKey_R:
-				restart()
+				loadLevel(levelIndex)
 			case ui.GuiKey_Q:
 				if io.IsKeyModPressed(ui.ModCtrl) {
 					win.SetShouldClose(true)
@@ -216,6 +228,19 @@ func main() {
 		}
 		if !paused {
 			session.Update(dt, gameInput(io))
+			if session.Won && !allDone {
+				if winTimer == 0 {
+					winTimer = 1.2
+				}
+				winTimer -= dt
+				if winTimer <= 0 {
+					if levelIndex+1 < len(levels) {
+						loadLevel(levelIndex + 1)
+					} else {
+						allDone = true
+					}
+				}
+			}
 		}
 
 		gl.ClearColor(0.05, 0.06, 0.08, 1)
@@ -223,7 +248,7 @@ func main() {
 		renderFrame()
 	}
 	application.OnUI = func(c *ui.UiContext) {
-		drawGameAndHUD(c, session, target, paused)
+		drawGameAndHUD(c, session, target, paused, levelIndex, len(levels), allDone)
 	}
 	application.AfterFrame = func() {
 		if *screenshot == "" {
@@ -239,7 +264,6 @@ func main() {
 		}
 	}
 
-	win.SetTitle("MGUI Player - " + title)
 	application.Run()
 }
 
@@ -293,6 +317,12 @@ func minInt(a, b int) int {
 	return b
 }
 
+// levelSource is one loaded level and its display name.
+type levelSource struct {
+	name  string
+	world *scene.World
+}
+
 // gameInput maps keyboard state to the gameplay controls.
 func gameInput(io *ui.Io) game.Input {
 	if io == nil {
@@ -325,7 +355,8 @@ func gameInput(io *ui.Io) game.Input {
 
 // drawGameAndHUD shows the offscreen frame full-window and paints the HUD in
 // screen space above it.
-func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Target, paused bool) {
+func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Target, paused bool,
+	level, levelCount int, allDone bool) {
 	if target == nil {
 		return
 	}
@@ -354,8 +385,14 @@ func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Tar
 	if coins > 0 {
 		status = fmt.Sprintf("Score %d/%d", score, coins)
 	}
-	status += fmt.Sprintf("    HP %d/%d    Deaths %d", health, maxHealth, deaths)
-	if won {
+	status += fmt.Sprintf("    HP %d/%d", health, maxHealth)
+	if levelCount > 1 {
+		status += fmt.Sprintf("    Level %d/%d", level+1, levelCount)
+	}
+	status += fmt.Sprintf("    Deaths %d", deaths)
+	if allDone && levelCount > 1 {
+		status += "    ALL LEVELS COMPLETE"
+	} else if won {
 		status += "    LEVEL COMPLETE"
 	}
 

@@ -206,6 +206,8 @@ type GameObject struct {
 	Effect string
 	// Ladder marks a non-solid climb zone; the player can move vertically in it.
 	Ladder bool
+	// Fly keeps an enemy airborne; the game adds a gentle vertical bob.
+	Fly bool
 	// Lifetime removes a runtime effect after the given seconds (0 = permanent).
 	Lifetime float32
 	// Hidden objects are not rendered. Locked objects cannot be edit-dragged.

@@ -1,9 +1,11 @@
 # Уровень Sunny Land
 
-Полноценный демо-уровень на бесплатном пиксель-арт паке **Sunny Land**.
-Он открывается по умолчанию в `cmd/player` и `cmd/editor`, сохранён в
-`engine/saves/platformer.json`, а строится кодом в
-`engine/demo/sunnyland.go`.
+Кампания из двух уровней на бесплатном пиксель-арт паке **Sunny Land**:
+**Sunny Land** и **Sunset Ridge**. Уровни открываются по умолчанию в
+`cmd/player` (с автоматическим переходом), доступны в `cmd/editor` и
+сохранены в `engine/saves/platformer.json` и `engine/saves/level2.json`.
+Строятся кодом в `engine/demo/sunnyland.go` и
+`engine/demo/sunnyland_level2.go`.
 
 ## Лицензия
 
@@ -27,6 +29,7 @@
 | `sl_player` | 198×192 | 6 рядов по 6 кадров 33×32 |
 | `sl_frog` | 140×64 | 2 ряда по 4 кадра 35×32 |
 | `sl_opossum` | 216×28 | 6 кадров 36×28 |
+| `sl_eagle` | 160×41 | 4 кадра 40×41, летающий враг |
 | `sl_gem` | 75×13 | 5 кадров 15×13 |
 | `sl_cherry` | 105×21 | 7 кадров 15×21 |
 | `sl_spikes` | 15×10 | шипы |
@@ -56,7 +59,7 @@
 сохраняется последнее направление. Отдельные левые листы не нужны — кадры те
 же, отражённые рендерером.
 
-## Устройство уровня
+## Уровень 1: Sunny Land
 
 - Мир: **2400×576**, тайл 16 px, 150×36 клеток, гравитация `(0, -900)`.
 - Скорость игрока 230, прыжок 480 (высота около 128 px).
@@ -82,6 +85,22 @@
 | 184 / 186 | растения |
 | 257 | перекладина лестницы |
 
+## Уровень 2: Sunset Ridge
+
+Тот же мир 2400×576, но более вертикальный маршрут и тёплый закатный тинт
+фона:
+
+- четыре отрезка земли и три широкие ямы;
+- 12 one-way платформ и **4 лестницы**;
+- 8 наземных патрулей и **4 орла**;
+- 53 монеты, 3 вишни, дверь-финиш;
+- орлы летают горизонтально с вертикальным покачиванием, срабатывают как
+  `damage` и убиваются стомпом.
+
+Файл: `engine/saves/level2.json`. Скриншот: [`docs/level2.png`](level2.png).
+После победы на первом уровне плеер сам переходит на второй; на втором
+показывает `ALL LEVELS COMPLETE`.
+
 ## Механики
 
 - **Coyote time** 0.10 с: прыжок работает сразу после схода с края.
@@ -106,20 +125,23 @@ go run ./cmd/editor
 
 # явно сохранённая сцена
 go run ./cmd/player -scene engine/saves/platformer.json
+go run ./cmd/player -scene engine/saves/level2.json
 go run ./cmd/editor -scene engine/saves/platformer.json
+go run ./cmd/editor -scene engine/saves/level2.json
 
 # детерминированный скриншот
 go run ./cmd/player -screenshot docs/player.png -frames 60
 ```
 
-`engine/saves/platformer.json` — снимок билдера. После правок в
-`engine/demo/sunnyland.go` его нужно перегенерировать:
+`engine/saves/platformer.json` и `engine/saves/level2.json` — снимки билдеров.
+После правок в `engine/demo/sunnyland*.go` их нужно перегенерировать:
 
 ```powershell
 go test ./engine/demo -run TestSunnyLandSceneFileMatchesBuilder -update-sunnyland
 ```
 
-Тест `TestSunnyLandSceneFileMatchesBuilder` падает, если JSON разошёлся с
+Тесты `TestSunnyLandSceneFileMatchesBuilder` и
+`TestSunnyLandLevel2SceneFileMatchesBuilder` падают, если JSON разошёлся с
 кодом. `TestSunnyLandSheetsMatchAnimations` проверяет, что размеры листов
 совпадают с `Frames`/`Rows`/размером кадра.
 

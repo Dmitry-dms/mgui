@@ -344,11 +344,13 @@ Assets
 
 Тот же уровень можно запустить вне редактора: `go run ./cmd/player` (см.
 [`docs/PLAYER.md`](PLAYER.md)). По умолчанию открывается Sunny Land из
-`engine/demo/sunnyland.go`; старое демо с Mario доступно через
+`engine/demo/sunnyland.go`; второй уровень **Sunset Ridge** лежит в
+`engine/saves/level2.json` и в списке **Scenes**, старое демо с Mario — через
 `-scene engine/saves/demo.json`.
 
 Sunny Land: 2400×576, земля, one-way платформы, лестницы, ямы с шипами, 45
-монет, 7 врагов и дверь-финиш. Скриншот плей-режима:
+монет, 8 врагов (включая орла) и дверь-финиш. Sunset Ridge добавляет 53
+монеты, 4 лестницы и 4 орлов. Скриншот плей-режима:
 [`docs/game.png`](game.png), детали — [`docs/LEVEL_SUNNYLAND.md`](LEVEL_SUNNYLAND.md).
 
 Спавн спрайтов и пустых объектов при включённой сетке (`G`) привязывается к

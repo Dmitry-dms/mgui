@@ -44,7 +44,7 @@ go run ./cmd/player -screenshot docs/player.png -frames 60
 - `engine/math/` — локальные `Vec2/3/4` и `Mat4`, замена `mathgl`.
 - `engine/scene/` — мир, объекты, физика AABB, тайлмап и версионированный JSON сцены.
 - `engine/game/` — игровой слой поверх мира: ввод, патрули, триггеры, камера; без GL и UI.
-- `engine/demo/` — общие демо-уровни: Sunny Land (`sunnyland.go`, по умолчанию)
+- `engine/demo/` — кампания Sunny Land (`sunnyland.go`, `sunnyland_level2.go`)
   и старое демо с Марио (`demo.go`).
 - `engine/render2d/` — единственное место игрового GL: FBO, спрайты, сетка, гизмо.
 - `engine/editor/` — панели редактора на MGUI (hierarchy, viewport, inspector, assets).
