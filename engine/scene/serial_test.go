@@ -61,6 +61,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj.Sprite = NewSprite("mario")
 	obj.Sprite.Color = engmath.Vec4{1, 0.5, 0.25, 0.75}
 	obj.Sprite.Z = 3
+	obj.Sprite.FacesLeft = true
 	obj.Sprite.FlipX = true
 	obj.Transform.Rotation = 45
 	obj.Velocity = engmath.Vec2{80, 60}
@@ -129,7 +130,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("animation = %+v", o.Animation)
 	}
 	if o.Sprite == nil || o.Sprite.Texture != "mario" || o.Sprite.Z != 3 ||
-		o.Sprite.Color != obj.Sprite.Color || !o.Sprite.FlipX {
+		o.Sprite.Color != obj.Sprite.Color || !o.Sprite.FacesLeft || !o.Sprite.FlipX {
 		t.Fatalf("sprite = %+v", o.Sprite)
 	}
 

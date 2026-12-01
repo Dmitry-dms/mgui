@@ -322,6 +322,7 @@ func addSpikes(world *scene.World, x, y float32, tiles int) {
 func addOpossum(world *scene.World, x, y, minX, maxX, speed float32) {
 	obj := scene.NewGameObject("Opossum", engmath.Vec2{x, y}, engmath.Vec2{36, 28})
 	obj.Sprite = scene.NewSprite(SunnyLandOpossum)
+	obj.Sprite.FacesLeft = true
 	obj.Sprite.Z = 1
 	obj.Collider = &scene.Collider{OffsetX: 2, OffsetY: 0, W: 32, H: 26}
 	obj.Solid = true
@@ -335,6 +336,7 @@ func addOpossum(world *scene.World, x, y, minX, maxX, speed float32) {
 func addFrog(world *scene.World, x, y, minX, maxX, speed float32) {
 	obj := scene.NewGameObject("Frog", engmath.Vec2{x, y}, engmath.Vec2{35, 32})
 	obj.Sprite = scene.NewSprite(SunnyLandFrog)
+	obj.Sprite.FacesLeft = true
 	obj.Sprite.Z = 1
 	obj.Collider = &scene.Collider{OffsetX: 4, OffsetY: 0, W: 27, H: 30}
 	obj.Solid = true

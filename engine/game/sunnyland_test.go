@@ -93,16 +93,20 @@ func TestSunnyLandCharactersFaceMovement(t *testing.T) {
 	if patrol == nil {
 		t.Fatal("level has no animated patrol")
 	}
+	// Sunny Land enemies are drawn facing left, so moving left needs no mirror.
+	if !patrol.Sprite.FacesLeft {
+		t.Fatal("Sunny Land enemies must be marked as left-facing art")
+	}
 	patrol.Transform.Position[0] = patrol.Patrol.MaxX
 	patrol.Patrol.Dir = 1
 	s.Update(1.0/60, Input{})
-	if !patrol.Sprite.FlipX {
+	if patrol.Sprite.FlipX != !patrol.Sprite.FacesLeft {
 		t.Fatal("patrol did not turn left at its right bound")
 	}
 	patrol.Transform.Position[0] = patrol.Patrol.MinX
 	patrol.Patrol.Dir = -1
 	s.Update(1.0/60, Input{})
-	if patrol.Sprite.FlipX {
+	if patrol.Sprite.FlipX != patrol.Sprite.FacesLeft {
 		t.Fatal("patrol did not turn right at its left bound")
 	}
 
@@ -111,7 +115,7 @@ func TestSunnyLandCharactersFaceMovement(t *testing.T) {
 	patrol.Transform.Position[0] = patrol.Patrol.MaxX
 	patrol.Patrol.Dir = 1
 	s.Update(1.0/60, Input{})
-	if !patrol.Sprite.FlipX {
+	if patrol.Sprite.FlipX != !patrol.Sprite.FacesLeft {
 		t.Fatal("non-animated patrol did not turn left")
 	}
 }

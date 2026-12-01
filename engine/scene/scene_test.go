@@ -565,6 +565,56 @@ func TestOneWayMultiRowPassesFromSideAndBelow(t *testing.T) {
 	}
 }
 
+func TestLandingBounceIsTiny(t *testing.T) {
+	w := NewWorld()
+	w.SetBounds(1000, 1000)
+	w.Gravity = engmath.Vec2{0, -900}
+	tm := NewTilemap("atlas", 16, 16, 10, 1, 4, 4)
+	tm.Y = 100
+	tm.Solid = true
+	for col := 0; col < 10; col++ {
+		tm.SetTile(col, 0, 0)
+	}
+	w.SetTilemap(tm)
+
+	box := NewGameObject("box", engmath.Vec2{40, 300}, engmath.Vec2{20, 20})
+	box.Solid, box.Gravity = true, true
+	w.Add(box)
+
+	const restY = 116
+	var maxUp, peak float32
+	touched := false
+	for i := 0; i < 600; i++ {
+		w.Update(1.0 / 120.0)
+		y := box.Transform.Position.Y()
+		if !touched && y <= restY+0.5 {
+			touched = true
+			peak = y
+		}
+		if touched && y > peak {
+			peak = y
+		}
+		if v := box.Velocity.Y(); v > maxUp {
+			maxUp = v
+		}
+	}
+	if !touched {
+		t.Fatal("box never landed")
+	}
+	if maxUp <= 0 {
+		t.Fatal("landing has no rebound at all")
+	}
+	if maxUp > 70 {
+		t.Fatalf("landing rebound = %v px/s, want a tiny bounce", maxUp)
+	}
+	if peak-restY > 4 {
+		t.Fatalf("box bounced %v px above the floor, want at most 4", peak-restY)
+	}
+	if math.Abs(float64(box.Transform.Position.Y()-restY)) > 1 {
+		t.Fatalf("box Y = %v, want it settled at %v", box.Transform.Position.Y(), restY)
+	}
+}
+
 func TestOneWayPlatformLandsFromAbove(t *testing.T) {
 	w := NewWorld()
 	w.SetBounds(1000, 1000)

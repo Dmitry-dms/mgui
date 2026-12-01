@@ -58,11 +58,12 @@ type ObjectData struct {
 
 // SpriteData is the serialized form of a Sprite.
 type SpriteData struct {
-	Texture string     `json:"texture"`
-	UV      [4]float32 `json:"uv"`
-	Color   [4]float32 `json:"color"`
-	Z       int        `json:"z"`
-	FlipX   bool       `json:"flip_x,omitempty"`
+	Texture   string     `json:"texture"`
+	UV        [4]float32 `json:"uv"`
+	Color     [4]float32 `json:"color"`
+	Z         int        `json:"z"`
+	FacesLeft bool       `json:"faces_left,omitempty"`
+	FlipX     bool       `json:"flip_x,omitempty"`
 }
 
 // Document returns a snapshot of the world in the current format.
@@ -115,11 +116,12 @@ func (w *World) Document() Document {
 		}
 		if obj.Sprite != nil {
 			od.Sprite = &SpriteData{
-				Texture: obj.Sprite.Texture,
-				UV:      obj.Sprite.UV,
-				Color:   [4]float32{obj.Sprite.Color.X(), obj.Sprite.Color.Y(), obj.Sprite.Color.Z(), obj.Sprite.Color.W()},
-				Z:       obj.Sprite.Z,
-				FlipX:   obj.Sprite.FlipX,
+				Texture:   obj.Sprite.Texture,
+				UV:        obj.Sprite.UV,
+				Color:     [4]float32{obj.Sprite.Color.X(), obj.Sprite.Color.Y(), obj.Sprite.Color.Z(), obj.Sprite.Color.W()},
+				Z:         obj.Sprite.Z,
+				FacesLeft: obj.Sprite.FacesLeft,
+				FlipX:     obj.Sprite.FlipX,
 			}
 		}
 		doc.Objects = append(doc.Objects, od)
@@ -250,11 +252,12 @@ func (d Document) World() *World {
 		obj.Locked = od.Locked
 		if od.Sprite != nil {
 			obj.Sprite = &Sprite{
-				Texture: od.Sprite.Texture,
-				UV:      od.Sprite.UV,
-				Color:   engmath.Vec4{od.Sprite.Color[0], od.Sprite.Color[1], od.Sprite.Color[2], od.Sprite.Color[3]},
-				Z:       od.Sprite.Z,
-				FlipX:   od.Sprite.FlipX,
+				Texture:   od.Sprite.Texture,
+				UV:        od.Sprite.UV,
+				Color:     engmath.Vec4{od.Sprite.Color[0], od.Sprite.Color[1], od.Sprite.Color[2], od.Sprite.Color[3]},
+				Z:         od.Sprite.Z,
+				FacesLeft: od.Sprite.FacesLeft,
+				FlipX:     od.Sprite.FlipX,
 			}
 		}
 		w.AddWithID(obj, id)

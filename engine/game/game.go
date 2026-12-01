@@ -122,9 +122,10 @@ func (s *Session) applyAnimations(dt float32) {
 		// keeps the last facing, so a character does not snap back to the right.
 		if obj.Sprite != nil {
 			if vx := obj.Velocity.X(); vx > 1 {
-				obj.Sprite.FlipX = false
+				// Moving right: left-facing art must be mirrored.
+				obj.Sprite.FlipX = obj.Sprite.FacesLeft
 			} else if vx < -1 {
-				obj.Sprite.FlipX = true
+				obj.Sprite.FlipX = !obj.Sprite.FacesLeft
 			}
 		}
 

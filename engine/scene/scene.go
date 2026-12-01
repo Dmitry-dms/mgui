@@ -103,6 +103,10 @@ type Sprite struct {
 	UV      [4]float32
 	Color   engmath.Vec4
 	Z       int
+	// FacesLeft marks art that was drawn looking left. FlipX is applied on top
+	// of this base direction: moving right mirrors such a sprite, moving left
+	// leaves it as drawn.
+	FacesLeft bool
 	// FlipX mirrors the sprite horizontally. The game layer sets it from
 	// horizontal movement so characters face where they walk.
 	FlipX bool
@@ -540,7 +544,9 @@ func (w *World) Instantiate(source *World, offset engmath.Vec2) []*GameObject {
 }
 
 const (
-	collisionRestitution float32 = 0.5
+	// collisionRestitution keeps landings nearly dead: a full jump rebounds
+	// only a couple of pixels instead of bouncing back into the air.
+	collisionRestitution float32 = 0.1
 	// boundsRestitution damps bounces off the play area so gravity playtests
 	// settle instead of bouncing forever.
 	boundsRestitution float32 = 0.5
