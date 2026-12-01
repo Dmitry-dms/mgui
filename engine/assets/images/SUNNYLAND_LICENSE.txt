@@ -11,6 +11,6 @@ Public domain. Free to use in personal and commercial projects. Credit is not
 required, but is appreciated.
 
 Files used by MGUI are prefixed with "sl_" and were converted to RGBA PNG.
-The player and frog frames were combined into multi-row sheets; the background
-was cropped to its cloud/sea band. The original music by Pascal Belisle is not
-included in this repository.
+The player, frog, enemy-death and item-feedback frames were combined into
+sheets; the background was cropped to its cloud/sea band. The original music
+by Pascal Belisle is not included in this repository.

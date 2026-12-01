@@ -48,6 +48,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	obj := NewGameObject("Mario", engmath.Vec2{12, 34}, engmath.Vec2{56, 78})
 	obj.Player = true
 	obj.Trigger = "coin"
+	obj.Effect = "sl_item_feedback"
+	obj.Ladder = true
 	obj.OneWay = true
 	obj.Patrol = &PatrolData{MinX: 10, MaxX: 90, Speed: 55, Dir: -1}
 	obj.Collider = &Collider{OffsetX: 2, OffsetY: 3, W: 40, H: 50}
@@ -120,8 +122,10 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("flags = velocity %v solid %v static %v gravity %v hidden %v locked %v",
 			o.Velocity, o.Solid, o.Static, o.Gravity, o.Hidden, o.Locked)
 	}
-	if !o.Player || o.Trigger != "coin" || o.Patrol == nil || *o.Patrol != *obj.Patrol {
-		t.Fatalf("gameplay = player %v trigger %q patrol %+v", o.Player, o.Trigger, o.Patrol)
+	if !o.Player || o.Trigger != "coin" || o.Effect != "sl_item_feedback" || !o.Ladder ||
+		o.Patrol == nil || *o.Patrol != *obj.Patrol {
+		t.Fatalf("gameplay = player %v trigger %q effect %q ladder %v patrol %+v",
+			o.Player, o.Trigger, o.Effect, o.Ladder, o.Patrol)
 	}
 	if !o.OneWay || o.Collider == nil || *o.Collider != *obj.Collider {
 		t.Fatalf("collider = one-way %v collider %+v", o.OneWay, o.Collider)

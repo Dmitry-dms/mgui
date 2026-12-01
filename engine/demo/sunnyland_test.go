@@ -37,11 +37,13 @@ func TestSunnyLandSheetsMatchAnimations(t *testing.T) {
 		frameW  int
 		frameH  int
 	}{
-		{SunnyLandPlayer, 6, 3, 33, 32},
+		{SunnyLandPlayer, 6, 6, 33, 32},
 		{SunnyLandFrog, 4, 2, 35, 32},
 		{SunnyLandOpossum, 6, 1, 36, 28},
 		{SunnyLandGem, 5, 1, 15, 13},
 		{SunnyLandCherry, 7, 1, 15, 21},
+		{SunnyLandEnemyDeath, 6, 1, 40, 41},
+		{SunnyLandItemFeedback, 4, 1, 32, 32},
 	}
 	for _, tc := range cases {
 		f, err := os.Open(filepath.Join("..", "assets", "images", tc.texture+".png"))
@@ -65,10 +67,10 @@ func TestSunnyLandWorldLayout(t *testing.T) {
 	if w.Bounds.X() != slWorldW || w.Bounds.Y() != slWorldH {
 		t.Fatalf("bounds = %v, want %dx%d", w.Bounds, slWorldW, slWorldH)
 	}
-	if len(w.Tilemaps) != 3 {
-		t.Fatalf("tile layers = %d, want 3", len(w.Tilemaps))
+	if len(w.Tilemaps) != 4 {
+		t.Fatalf("tile layers = %d, want 4", len(w.Tilemaps))
 	}
-	ground, decor, platforms := w.Tilemaps[0], w.Tilemaps[1], w.Tilemaps[2]
+	ground, decor, platforms, ladders := w.Tilemaps[0], w.Tilemaps[1], w.Tilemaps[2], w.Tilemaps[3]
 	if ground == nil || !ground.Solid || ground.OneWay {
 		t.Fatalf("ground layer = %+v", ground)
 	}
@@ -97,9 +99,12 @@ func TestSunnyLandWorldLayout(t *testing.T) {
 	if got := platforms.TileAt(38, 6); got != slGrassRight {
 		t.Fatalf("platform right edge = %d, want %d", got, slGrassRight)
 	}
+	if ladders == nil || ladders.Solid || ladders.TileAt(90, 2) != slLadderTile {
+		t.Fatalf("ladder layer = %+v", ladders)
+	}
 
 	var player *scene.GameObject
-	var coins, hazards, goals, patrols int
+	var coins, hazards, goals, patrols, ladderZones int
 	for _, obj := range w.Objects() {
 		if obj.Player {
 			player = obj
@@ -115,6 +120,9 @@ func TestSunnyLandWorldLayout(t *testing.T) {
 		if obj.Patrol != nil {
 			patrols++
 		}
+		if obj.Ladder {
+			ladderZones++
+		}
 	}
 	if player == nil {
 		t.Fatal("level has no player")
@@ -125,11 +133,16 @@ func TestSunnyLandWorldLayout(t *testing.T) {
 	if player.Collider == nil || player.Collider.W != 25 || player.Collider.H != 30 {
 		t.Fatalf("player collider = %+v", player.Collider)
 	}
-	if player.Animation == nil || !player.Animation.States || player.Animation.Rows != 3 {
+	if player.Animation == nil || !player.Animation.States || player.Animation.Rows != 6 {
 		t.Fatalf("player animation = %+v", player.Animation)
 	}
-	if coins < 20 || hazards < 5 || goals != 1 || patrols != 7 {
-		t.Fatalf("content = coins %d hazards %d goals %d patrols %d", coins, hazards, goals, patrols)
+	if player.Animation.Crouch.Count == 0 || player.Animation.Climb.Count == 0 ||
+		player.Animation.Hurt.Count == 0 {
+		t.Fatalf("player special clips = %+v", player.Animation)
+	}
+	if coins < 20 || hazards < 5 || goals != 1 || patrols != 7 || ladderZones != 2 {
+		t.Fatalf("content = coins %d hazards %d goals %d patrols %d ladders %d",
+			coins, hazards, goals, patrols, ladderZones)
 	}
 }
 

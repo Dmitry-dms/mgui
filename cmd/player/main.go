@@ -305,6 +305,15 @@ func gameInput(io *ui.Io) game.Input {
 	if io.IsKeyPressed(ui.GuiKey_D) || io.IsKeyPressed(ui.GuiKey_RightArrow) {
 		in.Move++
 	}
+	if io.IsKeyPressed(ui.GuiKey_S) || io.IsKeyPressed(ui.GuiKey_DownArrow) {
+		in.MoveY--
+		in.Crouch = true
+	}
+	if io.IsKeyPressed(ui.GuiKey_W) || io.IsKeyPressed(ui.GuiKey_UpArrow) {
+		in.MoveY++
+	}
+	in.JumpHeld = io.IsKeyPressed(ui.GuiKey_Space) ||
+		io.IsKeyPressed(ui.GuiKey_W) || io.IsKeyPressed(ui.GuiKey_UpArrow)
 	if io.KeyPressedThisFrame {
 		switch io.PressedKey {
 		case ui.GuiKey_Space, ui.GuiKey_W, ui.GuiKey_UpArrow:
@@ -331,18 +340,21 @@ func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Tar
 	score := 0
 	coins := 0
 	deaths := 0
+	health, maxHealth := 0, 0
 	won := false
 	if session != nil {
 		score = session.Score
 		coins = session.Coins
 		deaths = session.Deaths
+		health = session.Health
+		maxHealth = session.MaxHealth
 		won = session.Won
 	}
 	status := fmt.Sprintf("Score %d", score)
 	if coins > 0 {
 		status = fmt.Sprintf("Score %d/%d", score, coins)
 	}
-	status += fmt.Sprintf("    Deaths %d", deaths)
+	status += fmt.Sprintf("    HP %d/%d    Deaths %d", health, maxHealth, deaths)
 	if won {
 		status += "    LEVEL COMPLETE"
 	}
@@ -356,7 +368,7 @@ func drawGameAndHUD(c *ui.UiContext, session *game.Session, target *render2d.Tar
 			c.Text("hud-status-text", status, ui.DefaultTextFlag)
 		})
 
-	hint := "A/D or arrows move    Space/W/Up jump    R restart    Esc pause    Ctrl+Q quit"
+	hint := "A/D move    Space jump    W/Up climb    S/Down crouch    R restart    Esc pause    Ctrl+Q quit"
 	hintW, _ := c.MeasureText(hint)
 	hx := disp.X - hintW - margin
 	if hx > margin+panelW+margin {

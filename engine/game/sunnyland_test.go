@@ -35,7 +35,9 @@ func TestSunnyLandPlayerStandsOnGround(t *testing.T) {
 func TestSunnyLandPlayerRunsAndJumps(t *testing.T) {
 	s := sunnyLandSession(t)
 	start := s.Player.Transform.Position.X()
-	for i := 0; i < 60; i++ {
+	// Keep the run short: the first patrol starts near x=300 and would damage
+	// the player before the jump check.
+	for i := 0; i < 20; i++ {
 		s.Update(1.0/60, Input{Move: 1})
 	}
 	moved := s.Player.Transform.Position.X()
@@ -54,6 +56,49 @@ func TestSunnyLandPlayerRunsAndJumps(t *testing.T) {
 	if y := s.Player.Transform.Position.Y(); y <= beforeY {
 		t.Fatalf("player Y = %v after jumping, start %v", y, beforeY)
 	}
+}
+
+func TestSunnyLandLadderClimb(t *testing.T) {
+	s := sunnyLandSession(t)
+	p := s.Player
+	p.Transform.Position = [2]float32{1440, 32}
+	p.Velocity = [2]float32{}
+	for i := 0; i < 60; i++ {
+		s.Update(1.0/60, Input{MoveY: 1})
+	}
+	if p.Transform.Position.Y() < 120 {
+		t.Fatalf("player climbed to y=%v, want the ladder height", p.Transform.Position.Y())
+	}
+	if p.Gravity {
+		t.Fatal("gravity stayed on at the end of the climb")
+	}
+}
+
+func TestSunnyLandStompEnemy(t *testing.T) {
+	s := sunnyLandSession(t)
+	p := s.Player
+	var enemy *scene.GameObject
+	for _, obj := range s.World.Objects() {
+		if obj.Trigger == "damage" {
+			enemy = obj
+			break
+		}
+	}
+	if enemy == nil {
+		t.Fatal("level has no damaging enemy")
+	}
+	p.Transform.Position = [2]float32{enemy.Transform.Position.X(), enemy.Transform.Position.Y() + 80}
+	p.Velocity = [2]float32{}
+	for i := 0; i < 90; i++ {
+		s.Update(1.0/60, Input{})
+		if !s.World.Contains(enemy) {
+			if s.Health != s.MaxHealth {
+				t.Fatalf("stomp hurt the player: health %d/%d", s.Health, s.MaxHealth)
+			}
+			return
+		}
+	}
+	t.Fatal("stomp did not remove the enemy")
 }
 
 func TestSunnyLandCharactersFaceMovement(t *testing.T) {

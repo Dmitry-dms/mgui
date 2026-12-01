@@ -1279,6 +1279,12 @@ func TestGameplayToggles(t *testing.T) {
 	if !e.TogglePatrol() || obj.Patrol != nil {
 		t.Fatal("patrol was not removed")
 	}
+	if !e.ToggleLadder() || !obj.Ladder || obj.Solid || !obj.Static {
+		t.Fatalf("ladder toggle = %v solid=%v static=%v", obj.Ladder, obj.Solid, obj.Static)
+	}
+	if !e.ToggleLadder() || obj.Ladder {
+		t.Fatal("ladder was not cleared")
+	}
 	if !e.CycleTrigger() || obj.Trigger != "coin" {
 		t.Fatalf("trigger = %q", obj.Trigger)
 	}
@@ -1292,6 +1298,10 @@ func TestGameplayToggles(t *testing.T) {
 	e.CycleTrigger()
 	if obj.Trigger != "hazard" {
 		t.Fatalf("trigger = %q, want hazard", obj.Trigger)
+	}
+	e.CycleTrigger()
+	if obj.Trigger != "damage" {
+		t.Fatalf("trigger = %q, want damage", obj.Trigger)
 	}
 	e.CycleTrigger()
 	if obj.Trigger != "" {

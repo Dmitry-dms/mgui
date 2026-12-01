@@ -368,6 +368,15 @@ func (e *Editor) gameInput() game.Input {
 	if e.io.IsKeyPressed(ui.GuiKey_D) || e.io.IsKeyPressed(ui.GuiKey_RightArrow) {
 		in.Move++
 	}
+	if e.io.IsKeyPressed(ui.GuiKey_S) || e.io.IsKeyPressed(ui.GuiKey_DownArrow) {
+		in.MoveY--
+		in.Crouch = true
+	}
+	if e.io.IsKeyPressed(ui.GuiKey_W) || e.io.IsKeyPressed(ui.GuiKey_UpArrow) {
+		in.MoveY++
+	}
+	in.JumpHeld = e.io.IsKeyPressed(ui.GuiKey_Space) ||
+		e.io.IsKeyPressed(ui.GuiKey_W) || e.io.IsKeyPressed(ui.GuiKey_UpArrow)
 	if e.io.KeyPressedThisFrame {
 		switch e.io.PressedKey {
 		case ui.GuiKey_Space, ui.GuiKey_W, ui.GuiKey_UpArrow:
@@ -778,7 +787,7 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 			if camera := e.Session.Camera; camera != nil {
 				zoom = camera.Zoom
 			}
-			extra = fmt.Sprintf("score: %d", e.Session.Score)
+			extra = fmt.Sprintf("score: %d   hp: %d/%d", e.Session.Score, e.Session.Health, e.Session.MaxHealth)
 			if e.Session.Deaths > 0 {
 				extra += fmt.Sprintf("   deaths: %d", e.Session.Deaths)
 			}
@@ -1205,8 +1214,8 @@ func (e *Editor) TogglePatrol() bool {
 	return true
 }
 
-// CycleTrigger switches the primary object between no trigger, coin, goal and
-// hazard. Triggers are non-solid markers.
+// CycleTrigger switches the primary object between no trigger, coin, goal,
+// hazard and damage. Triggers are non-solid markers.
 func (e *Editor) CycleTrigger() bool {
 	obj := e.Selected
 	if e.Runtime != nil || obj == nil {
@@ -1219,10 +1228,13 @@ func (e *Editor) CycleTrigger() bool {
 		obj.Trigger = "goal"
 	case "goal":
 		obj.Trigger = "hazard"
+	case "hazard":
+		obj.Trigger = "damage"
 	default:
 		obj.Trigger = ""
 	}
-	if obj.Trigger != "" {
+	if obj.Trigger != "" && obj.Trigger != "damage" {
+		// Pickups and hazards are markers; damage enemies keep their physics.
 		obj.Solid = false
 		obj.Static = true
 	}
@@ -1379,6 +1391,21 @@ func (e *Editor) ToggleOneWay() bool {
 		obj.Solid = true
 	}
 	e.Status = "one-way toggled"
+	return true
+}
+
+// ToggleLadder marks the primary object as a non-solid climb zone.
+func (e *Editor) ToggleLadder() bool {
+	obj := e.Selected
+	if e.Runtime != nil || obj == nil {
+		return false
+	}
+	obj.Ladder = !obj.Ladder
+	if obj.Ladder {
+		obj.Solid = false
+		obj.Static = true
+	}
+	e.Status = "ladder toggled"
 	return true
 }
 
@@ -2252,7 +2279,7 @@ func (e *Editor) drawViewport(c *ui.UiContext) {
 	c.EndWindow()
 }
 
-// drawPlayHUD paints score and deaths inside the game view during Play/Step.
+// drawPlayHUD paints score, health and deaths inside the game view during Play/Step.
 // It is drawn after the viewport image, so the text stays above the scene.
 func (e *Editor) drawPlayHUD(c *ui.UiContext) {
 	s := e.Session
@@ -2263,7 +2290,7 @@ func (e *Editor) drawPlayHUD(c *ui.UiContext) {
 	if s.Coins > 0 {
 		msg = fmt.Sprintf("Score %d/%d", s.Score, s.Coins)
 	}
-	msg += fmt.Sprintf("   Deaths %d", s.Deaths)
+	msg += fmt.Sprintf("   HP %d/%d   Deaths %d", s.Health, s.MaxHealth, s.Deaths)
 	if s.Won {
 		msg += "   complete"
 	}
@@ -4087,9 +4114,16 @@ func (e *Editor) drawInspector(c *ui.UiContext) {
 				e.CycleTrigger()
 			}
 		}, ui.RowGap(6))
+		ladder := "Ladder off"
+		if obj.Ladder {
+			ladder = "Ladder on"
+		}
 		c.Row("inspector-camera", widgets.VerticalAlign, func() {
 			if textButton(c, "camera-toggle", cameraLabel) {
 				e.ToggleCameraTarget()
+			}
+			if textButton(c, "ladder-toggle", ladder) {
+				e.ToggleLadder()
 			}
 		}, ui.RowGap(6))
 		colliderLabel := "Collider auto"

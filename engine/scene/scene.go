@@ -147,10 +147,13 @@ type Animation struct {
 	// States picks idle/run/jump/fall clips from the object's motion.
 	States bool `json:"states,omitempty"`
 	// State clips used when States is on.
-	Idle Clip `json:"idle,omitempty"`
-	Run  Clip `json:"run,omitempty"`
-	Jump Clip `json:"jump,omitempty"`
-	Fall Clip `json:"fall,omitempty"`
+	Idle   Clip `json:"idle,omitempty"`
+	Run    Clip `json:"run,omitempty"`
+	Jump   Clip `json:"jump,omitempty"`
+	Fall   Clip `json:"fall,omitempty"`
+	Crouch Clip `json:"crouch,omitempty"`
+	Climb  Clip `json:"climb,omitempty"`
+	Hurt   Clip `json:"hurt,omitempty"`
 }
 
 // Collider overrides the physics AABB of an object. Offset is relative to the
@@ -195,8 +198,16 @@ type GameObject struct {
 	Player bool
 	// Patrol moves the object between its bounds during play (nil = static).
 	Patrol *PatrolData
-	// Trigger fires when the player overlaps it: "coin", "goal" or "hazard".
+	// Trigger fires when the player overlaps it: "coin", "goal", "hazard" or
+	// "damage" (enemy contact).
 	Trigger string
+	// Effect is an optional texture key for a one-shot particle effect spawned
+	// by the trigger (coin pickup, enemy death).
+	Effect string
+	// Ladder marks a non-solid climb zone; the player can move vertically in it.
+	Ladder bool
+	// Lifetime removes a runtime effect after the given seconds (0 = permanent).
+	Lifetime float32
 	// Hidden objects are not rendered. Locked objects cannot be edit-dragged.
 	Hidden bool
 	Locked bool

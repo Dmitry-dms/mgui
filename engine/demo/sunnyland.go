@@ -12,22 +12,24 @@ import (
 
 // Texture keys used by NewSunnyLandWorld. All files live in engine/assets/images.
 const (
-	SunnyLandTileset  = "sl_tileset"
-	SunnyLandBack     = "sl_back"
-	SunnyLandPlayer   = "sl_player"
-	SunnyLandFrog     = "sl_frog"
-	SunnyLandOpossum  = "sl_opossum"
-	SunnyLandGem      = "sl_gem"
-	SunnyLandCherry   = "sl_cherry"
-	SunnyLandSpikes   = "sl_spikes"
-	SunnyLandTree     = "sl_tree"
-	SunnyLandHouse    = "sl_house"
-	SunnyLandSign     = "sl_sign"
-	SunnyLandCrate    = "sl_crate"
-	SunnyLandBush     = "sl_bush"
-	SunnyLandRock     = "sl_rock"
-	SunnyLandDoor     = "sl_door"
-	SunnyLandDoorOpen = "sl_door_open"
+	SunnyLandTileset      = "sl_tileset"
+	SunnyLandBack         = "sl_back"
+	SunnyLandPlayer       = "sl_player"
+	SunnyLandFrog         = "sl_frog"
+	SunnyLandOpossum      = "sl_opossum"
+	SunnyLandGem          = "sl_gem"
+	SunnyLandCherry       = "sl_cherry"
+	SunnyLandSpikes       = "sl_spikes"
+	SunnyLandEnemyDeath   = "sl_enemy_death"
+	SunnyLandItemFeedback = "sl_item_feedback"
+	SunnyLandTree         = "sl_tree"
+	SunnyLandHouse        = "sl_house"
+	SunnyLandSign         = "sl_sign"
+	SunnyLandCrate        = "sl_crate"
+	SunnyLandBush         = "sl_bush"
+	SunnyLandRock         = "sl_rock"
+	SunnyLandDoor         = "sl_door"
+	SunnyLandDoorOpen     = "sl_door_open"
 )
 
 // Tile indices in the 25x23 Sunny Land tileset.
@@ -39,6 +41,7 @@ const (
 	slPlant      = 184
 	slPlantAlt   = 186
 	slBushTile   = 176
+	slLadderTile = 257
 )
 
 const (
@@ -63,6 +66,8 @@ func SunnyLandAssets() []Asset {
 		{Key: SunnyLandGem, Path: "images/sl_gem.png"},
 		{Key: SunnyLandCherry, Path: "images/sl_cherry.png"},
 		{Key: SunnyLandSpikes, Path: "images/sl_spikes.png"},
+		{Key: SunnyLandEnemyDeath, Path: "images/sl_enemy_death.png"},
+		{Key: SunnyLandItemFeedback, Path: "images/sl_item_feedback.png"},
 		{Key: SunnyLandTree, Path: "images/sl_tree.png"},
 		{Key: SunnyLandHouse, Path: "images/sl_house.png"},
 		{Key: SunnyLandSign, Path: "images/sl_sign.png"},
@@ -128,7 +133,13 @@ func NewSunnyLandWorld() *scene.World {
 		addGrassPlatform(platforms, p.col, p.topRow, p.width)
 	}
 
-	world.Tilemaps = []*scene.Tilemap{ground, decor, platforms}
+	ladders := scene.NewTilemap(SunnyLandTileset, slTileSize, slTileSize,
+		slCols, slRows, slAtlasCols, slAtlasRows)
+	addLadder(ladders, 90, 2, 11)
+	addLadder(ladders, 130, 2, 7)
+	world.Tilemaps = []*scene.Tilemap{ground, decor, platforms, ladders}
+	addLadderZone(world, 1432, 32, 32, 160)
+	addLadderZone(world, 2072, 32, 32, 96)
 
 	addProps(world)
 
@@ -194,7 +205,7 @@ func NewSunnyLandWorld() *scene.World {
 	player.Player = true
 	player.Animation = &scene.Animation{
 		Frames: 6,
-		Rows:   3,
+		Rows:   6,
 		FPS:    10,
 		Loop:   true,
 		States: true,
@@ -202,6 +213,9 @@ func NewSunnyLandWorld() *scene.World {
 		Run:    scene.Clip{Row: 1, First: 0, Count: 6},
 		Jump:   scene.Clip{Row: 2, First: 0, Count: 1},
 		Fall:   scene.Clip{Row: 2, First: 1, Count: 1},
+		Crouch: scene.Clip{Row: 3, First: 0, Count: 2},
+		Climb:  scene.Clip{Row: 4, First: 0, Count: 3},
+		Hurt:   scene.Clip{Row: 5, First: 0, Count: 2},
 	}
 	world.Add(player)
 
@@ -275,6 +289,24 @@ func addGrassPlatform(tm *scene.Tilemap, col, topRow, width int) {
 	}
 }
 
+// addLadder writes a vertical ladder strip into a non-solid visual layer.
+func addLadder(tm *scene.Tilemap, col, fromRow, toRow int) {
+	if tm == nil {
+		return
+	}
+	for row := fromRow; row <= toRow; row++ {
+		tm.SetTile(col, row, slLadderTile)
+	}
+}
+
+// addLadderZone marks the invisible climb volume behind a ladder strip.
+func addLadderZone(world *scene.World, x, y, w, h float32) {
+	obj := scene.NewGameObject("Ladder", engmath.Vec2{x, y}, engmath.Vec2{w, h})
+	obj.Ladder = true
+	obj.Static = true
+	world.Add(obj)
+}
+
 func addProp(world *scene.World, name, texture string, x, y, w, h float32, z int, solid bool) {
 	obj := scene.NewGameObject(name, engmath.Vec2{x, y}, engmath.Vec2{w, h})
 	obj.Sprite = scene.NewSprite(texture)
@@ -327,7 +359,8 @@ func addOpossum(world *scene.World, x, y, minX, maxX, speed float32) {
 	obj.Collider = &scene.Collider{OffsetX: 2, OffsetY: 0, W: 32, H: 26}
 	obj.Solid = true
 	obj.Gravity = true
-	obj.Trigger = "hazard"
+	obj.Trigger = "damage"
+	obj.Effect = SunnyLandEnemyDeath
 	obj.Patrol = &scene.PatrolData{MinX: minX, MaxX: maxX, Speed: speed, Dir: 1}
 	obj.Animation = &scene.Animation{Frames: 6, Rows: 1, FPS: 8, Loop: true}
 	world.Add(obj)
@@ -341,7 +374,8 @@ func addFrog(world *scene.World, x, y, minX, maxX, speed float32) {
 	obj.Collider = &scene.Collider{OffsetX: 4, OffsetY: 0, W: 27, H: 30}
 	obj.Solid = true
 	obj.Gravity = true
-	obj.Trigger = "hazard"
+	obj.Trigger = "damage"
+	obj.Effect = SunnyLandEnemyDeath
 	obj.Patrol = &scene.PatrolData{MinX: minX, MaxX: maxX, Speed: speed, Dir: 1}
 	obj.Animation = &scene.Animation{Frames: 4, Rows: 2, FPS: 8, Loop: true}
 	world.Add(obj)
@@ -352,6 +386,7 @@ func addGem(world *scene.World, x, y float32) {
 	obj.Sprite = scene.NewSprite(SunnyLandGem)
 	obj.Sprite.Z = 1
 	obj.Trigger = "coin"
+	obj.Effect = SunnyLandItemFeedback
 	obj.Static = true
 	obj.Animation = &scene.Animation{Frames: 5, FPS: 8, Loop: true}
 	world.Add(obj)
@@ -362,6 +397,7 @@ func addCherry(world *scene.World, x, y float32) {
 	obj.Sprite = scene.NewSprite(SunnyLandCherry)
 	obj.Sprite.Z = 1
 	obj.Trigger = "coin"
+	obj.Effect = SunnyLandItemFeedback
 	obj.Static = true
 	obj.Animation = &scene.Animation{Frames: 7, FPS: 10, Loop: true}
 	world.Add(obj)

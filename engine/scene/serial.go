@@ -49,8 +49,10 @@ type ObjectData struct {
 	Collider  *Collider   `json:"collider,omitempty"`
 	OneWay    bool        `json:"one_way,omitempty"`
 	Player    bool        `json:"player,omitempty"`
+	Ladder    bool        `json:"ladder,omitempty"`
 	Patrol    *PatrolData `json:"patrol,omitempty"`
 	Trigger   string      `json:"trigger,omitempty"`
+	Effect    string      `json:"effect,omitempty"`
 	Hidden    bool        `json:"hidden,omitempty"`
 	Locked    bool        `json:"locked,omitempty"`
 	Sprite    *SpriteData `json:"sprite,omitempty"`
@@ -95,7 +97,9 @@ func (w *World) Document() Document {
 			Gravity:  obj.Gravity,
 			OneWay:   obj.OneWay,
 			Player:   obj.Player,
+			Ladder:   obj.Ladder,
 			Trigger:  obj.Trigger,
+			Effect:   obj.Effect,
 			Hidden:   obj.Hidden,
 			Locked:   obj.Locked,
 		}
@@ -235,7 +239,9 @@ func (d Document) World() *World {
 		obj.Gravity = od.Gravity
 		obj.OneWay = od.OneWay
 		obj.Player = od.Player
+		obj.Ladder = od.Ladder
 		obj.Trigger = od.Trigger
+		obj.Effect = od.Effect
 		if od.Patrol != nil {
 			p := *od.Patrol
 			obj.Patrol = &p
