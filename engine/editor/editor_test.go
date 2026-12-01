@@ -208,6 +208,47 @@ func TestClickEditIsUndoable(t *testing.T) {
 	}
 }
 
+func TestPlayCampaignLoadsNextSceneIntoRuntime(t *testing.T) {
+	e := newTestEditor(t)
+	next := scene.NewWorld()
+	next.SetBounds(800, 450)
+	next.Add(scene.NewGameObject("NextLevel", engmath.Vec2{20, 20}, engmath.Vec2{32, 32}))
+	nextPath := filepath.Join(e.SceneDir, "next.json")
+	if err := next.Save(nextPath); err != nil {
+		t.Fatal(err)
+	}
+	e.PlayNextScene = nextPath
+	e.SetPlaying(true)
+	if e.Session == nil {
+		t.Fatal("play did not create a session")
+	}
+	e.Session.Won = true
+	for i := 0; i < 120; i++ {
+		e.Update(1.0 / 60.0)
+	}
+	if e.PlayNextScene != "" || e.Session == nil || e.Session.Won {
+		t.Fatalf("next scene was not loaded: next=%q won=%v", e.PlayNextScene, e.Session != nil && e.Session.Won)
+	}
+	found := false
+	for _, obj := range e.Runtime.Objects() {
+		if obj.Name == "NextLevel" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("runtime does not contain the next level")
+	}
+	found = false
+	for _, obj := range e.World.Objects() {
+		if obj.Name == "NextLevel" {
+			found = true
+		}
+	}
+	if found {
+		t.Fatal("play progression replaced the editor world")
+	}
+}
+
 func TestEditorDeleteIsDisabledDuringPlay(t *testing.T) {
 	e := newTestEditor(t)
 	e.SetPlaying(true)

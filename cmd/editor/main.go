@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"os"
+	"path/filepath"
 	"runtime"
 
 	ui "github.com/Dmitry-dms/mgui"
@@ -166,6 +167,12 @@ func main() {
 		ed.LoadState()
 		// The world was built or opened above; keep the matching save path.
 		ed.ScenePath = sceneFile
+	}
+	if dir := filepath.Dir(sceneFile); dir != "" && dir != "." {
+		ed.SceneDir = dir
+	}
+	if campaign := demo.CampaignFrom(filepath.Base(sceneFile)); len(campaign) > 1 {
+		ed.PlayNextScene = filepath.Join(ed.SceneDir, campaign[1].File)
 	}
 	ed.Select(firstPlayer(world))
 	ed.SetPlaying(*play)

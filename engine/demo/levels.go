@@ -1,6 +1,10 @@
 package demo
 
-import "github.com/Dmitry-dms/mgui/engine/scene"
+import (
+	"path/filepath"
+
+	"github.com/Dmitry-dms/mgui/engine/scene"
+)
 
 // Level describes one step of the built-in campaign.
 type Level struct {
@@ -15,4 +19,17 @@ func Levels() []Level {
 		{Name: "Sunny Land", File: "platformer.json", NewWorld: NewSunnyLandWorld},
 		{Name: "Sunset Ridge", File: "level2.json", NewWorld: NewSunnyLandLevel2},
 	}
+}
+
+// CampaignFrom returns the campaign starting at the built-in scene file. It
+// returns nil when the file is not part of the campaign.
+func CampaignFrom(file string) []Level {
+	base := filepath.Base(file)
+	levels := Levels()
+	for i, level := range levels {
+		if level.File == base {
+			return levels[i:]
+		}
+	}
+	return nil
 }

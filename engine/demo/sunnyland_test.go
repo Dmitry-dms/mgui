@@ -166,6 +166,20 @@ func TestLevelsCampaign(t *testing.T) {
 	}
 }
 
+func TestCampaignFrom(t *testing.T) {
+	fromFirst := CampaignFrom("platformer.json")
+	if len(fromFirst) != 2 || fromFirst[0].Name != "Sunny Land" || fromFirst[1].Name != "Sunset Ridge" {
+		t.Fatalf("campaign from platformer.json = %+v", fromFirst)
+	}
+	fromSecond := CampaignFrom("engine/saves/level2.json")
+	if len(fromSecond) != 1 || fromSecond[0].Name != "Sunset Ridge" {
+		t.Fatalf("campaign from level2.json = %+v", fromSecond)
+	}
+	if got := CampaignFrom("demo.json"); got != nil {
+		t.Fatalf("demo.json campaign = %+v, want nil", got)
+	}
+}
+
 func TestSunnyLandLevel2Layout(t *testing.T) {
 	w := NewSunnyLandLevel2()
 	if len(w.Tilemaps) != 4 {

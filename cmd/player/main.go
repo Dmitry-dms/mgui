@@ -144,7 +144,16 @@ func main() {
 		if err != nil {
 			panic(fmt.Sprintf("load %s: %v", *scenePath, err))
 		}
-		levels = []levelSource{{name: filepath.Base(*scenePath), world: loaded}}
+		name := filepath.Base(*scenePath)
+		levels = []levelSource{{name: name, world: loaded}}
+		// Starting from a built-in level keeps the rest of the campaign, so
+		// -scene platformer.json still transitions to Sunset Ridge.
+		if campaign := demo.CampaignFrom(name); len(campaign) > 0 {
+			levels[0].name = campaign[0].Name
+			for _, level := range campaign[1:] {
+				levels = append(levels, levelSource{name: level.Name, world: level.NewWorld()})
+			}
+		}
 	} else {
 		for _, level := range demo.Levels() {
 			levels = append(levels, levelSource{name: level.Name, world: level.NewWorld()})

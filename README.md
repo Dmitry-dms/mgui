@@ -46,6 +46,10 @@ go run ./cmd/player -scene engine/saves/demo.json
 go run ./cmd/player -screenshot docs/player.png -frames 60
 ```
 
+`-scene engine/saves/platformer.json` стартует кампанию с первого уровня и
+после двери переходит на второй; `-scene engine/saves/level2.json` запускает
+сразу второй. Произвольная сцена играется одним уровнем.
+
 Управление и флаги: [`docs/PLAYER.md`](docs/PLAYER.md). Ассеты, кадры и
 устройство уровней: [`docs/LEVEL_SUNNYLAND.md`](docs/LEVEL_SUNNYLAND.md).
 В игре есть coyote time, jump buffer, переменная высота прыжка, приседание,

@@ -42,6 +42,10 @@ type Editor struct {
 	Runtime *scene.World
 	// Session drives the gameplay slice over Runtime (input, triggers, camera).
 	Session *game.Session
+	// PlayNextScene is loaded into Runtime after the player wins. It does not
+	// replace the editor world, so Stop Play returns to the authored scene.
+	PlayNextScene string
+	playWinTimer  float32
 	// io is captured from the UI context in SetupWindows for play input.
 	io *ui.Io
 
@@ -353,6 +357,26 @@ func (e *Editor) Update(dt float32) {
 	}
 	e.Frames++
 	e.Session.Update(dt, e.gameInput())
+	if e.Session.Won && e.PlayNextScene != "" {
+		if e.playWinTimer == 0 {
+			e.playWinTimer = 1.2
+		}
+		e.playWinTimer -= dt
+		if e.playWinTimer <= 0 {
+			next, err := scene.Load(e.PlayNextScene)
+			if err != nil {
+				e.Status = "next level: " + err.Error()
+				e.PlayNextScene = ""
+				e.playWinTimer = 0
+				return
+			}
+			e.Runtime = next
+			e.Session = e.newSession()
+			e.Frames = 0
+			e.PlayNextScene = ""
+			e.playWinTimer = 0
+		}
+	}
 }
 
 // gameInput maps the editor's input state to gameplay controls. It is read only
@@ -405,6 +429,7 @@ func (e *Editor) startPlay() {
 	e.Runtime = e.World.Clone()
 	e.Playing = true
 	e.Frames = 0
+	e.playWinTimer = 0
 	e.Session = e.newSession()
 }
 
@@ -437,6 +462,7 @@ func (e *Editor) stopPlay() {
 	e.Playing = false
 	e.Runtime = nil
 	e.Session = nil
+	e.playWinTimer = 0
 }
 
 func (e *Editor) step() {
@@ -1770,6 +1796,7 @@ func (e *Editor) RefreshScenes() {
 func (e *Editor) NewScene() {
 	bounds := e.World.Bounds
 	e.stopPlay()
+	e.PlayNextScene = ""
 	e.World = scene.NewWorld()
 	e.World.SetBounds(bounds.X(), bounds.Y())
 	e.setSelection()
@@ -1906,6 +1933,7 @@ func (e *Editor) LoadScene() error {
 		return err
 	}
 	e.stopPlay()
+	e.PlayNextScene = ""
 	e.World = world
 	e.savedDoc = e.World.Document()
 	e.setSelection()
