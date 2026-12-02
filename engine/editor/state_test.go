@@ -20,6 +20,7 @@ func TestEditorStateRoundTrip(t *testing.T) {
 	e.TileIndex = 71
 	e.AutoTile = true
 	e.ActiveLayer = 1
+	e.TilePaletteSize = 32
 	e.docks[dockPanelViewport] = dockLeftTop
 	e.openAssets = false
 
@@ -38,7 +39,8 @@ func TestEditorStateRoundTrip(t *testing.T) {
 		t.Fatalf("state mismatch: %+v vs %+v", restored, e)
 	}
 	if restored.TileTexture != e.TileTexture || restored.TileIndex != e.TileIndex ||
-		restored.AutoTile != e.AutoTile || restored.ActiveLayer != e.ActiveLayer {
+		restored.AutoTile != e.AutoTile || restored.ActiveLayer != e.ActiveLayer ||
+		restored.TilePaletteSize != e.TilePaletteSize {
 		t.Fatalf("tile state mismatch: %+v vs %+v", restored, e)
 	}
 	if restored.docks[dockPanelViewport] != dockLeftTop {

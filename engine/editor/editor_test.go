@@ -1149,9 +1149,12 @@ func TestTilesPanelRendersPalette(t *testing.T) {
 		e.drawTilesPanel(c, 300)
 		c.EndWindow()
 	})
-	for _, id := range []string{"tiles-decorations-0", "tiles-decorations-36"} {
+	for _, id := range []string{
+		"tiles-decorations-0", "tiles-decorations-36",
+		"tiles-preview-img", "tiles-index", "tiles-layer-row-0", "tiles-layer-dup",
+	} {
 		if _, ok := h.Ctx.GetWidget(id); !ok {
-			t.Fatalf("palette tile %q is missing", id)
+			t.Fatalf("tile widget %q is missing", id)
 		}
 	}
 	if _, ok := h.Ctx.GetWidget("tiles-selected"); !ok {
@@ -2061,5 +2064,80 @@ func TestEditorTogglePlay(t *testing.T) {
 	e.TogglePlay()
 	if e.Playing || e.Runtime != nil {
 		t.Fatal("toggle did not stop play")
+	}
+}
+
+func TestDuplicateTileLayer(t *testing.T) {
+	e := newTestEditor(t)
+	a := scene.NewTilemap("a", 16, 16, 4, 4, 7, 12)
+	a.SetTile(1, 1, 5)
+	b := scene.NewTilemap("b", 16, 16, 4, 4, 7, 12)
+	e.World.Tilemaps = []*scene.Tilemap{a, b}
+	e.setActiveLayer(0)
+	if !e.DuplicateTileLayer() {
+		t.Fatal("duplicate returned false")
+	}
+	if len(e.World.Tilemaps) != 3 || e.ActiveLayer != 1 {
+		t.Fatalf("layers = %d active = %d", len(e.World.Tilemaps), e.ActiveLayer)
+	}
+	clone := e.World.Tilemaps[1]
+	if clone == a || clone.Texture != "a" || clone.TileAt(1, 1) != 5 {
+		t.Fatalf("clone = %+v", clone)
+	}
+	clone.SetTile(1, 1, 7)
+	if a.TileAt(1, 1) != 5 {
+		t.Fatal("clone shares tile storage with the source")
+	}
+	if !e.Undo() || len(e.World.Tilemaps) != 2 {
+		t.Fatal("duplicate layer was not undoable")
+	}
+}
+
+func TestSelectTileIndexClamps(t *testing.T) {
+	e := newTestEditor(t)
+	tm := scene.NewTilemap("a", 16, 16, 4, 4, 7, 12)
+	e.World.Tilemaps = []*scene.Tilemap{tm}
+	e.setActiveLayer(0)
+	e.AutoTile = true
+	if !e.selectTileIndex(9999) || e.TileIndex != tm.AtlasTileCount()-1 {
+		t.Fatalf("upper clamp = %d, want %d", e.TileIndex, tm.AtlasTileCount()-1)
+	}
+	if e.AutoCenter != e.TileIndex {
+		t.Fatalf("auto center = %d, want %d", e.AutoCenter, e.TileIndex)
+	}
+	if !e.selectTileIndex(-9) || e.TileIndex != -1 {
+		t.Fatalf("lower clamp = %d, want -1", e.TileIndex)
+	}
+}
+
+func TestAssetFilterIsCaseInsensitive(t *testing.T) {
+	keys := []string{"sl_player", "sl_tileset", "goomba", "PlayerIcon"}
+	got := filterAssetKeys(keys, "PLAYER")
+	want := []string{"sl_player", "PlayerIcon"}
+	if len(got) != len(want) {
+		t.Fatalf("filter = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("filter = %v, want %v", got, want)
+		}
+	}
+	if got := filterAssetKeys(keys, "  "); len(got) != len(keys) {
+		t.Fatalf("blank filter = %v, want all keys", got)
+	}
+}
+
+func TestAssetUsageCountsSpritesAndLayers(t *testing.T) {
+	e := newTestEditor(t)
+	if got := e.assetUsageCount("mario"); got != 1 {
+		t.Fatalf("mario usage = %d, want 1", got)
+	}
+	tm := scene.NewTilemap("mario", 16, 16, 2, 2, 2, 2)
+	e.World.AddTilemap(tm)
+	if got := e.assetUsageCount("mario"); got != 2 {
+		t.Fatalf("mario usage after adding a layer = %d, want 2", got)
+	}
+	if got := e.assetUsageCount("missing"); got != 0 {
+		t.Fatalf("missing usage = %d, want 0", got)
 	}
 }

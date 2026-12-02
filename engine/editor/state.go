@@ -12,18 +12,19 @@ const DefaultStatePath = "engine/editor_state.json"
 // editorState is the persisted editor UI state. It intentionally contains no
 // world data: scenes are still saved separately.
 type editorState struct {
-	ScenePath     string          `json:"scene_path,omitempty"`
-	InspectorTab  int             `json:"inspector_tab"`
-	AssetsTab     int             `json:"assets_tab"`
-	ShowGrid      bool            `json:"show_grid"`
-	ShowColliders bool            `json:"show_colliders"`
-	GridStep      float32         `json:"grid_step"`
-	TileTexture   string          `json:"tile_texture,omitempty"`
-	TileIndex     int             `json:"tile_index"`
-	AutoTile      bool            `json:"auto_tile"`
-	ActiveLayer   int             `json:"active_layer"`
-	Docks         map[string]int  `json:"docks,omitempty"`
-	Panels        map[string]bool `json:"panels,omitempty"`
+	ScenePath       string          `json:"scene_path,omitempty"`
+	InspectorTab    int             `json:"inspector_tab"`
+	AssetsTab       int             `json:"assets_tab"`
+	ShowGrid        bool            `json:"show_grid"`
+	ShowColliders   bool            `json:"show_colliders"`
+	GridStep        float32         `json:"grid_step"`
+	TileTexture     string          `json:"tile_texture,omitempty"`
+	TileIndex       int             `json:"tile_index"`
+	AutoTile        bool            `json:"auto_tile"`
+	ActiveLayer     int             `json:"active_layer"`
+	TilePaletteSize int             `json:"tile_palette_size,omitempty"`
+	Docks           map[string]int  `json:"docks,omitempty"`
+	Panels          map[string]bool `json:"panels,omitempty"`
 }
 
 // SaveState writes the editor UI state to StatePath.
@@ -32,17 +33,18 @@ func (e *Editor) SaveState() error {
 		return nil
 	}
 	state := editorState{
-		ScenePath:     e.ScenePath,
-		InspectorTab:  e.InspectorTab,
-		AssetsTab:     e.AssetsTab,
-		ShowGrid:      e.ShowGrid,
-		ShowColliders: e.ShowColliders,
-		GridStep:      e.GridStep,
-		TileTexture:   e.TileTexture,
-		TileIndex:     e.TileIndex,
-		AutoTile:      e.AutoTile,
-		ActiveLayer:   e.ActiveLayer,
-		Docks:         make(map[string]int, len(e.docks)),
+		ScenePath:       e.ScenePath,
+		InspectorTab:    e.InspectorTab,
+		AssetsTab:       e.AssetsTab,
+		ShowGrid:        e.ShowGrid,
+		ShowColliders:   e.ShowColliders,
+		GridStep:        e.GridStep,
+		TileTexture:     e.TileTexture,
+		TileIndex:       e.TileIndex,
+		AutoTile:        e.AutoTile,
+		ActiveLayer:     e.ActiveLayer,
+		TilePaletteSize: e.TilePaletteSize,
+		Docks:           make(map[string]int, len(e.docks)),
 		Panels: map[string]bool{
 			"toolbar":   e.openToolbar,
 			"hierarchy": e.openHierarchy,
@@ -104,6 +106,9 @@ func (e *Editor) LoadState() bool {
 	e.AutoTile = state.AutoTile
 	if state.ActiveLayer >= 0 {
 		e.ActiveLayer = state.ActiveLayer
+	}
+	if state.TilePaletteSize >= 20 && state.TilePaletteSize <= 48 {
+		e.TilePaletteSize = state.TilePaletteSize
 	}
 	if state.Docks != nil {
 		for panel := range e.docks {

@@ -79,9 +79,11 @@ type Editor struct {
 	pendingPath   string
 	openPrompt    bool
 
-	dragAsset    string
-	dragStart    engmath.Vec2
-	viewportRect [4]float32
+	dragAsset      string
+	dragStart      engmath.Vec2
+	viewportRect   [4]float32
+	assetFilter    string
+	assetSelection string
 
 	drag    gizmoDrag
 	marquee marqueeDrag
@@ -96,12 +98,13 @@ type Editor struct {
 
 	// Tile brush: TileMode paints the selected atlas tile into World.Tilemap.
 	// AutoTile treats the selected tile as the center of a 3x3 border block.
-	TileMode    bool
-	TileIndex   int
-	TileTexture string
-	AutoTile    bool
-	AutoCenter  int
-	FillMode    bool
+	TileMode        bool
+	TileIndex       int
+	TileTexture     string
+	AutoTile        bool
+	AutoCenter      int
+	FillMode        bool
+	TilePaletteSize int
 	// ActiveLayer is the index into World.Tilemaps edited by the tile brush.
 	ActiveLayer int
 	tileLast    [2]int
@@ -219,28 +222,29 @@ const maxHistory = 64
 // New creates an editor around an existing world and renderer.
 func New(world *scene.World, store *assets.Store, target *render2d.Target, camera *render2d.Camera, renderer render2d.SceneRenderer) *Editor {
 	e := &Editor{
-		World:         world,
-		Store:         store,
-		Target:        target,
-		Camera:        camera,
-		Renderer:      renderer,
-		ShowGrid:      true,
-		GridStep:      64,
-		ShowColliders: true,
-		ScenePath:     "engine/saves/demo.json",
-		StatePath:     DefaultStatePath,
-		SceneDir:      "engine/saves",
-		PrefabDir:     "engine/prefabs",
-		prefabName:    "prefab",
-		docks:         defaultDocks(),
-		collapsed:     make(map[int]bool),
-		openToolbar:   true,
-		openHierarchy: true,
-		openViewport:  true,
-		openInspector: true,
-		openAssets:    true,
-		openPrompt:    true,
-		TileTexture:   "decorations",
+		World:           world,
+		Store:           store,
+		Target:          target,
+		Camera:          camera,
+		Renderer:        renderer,
+		ShowGrid:        true,
+		GridStep:        64,
+		ShowColliders:   true,
+		ScenePath:       "engine/saves/demo.json",
+		StatePath:       DefaultStatePath,
+		SceneDir:        "engine/saves",
+		PrefabDir:       "engine/prefabs",
+		prefabName:      "prefab",
+		docks:           defaultDocks(),
+		collapsed:       make(map[int]bool),
+		openToolbar:     true,
+		openHierarchy:   true,
+		openViewport:    true,
+		openInspector:   true,
+		openAssets:      true,
+		openPrompt:      true,
+		TileTexture:     "decorations",
+		TilePaletteSize: 24,
 	}
 	if world != nil {
 		e.savedDoc = world.Document()
@@ -770,6 +774,12 @@ func (e *Editor) drawToolbar(c *ui.UiContext) {
 		}
 		if actionButton(c, "load", "Load") {
 			e.RequestLoad(e.ScenePath)
+		}
+		if actionButton(c, "undo", "Undo") {
+			e.Undo()
+		}
+		if actionButton(c, "redo", "Redo") {
+			e.Redo()
 		}
 		if actionButton(c, "grid", "Grid") {
 			e.ShowGrid = !e.ShowGrid
@@ -3106,6 +3116,74 @@ func (e *Editor) CreateTilemap() bool {
 	return true
 }
 
+// selectTileIndex clamps and applies an atlas tile index.
+func (e *Editor) selectTileIndex(index int) bool {
+	tm := e.activeTilemap()
+	if tm == nil {
+		return false
+	}
+	count := tm.AtlasTileCount()
+	if count <= 0 {
+		return false
+	}
+	if index < -1 {
+		index = -1
+	} else if index >= count {
+		index = count - 1
+	}
+	e.TileIndex = index
+	if e.AutoTile {
+		e.AutoCenter = index
+	}
+	return true
+}
+
+// tileLayerFlags returns a compact flag string for layer chips.
+func tileLayerFlags(layer *scene.Tilemap) string {
+	if layer == nil {
+		return ""
+	}
+	flags := ""
+	if layer.Solid {
+		flags += "S"
+	}
+	if layer.OneWay {
+		flags += "W"
+	}
+	if layer.Slope > 0 {
+		flags += "R"
+	} else if layer.Slope < 0 {
+		flags += "L"
+	}
+	if layer.Locked {
+		flags += "K"
+	}
+	if layer.Hidden {
+		flags += "H"
+	}
+	return flags
+}
+
+// DuplicateTileLayer copies the active layer and inserts it above.
+func (e *Editor) DuplicateTileLayer() bool {
+	active := e.activeTilemap()
+	if e.Runtime != nil || e.World == nil || active == nil || e.ActiveLayer < 0 ||
+		e.ActiveLayer >= len(e.World.Tilemaps) {
+		return false
+	}
+	e.captureUndo()
+	layers := e.World.Tilemaps
+	clone := active.Clone()
+	at := e.ActiveLayer + 1
+	layers = append(layers, nil)
+	copy(layers[at+1:], layers[at:])
+	layers[at] = clone
+	e.World.Tilemaps = layers
+	e.setActiveLayer(at)
+	e.Status = "layer duplicated"
+	return true
+}
+
 // AddTileLayer appends an empty tile layer with the background's grid and
 // texture, and makes it the active layer.
 func (e *Editor) AddTileLayer() bool {
@@ -3576,20 +3654,39 @@ func (e *Editor) assetTab(c *ui.UiContext, id, label string, index int) {
 }
 
 func (e *Editor) drawAssetFiles(c *ui.UiContext, contentW float32) {
+	all := []string(nil)
+	if e.Store != nil {
+		all = e.Store.Keys()
+	}
+	keys := filterAssetKeys(all, e.assetFilter)
+
 	c.Row("assets-tools", widgets.NoAlign, func() {
 		if textButton(c, "assets-rescan", "Rescan") {
 			e.rescanAssets()
 		}
 		if e.Store != nil {
-			c.Text("assets-count", fmt.Sprintf("%d assets", len(e.Store.Keys())), ui.DefaultTextFlag)
+			c.Text("assets-count", fmt.Sprintf("%d/%d assets", len(keys), len(all)), ui.DefaultTextFlag)
 		}
 	}, ui.RowGap(8))
+	c.Text("assets-filter-label", "Search", ui.DefaultTextFlag)
+	c.TextInput("assets-filter", 200, 0, &e.assetFilter)
 	c.Text("assets-drop-hint", "Drop PNG/JPG or a scene", ui.DefaultTextFlag)
 
-	keys := []string(nil)
-	if e.Store != nil {
-		keys = e.Store.Keys()
+	if e.Store != nil && e.assetSelection != "" {
+		if tex, ok := e.Store.Get(e.assetSelection); ok {
+			c.TextFitted("assets-selected", contentW, e.assetSelection)
+			c.Text("assets-selected-info", fmt.Sprintf("%dx%d   used in %d",
+				tex.Width(), tex.Height(), e.assetUsageCount(e.assetSelection)), ui.DefaultTextFlag)
+			c.Row("assets-selected-actions", widgets.NoAlign, func() {
+				if textButton(c, "assets-spawn", "Spawn") {
+					e.spawn(e.assetSelection)
+				}
+			}, ui.RowGap(6))
+		} else {
+			e.assetSelection = ""
+		}
 	}
+
 	columns := int((contentW + 8) / 72)
 	if columns < 1 {
 		columns = 1
@@ -3607,6 +3704,7 @@ func (e *Editor) drawAssetFiles(c *ui.UiContext, contentW float32) {
 					continue
 				}
 				if c.Image("asset-"+key, 64, 64, tex) {
+					e.assetSelection = key
 					e.dragAsset = key
 					e.dragStart = engmath.Vec2{c.GetIo().MousePos.X, c.GetIo().MousePos.Y}
 					e.setSelection()
@@ -3614,13 +3712,54 @@ func (e *Editor) drawAssetFiles(c *ui.UiContext, contentW float32) {
 				if w, ok := c.GetWidget("asset-" + key); ok {
 					b := w.BoundingBox()
 					c.BlockWindowDrag(b[0], b[1], b[2], b[3])
+					if e.assetSelection == key {
+						c.OverlayRect("asset-selected-top-"+key, b[0], b[1], b[2], 2, tileSelectionColor)
+						c.OverlayRect("asset-selected-bottom-"+key, b[0], b[1]+b[3]-2, b[2], 2, tileSelectionColor)
+						c.OverlayRect("asset-selected-left-"+key, b[0], b[1], 2, b[3], tileSelectionColor)
+						c.OverlayRect("asset-selected-right-"+key, b[0]+b[2]-2, b[1], 2, b[3], tileSelectionColor)
+					}
 				}
 			}
 		}, ui.RowGap(8))
 	}
 	if len(keys) == 0 {
-		c.Text("assets-empty", "No assets", ui.DefaultTextFlag)
+		c.Text("assets-empty", "No matching assets", ui.DefaultTextFlag)
 	}
+}
+
+// filterAssetKeys returns keys containing filter, case-insensitively.
+func filterAssetKeys(keys []string, filter string) []string {
+	filter = strings.TrimSpace(filter)
+	if filter == "" {
+		return keys
+	}
+	needle := strings.ToLower(filter)
+	out := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if strings.Contains(strings.ToLower(key), needle) {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+// assetUsageCount counts sprites and tilemap layers that reference key.
+func (e *Editor) assetUsageCount(key string) int {
+	if e.World == nil {
+		return 0
+	}
+	count := 0
+	for _, obj := range e.World.Objects() {
+		if obj.Sprite != nil && obj.Sprite.Texture == key {
+			count++
+		}
+	}
+	for _, tm := range e.World.Tilemaps {
+		if tm != nil && tm.Texture == key {
+			count++
+		}
+	}
+	return count
 }
 
 func (e *Editor) drawPrefabsPanel(c *ui.UiContext, rowH float32) {
@@ -3747,11 +3886,36 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			e.ToggleTileLayerLock()
 		}
 	}, ui.RowGap(6))
+	layerRowH := c.ControlHeight()
+	c.Row("tiles-layer-list", widgets.NoAlign, func() {
+		for i, layer := range e.World.Tilemaps {
+			if layer == nil {
+				continue
+			}
+			label := fmt.Sprintf("%d", i+1)
+			opts := []ui.WidgetOption{ui.Label(label), ui.Size(34, layerRowH)}
+			if i == e.ActiveLayer {
+				opts = append(opts, ui.Color(inspectorTabColor))
+			}
+			if c.Button(fmt.Sprintf("tiles-layer-row-%d", i), opts...) {
+				e.setActiveLayer(i)
+			}
+		}
+		if textButton(c, "tiles-layer-dup", "Dup") {
+			e.DuplicateTileLayer()
+		}
+	}, ui.RowGap(4))
+	layerFlags := tileLayerFlags(tm)
+	if layerFlags == "" {
+		layerFlags = "-"
+	}
+	c.Text("tiles-info", fmt.Sprintf("Layer %d/%d  %s  %s",
+		e.ActiveLayer+1, len(e.World.Tilemaps), tm.Texture, layerFlags), ui.DefaultTextFlag)
+	c.Text("tiles-size", fmt.Sprintf("%dpx  %dx%d cells",
+		tm.TileW, tm.Cols, tm.Rows), ui.DefaultTextFlag)
 	if tm.Locked {
 		c.Text("tiles-locked-hint", "Layer locked: unlock to paint.", ui.DefaultTextFlag)
 	}
-	c.Text("tiles-info", fmt.Sprintf("%s   %dpx   %dx%d cells",
-		tm.Texture, tm.TileW, tm.Cols, tm.Rows), ui.DefaultTextFlag)
 	c.Row("tiles-mode", widgets.VerticalAlign, func() {
 		solid := "Solid off"
 		if tm.Solid {
@@ -3767,6 +3931,8 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		if textButton(c, "tiles-oneway", oneWay) {
 			e.ToggleTilemapOneWay()
 		}
+	}, ui.RowGap(6))
+	c.Row("tiles-mode-2", widgets.VerticalAlign, func() {
 		slope := "Slope: off"
 		if tm.Slope > 0 {
 			slope = "Slope: right"
@@ -3831,11 +3997,6 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			e.ToggleFillMode()
 		}
 	}, ui.RowGap(6))
-	label := fmt.Sprintf("Tile %d", e.TileIndex)
-	if e.TileIndex < 0 {
-		label = "Tile: erase"
-	}
-	c.Text("tiles-selected", label, ui.DefaultTextFlag)
 	if e.AutoTile {
 		c.Text("tiles-auto-hint", "3x3 border: selected tile is the center", ui.DefaultTextFlag)
 	}
@@ -3852,7 +4013,46 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		return
 	}
 	count := tm.AtlasTileCount()
-	const tileSize = 24
+	c.Row("tiles-preview", widgets.VerticalAlign, func() {
+		if e.TileIndex >= 0 && e.TileIndex < count {
+			c.Image("tiles-preview-img", 56, 56, tex.WithUV(tm.AtlasUV(e.TileIndex)))
+			c.Column("tiles-preview-info", func() {
+				c.Text("tiles-selected", fmt.Sprintf("Tile %d", e.TileIndex), ui.DefaultTextFlag)
+				col, row := e.TileIndex%tm.AtlasCols, e.TileIndex/tm.AtlasCols
+				c.Text("tiles-selected-coords", fmt.Sprintf("col %d  row %d", col, row), ui.DefaultTextFlag)
+				c.Text("tiles-selected-atlas", fmt.Sprintf("atlas %dx%d", tm.AtlasCols, tm.AtlasRows), ui.DefaultTextFlag)
+			})
+		} else {
+			c.Text("tiles-selected", "Tile: erase", ui.DefaultTextFlag)
+		}
+	}, ui.RowGap(8))
+	c.Row("tiles-index-row", widgets.VerticalAlign, func() {
+		c.Text("tiles-index-label", "Index", ui.DefaultTextFlag)
+		v := float32(e.TileIndex)
+		c.DragFloat("tiles-index", &v, 1, -1, float32(count-1), ui.Size(110, 0))
+		if int(v) != e.TileIndex {
+			e.selectTileIndex(int(v))
+		}
+	}, ui.RowGap(6))
+	c.Row("tiles-palette-size", widgets.VerticalAlign, func() {
+		c.Text("tiles-palette-label", "Palette", ui.DefaultTextFlag)
+		for _, option := range []struct {
+			label string
+			size  int
+		}{{"S", 24}, {"M", 32}, {"L", 40}} {
+			label := option.label
+			if e.TilePaletteSize == option.size {
+				label = "[" + label + "]"
+			}
+			if textButton(c, "tiles-palette-"+option.label, label) {
+				e.TilePaletteSize = option.size
+			}
+		}
+	}, ui.RowGap(4))
+	tileSize := float32(e.TilePaletteSize)
+	if tileSize < 20 || tileSize > 48 {
+		tileSize = 24
+	}
 	perRow := int(contentW / (tileSize + 4))
 	if perRow < 1 {
 		perRow = 1
@@ -3866,10 +4066,7 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			for i := start; i < end; i++ {
 				id := fmt.Sprintf("tiles-%s-%d", tm.Texture, i)
 				if c.Image(id, tileSize, tileSize, tex.WithUV(tm.AtlasUV(i))) {
-					e.TileIndex = i
-					if e.AutoTile {
-						e.AutoCenter = i
-					}
+					e.selectTileIndex(i)
 					if !e.TileMode {
 						e.ToggleTileMode()
 					}
