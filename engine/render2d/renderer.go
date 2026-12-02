@@ -347,7 +347,7 @@ func (r *Renderer) Draw(world *scene.World, camera *Camera, textures assets.Sour
 			}
 		}
 		started := false
-		clr := engmath.Vec4{1, 1, 1, 1}
+		clr := engmath.Vec4{1, 1, 1, tm.Alpha()}
 		for row := 0; row < tm.Rows; row++ {
 			for col := 0; col < tm.Cols; col++ {
 				tile := tm.TileAt(col, row)

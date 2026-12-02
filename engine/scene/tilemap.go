@@ -19,6 +19,9 @@ type Tilemap struct {
 	Y float32 `json:"y,omitempty"`
 	// Hidden keeps the grid in the scene but skips rendering.
 	Hidden bool `json:"hidden,omitempty"`
+	// Opacity scales the layer alpha. Old scenes without the field load as
+	// zero, which Alpha treats as fully opaque.
+	Opacity float32 `json:"opacity,omitempty"`
 	// Solid makes every non-empty tile collide with solid dynamic objects.
 	Solid bool `json:"solid,omitempty"`
 	// OneWay makes a solid layer collide only from above, like a platform.
@@ -56,6 +59,7 @@ func NewTilemap(texture string, tileW, tileH, cols, rows, atlasCols, atlasRows i
 		Rows:      rows,
 		AtlasCols: atlasCols,
 		AtlasRows: atlasRows,
+		Opacity:   1,
 		Tiles:     make([]int, cols*rows),
 	}
 	for i := range tm.Tiles {
@@ -103,6 +107,18 @@ func (t *Tilemap) Fill(tile int) {
 	for i := range t.Tiles {
 		t.Tiles[i] = tile
 	}
+}
+
+// Alpha returns the layer opacity clamped to 0..1. A zero value means fully
+// opaque so scenes written before the field existed keep their look.
+func (t *Tilemap) Alpha() float32 {
+	if t == nil || t.Opacity <= 0 {
+		return 1
+	}
+	if t.Opacity >= 1 {
+		return 1
+	}
+	return t.Opacity
 }
 
 // CellRect returns the world rectangle of a cell.

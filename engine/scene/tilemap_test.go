@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 
@@ -33,6 +34,43 @@ func TestTilemapCellsAndBounds(t *testing.T) {
 	min, max := tm.WorldBounds()
 	if min != (engmath.Vec2{8, 4}) || max != (engmath.Vec2{8 + 64, 4 + 48}) {
 		t.Fatalf("world bounds = %v..%v", min, max)
+	}
+}
+
+func TestTilemapAlphaAndSerialization(t *testing.T) {
+	tm := NewTilemap("atlas", 16, 16, 2, 2, 2, 2)
+	if tm.Alpha() != 1 {
+		t.Fatalf("new layer alpha = %v, want 1", tm.Alpha())
+	}
+	tm.Opacity = 0.4
+	if got := tm.Alpha(); math.Abs(float64(got-0.4)) > 1e-6 {
+		t.Fatalf("alpha = %v, want 0.4", got)
+	}
+	tm.Opacity = 2
+	if tm.Alpha() != 1 {
+		t.Fatalf("clamped alpha = %v, want 1", tm.Alpha())
+	}
+
+	// Old scenes have no opacity field; zero must mean fully opaque.
+	var old Tilemap
+	if err := json.Unmarshal([]byte(`{"texture":"atlas","tile_w":16,"tile_h":16,"cols":1,"rows":1,"atlas_cols":1,"atlas_rows":1}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.Alpha() != 1 {
+		t.Fatalf("legacy layer alpha = %v, want 1", old.Alpha())
+	}
+
+	tm.Opacity = 0.25
+	data, err := json.Marshal(tm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var round Tilemap
+	if err := json.Unmarshal(data, &round); err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(float64(round.Alpha()-0.25)) > 1e-6 {
+		t.Fatalf("round-tripped alpha = %v, want 0.25", round.Alpha())
 	}
 }
 

@@ -124,9 +124,15 @@ type Editor struct {
 	TilePaletteSize int
 	// ActiveLayer is the index into World.Tilemaps edited by the tile brush.
 	ActiveLayer int
-	tileLast    [2]int
-	tileHasLast bool
-	tileActive  bool
+	// Layer chips can be dragged to reorder the tile stack. from is -1 when no
+	// drag is active; target is the chip currently under the cursor.
+	layerDragFrom   int
+	layerDragTarget int
+	layerDragStartX float32
+	layerDragMoved  bool
+	tileLast        [2]int
+	tileHasLast     bool
+	tileActive      bool
 
 	docks           map[string]dockZone
 	draggingPanel   string
@@ -262,6 +268,7 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		openPrompt:      true,
 		TileTexture:     "decorations",
 		TilePaletteSize: 24,
+		layerDragFrom:   -1,
 		// Autosave is on by default so a crash never loses a whole session.
 		AutosaveOn:       true,
 		AutosaveInterval: defaultAutosaveInterval,
@@ -553,6 +560,12 @@ func (e *Editor) beginMouseEdit(c *ui.UiContext) {
 }
 
 func (e *Editor) finishMouseEdit(c *ui.UiContext) {
+	if c.GetIo().MouseReleased[0] {
+		// A layer drag may end outside the Tiles panel; never keep it stuck.
+		e.layerDragFrom = -1
+		e.layerDragTarget = -1
+		e.layerDragMoved = false
+	}
 	if e.preEdit == nil || !c.GetIo().MouseReleased[0] {
 		return
 	}
@@ -2708,10 +2721,87 @@ func (e *Editor) MoveTileLayer(delta int) bool {
 		e.Status = "layer is already at the edge"
 		return false
 	}
-	e.World.Tilemaps[i], e.World.Tilemaps[j] = e.World.Tilemaps[j], e.World.Tilemaps[i]
-	e.ActiveLayer = j
-	e.Status = fmt.Sprintf("layer %d moved", j+1)
+	return e.MoveTileLayerTo(i, j)
+}
+
+// MoveTileLayerTo moves a tile layer to another index, keeping the active
+// layer on the moved layer. Indices are clamped to the existing stack.
+func (e *Editor) MoveTileLayerTo(from, to int) bool {
+	if e.Runtime != nil || e.World == nil {
+		return false
+	}
+	n := len(e.World.Tilemaps)
+	if from < 0 || from >= n || to < 0 || to >= n || from == to {
+		return false
+	}
+	layer := e.World.Tilemaps[from]
+	layers := make([]*scene.Tilemap, 0, n)
+	layers = append(layers, e.World.Tilemaps[:from]...)
+	layers = append(layers, e.World.Tilemaps[from+1:]...)
+	layers = append(layers, nil)
+	copy(layers[to+1:], layers[to:])
+	layers[to] = layer
+	e.World.Tilemaps = layers
+	e.ActiveLayer = to
+	e.Status = fmt.Sprintf("layer %d moved to %d", from+1, to+1)
 	return true
+}
+
+// updateLayerDrag reorders the tile stack when a layer chip is dragged. A
+// click without movement is left to the chip button (it selects the layer).
+func (e *Editor) updateLayerDrag(io *ui.Io, rects [][4]float32) {
+	if e.Runtime != nil {
+		e.layerDragFrom = -1
+		return
+	}
+	if io.MouseClicked[0] && e.layerDragFrom < 0 {
+		for i, r := range rects {
+			if r[2] <= 0 || !pointIn(r, io.MousePos.X, io.MousePos.Y) {
+				continue
+			}
+			e.layerDragFrom = i
+			e.layerDragTarget = i
+			e.layerDragStartX = io.MousePos.X
+			e.layerDragMoved = false
+			break
+		}
+	}
+	if e.layerDragFrom < 0 {
+		return
+	}
+	if io.MouseDown[0] {
+		dx := float32(math.Abs(float64(io.MousePos.X - e.layerDragStartX)))
+		if dx > 6 {
+			e.layerDragMoved = true
+		}
+		e.layerDragTarget = layerTargetAt(io.MousePos.X, rects, e.layerDragFrom)
+	}
+	if io.MouseReleased[0] {
+		from, to := e.layerDragFrom, e.layerDragTarget
+		moved := e.layerDragMoved
+		e.layerDragFrom = -1
+		e.layerDragTarget = -1
+		e.layerDragMoved = false
+		if moved && from != to {
+			e.MoveTileLayerTo(from, to)
+		}
+	}
+}
+
+// layerTargetAt returns the chip nearest to x, or fallback when no chip is
+// visible.
+func layerTargetAt(x float32, rects [][4]float32, fallback int) int {
+	best, bestDist := fallback, float32(math.MaxFloat32)
+	for i, r := range rects {
+		if r[2] <= 0 {
+			continue
+		}
+		dist := float32(math.Abs(float64(x - (r[0] + r[2]/2))))
+		if dist < bestDist {
+			best, bestDist = i, dist
+		}
+	}
+	return best
 }
 
 // ToggleTileLayerLock locks or unlocks the active layer for painting.
@@ -3992,6 +4082,20 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 			e.DuplicateTileLayer()
 		}
 	}, ui.RowGap(4))
+	layerRects := make([][4]float32, len(e.World.Tilemaps))
+	for i := range e.World.Tilemaps {
+		if w, ok := c.GetWidget(fmt.Sprintf("tiles-layer-row-%d", i)); ok {
+			layerRects[i] = w.BoundingBox()
+		}
+	}
+	e.updateLayerDrag(c.GetIo(), layerRects)
+	if e.layerDragFrom >= 0 && e.layerDragTarget >= 0 && e.layerDragTarget < len(layerRects) {
+		r := layerRects[e.layerDragTarget]
+		if r[2] > 0 {
+			c.OverlayRect("tiles-layer-drop-top", r[0], r[1], r[2], 2, tileSelectionColor)
+			c.OverlayRect("tiles-layer-drop-bottom", r[0], r[1]+r[3]-2, r[2], 2, tileSelectionColor)
+		}
+	}
 	layerFlags := tileLayerFlags(tm)
 	if layerFlags == "" {
 		layerFlags = "-"
@@ -4000,6 +4104,12 @@ func (e *Editor) drawTilesPanel(c *ui.UiContext, contentW float32) {
 		e.ActiveLayer+1, len(e.World.Tilemaps), tm.Texture, layerFlags), ui.DefaultTextFlag)
 	c.Text("tiles-size", fmt.Sprintf("%dpx  %dx%d cells",
 		tm.TileW, tm.Cols, tm.Rows), ui.DefaultTextFlag)
+	alpha := tm.Alpha()
+	c.Text("tiles-opacity-label", fmt.Sprintf("Opacity %d%%", int(alpha*100+0.5)), ui.DefaultTextFlag)
+	c.Slider("tiles-opacity", &alpha, 0.05, 1)
+	if alpha != tm.Opacity {
+		tm.Opacity = alpha
+	}
 	if tm.Locked {
 		c.Text("tiles-locked-hint", "Layer locked: unlock to paint.", ui.DefaultTextFlag)
 	}

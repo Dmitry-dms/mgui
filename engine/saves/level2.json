@@ -20,6 +20,7 @@
     "rows": 36,
     "atlas_cols": 25,
     "atlas_rows": 23,
+    "opacity": 1,
     "solid": true,
     "tiles": [
       76,
@@ -5433,6 +5434,7 @@
       "rows": 36,
       "atlas_cols": 25,
       "atlas_rows": 23,
+      "opacity": 1,
       "tiles": [
         -1,
         -1,
@@ -10844,6 +10846,7 @@
       "rows": 36,
       "atlas_cols": 25,
       "atlas_rows": 23,
+      "opacity": 1,
       "solid": true,
       "one_way": true,
       "tiles": [
@@ -16257,6 +16260,7 @@
       "rows": 36,
       "atlas_cols": 25,
       "atlas_rows": 23,
+      "opacity": 1,
       "tiles": [
         -1,
         -1,

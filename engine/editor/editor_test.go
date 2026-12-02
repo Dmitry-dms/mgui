@@ -934,6 +934,39 @@ func TestTileLayerOrderAndLock(t *testing.T) {
 	}
 }
 
+func TestMoveTileLayerTo(t *testing.T) {
+	e := newTestEditor(t)
+	a := scene.NewTilemap("a", 16, 16, 4, 4, 7, 12)
+	b := scene.NewTilemap("b", 16, 16, 4, 4, 7, 12)
+	c := scene.NewTilemap("c", 16, 16, 4, 4, 7, 12)
+	e.World.Tilemaps = []*scene.Tilemap{a, b, c}
+	e.ActiveLayer = 0
+
+	if !e.MoveTileLayerTo(0, 2) || e.ActiveLayer != 2 {
+		t.Fatalf("move 0->2 failed: %v active %d", tileTextures(e.World.Tilemaps), e.ActiveLayer)
+	}
+	if got := tileTextures(e.World.Tilemaps); got != "b,c,a" {
+		t.Fatalf("order = %s, want b,c,a", got)
+	}
+	if !e.MoveTileLayerTo(2, 0) || e.ActiveLayer != 0 {
+		t.Fatal("move 2->0 failed")
+	}
+	if got := tileTextures(e.World.Tilemaps); got != "a,b,c" {
+		t.Fatalf("order = %s, want a,b,c", got)
+	}
+	if e.MoveTileLayerTo(0, 0) || e.MoveTileLayerTo(-1, 0) || e.MoveTileLayerTo(0, 3) {
+		t.Fatal("out-of-range reorder was accepted")
+	}
+}
+
+func tileTextures(layers []*scene.Tilemap) string {
+	parts := make([]string, len(layers))
+	for i, layer := range layers {
+		parts[i] = layer.Texture
+	}
+	return strings.Join(parts, ",")
+}
+
 func TestTilemapOneWayToggle(t *testing.T) {
 	e := newTestEditor(t)
 	tm := scene.NewTilemap("decorations", 16, 16, 4, 4, 7, 12)
@@ -1159,6 +1192,61 @@ func TestTilesPanelRendersPalette(t *testing.T) {
 	}
 	if _, ok := h.Ctx.GetWidget("tiles-selected"); !ok {
 		t.Fatal("selected tile label is missing")
+	}
+}
+
+func TestTilesPanelOpacityAndLayerDrag(t *testing.T) {
+	h, err := uitest.New(1000, 800)
+	if err != nil {
+		t.Skip(err)
+	}
+	e := newTestEditor(t)
+	store := assets.New(t.TempDir(), func(string) (render.Texture, error) {
+		return render.NewTexture(1, 112, 192, [4]float32{0, 1, 1, 0}), nil
+	})
+	if err := store.Load("decorations", "decorations.png"); err != nil {
+		t.Fatal(err)
+	}
+	e.Store = store
+	a := scene.NewTilemap("decorations", 16, 16, 10, 5, 7, 12)
+	b := scene.NewTilemap("decorations", 16, 16, 10, 5, 7, 12)
+	a.Opacity = 0.5
+	e.World.Tilemaps = []*scene.Tilemap{a, b}
+	e.ActiveLayer = 0
+	e.TileMode = true
+
+	open := true
+	draw := func(c *ui.UiContext) {
+		c.BeginWindow("test tiles", &open)
+		e.drawTilesPanel(c, 300)
+		c.EndWindow()
+	}
+	h.Frame(nil)
+	h.Ctx.SetWindowPosition("test tiles", 20, 20)
+	h.Ctx.SetWindowSize("test tiles", 320, 700)
+	h.Frame(draw)
+	for _, id := range []string{"tiles-opacity", "tiles-opacity-label", "tiles-layer-row-0", "tiles-layer-row-1"} {
+		if _, ok := h.Ctx.GetWidget(id); !ok {
+			t.Fatalf("tile layer widget %q is missing", id)
+		}
+	}
+
+	row0, _ := h.Ctx.GetWidget("tiles-layer-row-0")
+	row1, _ := h.Ctx.GetWidget("tiles-layer-row-1")
+	b0, b1 := row0.BoundingBox(), row1.BoundingBox()
+	h.Move(b0[0]+b0[2]/2, b0[1]+b0[3]/2)
+	h.Press()
+	h.Frame(draw)
+	h.Move(b1[0]+b1[2]/2, b1[1]+b1[3]/2)
+	h.Frame(draw)
+	h.Release()
+	h.Frame(draw)
+
+	if e.World.Tilemaps[0] != b || e.World.Tilemaps[1] != a {
+		t.Fatalf("layer order after drag = %s", tileTextures(e.World.Tilemaps))
+	}
+	if e.ActiveLayer != 1 {
+		t.Fatalf("active layer after drag = %d, want 1", e.ActiveLayer)
 	}
 }
 
