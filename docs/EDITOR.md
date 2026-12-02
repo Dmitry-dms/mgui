@@ -2,7 +2,8 @@
 
 `go run ./cmd/editor` открывает пять панелей: Toolbar, Hierarchy, Viewport,
 Inspector, Assets. Игровая сцена рисуется в sRGB FBO и показывается во
-вьюпорте через `c.ImageAspect` с letterbox.
+вьюпорте через `c.ImageAspect` с letterbox. Демонстрация работы —
+[`editor-demo.gif`](editor-demo.gif).
 
 ## Запуск
 

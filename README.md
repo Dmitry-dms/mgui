@@ -1,5 +1,7 @@
 # MGUI
 
+![Редактор MGUI: Play, движение, прыжок, наскок на врага и сбор монет](docs/editor-demo.gif)
+
 Immediate-mode GUI для Go поверх OpenGL. Не обёртка над Dear ImGui — своя
 реализация: окна, виджеты, скролл, текст (bitmap и MSDF), редактор, контекстные
 меню.
