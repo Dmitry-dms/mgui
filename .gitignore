@@ -30,6 +30,10 @@ atlas.json
 # Editor UI preferences
 engine/editor_state.json
 
+# Editor crash recovery snapshots
+*.autosave
+*.autosave.tmp
+
 # Standalone build output
 dist/
 

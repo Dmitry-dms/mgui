@@ -21,6 +21,7 @@ func TestEditorStateRoundTrip(t *testing.T) {
 	e.AutoTile = true
 	e.ActiveLayer = 1
 	e.TilePaletteSize = 32
+	e.AutosaveOn = false
 	e.docks[dockPanelViewport] = dockLeftTop
 	e.openAssets = false
 
@@ -42,6 +43,9 @@ func TestEditorStateRoundTrip(t *testing.T) {
 		restored.AutoTile != e.AutoTile || restored.ActiveLayer != e.ActiveLayer ||
 		restored.TilePaletteSize != e.TilePaletteSize {
 		t.Fatalf("tile state mismatch: %+v vs %+v", restored, e)
+	}
+	if restored.AutosaveOn {
+		t.Fatal("autosave preference was not restored")
 	}
 	if restored.docks[dockPanelViewport] != dockLeftTop {
 		t.Fatalf("viewport dock = %v, want %v", restored.docks[dockPanelViewport], dockLeftTop)

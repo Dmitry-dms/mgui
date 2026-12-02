@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	ui "github.com/Dmitry-dms/mgui"
 	"github.com/Dmitry-dms/mgui/engine/assets"
@@ -62,6 +63,22 @@ type Editor struct {
 	SceneDir   string
 	sceneFiles []string
 	scenesRead bool
+	// AutosaveOn enables recovery snapshots next to the current scene.
+	AutosaveOn bool
+	// AutosaveInterval is the number of seconds between snapshots. Zero or a
+	// negative value disables the timer.
+	AutosaveInterval float32
+	autosaveClock    float32
+	// Save As prompt state.
+	saveAsOpen     bool
+	saveAsPath     string
+	saveAsArmedFor string
+	openSaveAs     bool
+	// Crash recovery prompt state.
+	recoveryOpen bool
+	openRecovery bool
+	recoveryPath string
+	recoveryTime time.Time
 	// PrefabDir stores reusable object subtrees.
 	PrefabDir   string
 	prefabs     []string
@@ -245,6 +262,9 @@ func New(world *scene.World, store *assets.Store, target *render2d.Target, camer
 		openPrompt:      true,
 		TileTexture:     "decorations",
 		TilePaletteSize: 24,
+		// Autosave is on by default so a crash never loses a whole session.
+		AutosaveOn:       true,
+		AutosaveInterval: defaultAutosaveInterval,
 	}
 	if world != nil {
 		e.savedDoc = world.Document()
@@ -354,8 +374,10 @@ func (e *Editor) RenderGame() {
 	e.Renderer.End()
 }
 
-// Update advances the runtime snapshot when Play is active.
+// Update advances the runtime snapshot when Play is active and advances the
+// autosave timer while the authored scene is dirty.
 func (e *Editor) Update(dt float32) {
+	e.maybeAutosave(dt)
 	if !e.Playing || e.Runtime == nil || e.Session == nil {
 		return
 	}
@@ -511,6 +533,8 @@ func (e *Editor) DrawUI(c *ui.UiContext) {
 	e.drawAssets(c)
 	e.drawInspector(c)
 	e.drawUnsavedPrompt(c)
+	e.drawSaveAsPrompt(c)
+	e.drawRecoveryPrompt(c)
 	e.drawDockPreview(c)
 	e.finishMouseEdit(c)
 }
@@ -852,6 +876,15 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		}
 		return
 	}
+	if e.saveAsOpen {
+		if io.PressedKey == ui.GuiKey_Escape {
+			e.CancelSaveAs()
+		}
+		return
+	}
+	if e.recoveryOpen {
+		return
+	}
 	// Quit stays available in play mode; every other shortcut is gameplay input.
 	if io.IsKeyModPressed(ui.ModCtrl) && io.PressedKey == ui.GuiKey_Q {
 		e.RequestQuit()
@@ -976,7 +1009,11 @@ func (e *Editor) handleHotkeys(c *ui.UiContext) {
 		}
 	case ui.GuiKey_S:
 		if ctrl {
-			e.SaveScene()
+			if shift {
+				e.RequestSaveAs()
+			} else {
+				e.SaveScene()
+			}
 		}
 	case ui.GuiKey_O:
 		if ctrl {
@@ -1804,6 +1841,9 @@ func (e *Editor) RefreshScenes() {
 
 // NewScene replaces the world with an empty scene of the same bounds.
 func (e *Editor) NewScene() {
+	if e.blockedByRecovery() {
+		return
+	}
 	bounds := e.World.Bounds
 	e.stopPlay()
 	e.PlayNextScene = ""
@@ -1817,6 +1857,8 @@ func (e *Editor) NewScene() {
 	e.Frames = 0
 	e.FitView()
 	e.savedDoc = e.World.Document()
+	e.autosaveClock = 0
+	e.removeAutosave(e.ScenePath)
 	e.Status = "new scene"
 	e.RefreshScenes()
 }
@@ -1922,11 +1964,16 @@ func (e *Editor) SpawnPrefab(file string) bool {
 
 // SaveScene writes the editor world to ScenePath.
 func (e *Editor) SaveScene() error {
+	if e.blockedByRecovery() {
+		return fmt.Errorf("editor: recovery prompt is open")
+	}
 	if err := e.World.Save(e.ScenePath); err != nil {
 		e.Status = "save failed: " + err.Error()
 		return err
 	}
 	e.savedDoc = e.World.Document()
+	e.autosaveClock = 0
+	e.removeAutosave(e.ScenePath)
 	e.Status = "saved"
 	if dir := filepath.Dir(e.ScenePath); dir != "" && dir != "." {
 		e.SceneDir = dir
@@ -1937,6 +1984,9 @@ func (e *Editor) SaveScene() error {
 
 // LoadScene replaces the editor world with the scene stored at ScenePath.
 func (e *Editor) LoadScene() error {
+	if e.blockedByRecovery() {
+		return fmt.Errorf("editor: recovery prompt is open")
+	}
 	world, err := scene.Load(e.ScenePath)
 	if err != nil {
 		e.Status = "load failed: " + err.Error()
@@ -1951,6 +2001,8 @@ func (e *Editor) LoadScene() error {
 	e.TileMode = false
 	e.FillMode = false
 	e.AutoTile = false
+	e.autosaveClock = 0
+	e.removeAutosave(e.ScenePath)
 	e.RefreshScenes()
 	e.FitView()
 	e.Status = "loaded"
@@ -1961,7 +2013,7 @@ func (e *Editor) LoadScene() error {
 func (e *Editor) RequestNew() { e.requestNew(false) }
 
 func (e *Editor) requestNew(capture bool) {
-	if e.pendingAction != actionNone {
+	if e.pendingAction != actionNone || e.blockedByRecovery() {
 		return
 	}
 	if !e.Unsaved() {
@@ -1979,7 +2031,7 @@ func (e *Editor) requestNew(capture bool) {
 func (e *Editor) RequestLoad(path string) { e.requestLoad(false, path) }
 
 func (e *Editor) requestLoad(capture bool, path string) {
-	if e.pendingAction != actionNone {
+	if e.pendingAction != actionNone || e.blockedByRecovery() {
 		return
 	}
 	if path == "" {
@@ -2000,7 +2052,14 @@ func (e *Editor) RequestQuit() {
 	if e.pendingAction != actionNone {
 		return
 	}
+	if e.recoveryOpen {
+		// Keep the snapshot for the next launch; quitting is not a decision
+		// about recovery.
+		e.QuitRequested = true
+		return
+	}
 	if !e.Unsaved() {
+		e.removeAutosave(e.ScenePath)
 		e.QuitRequested = true
 		return
 	}
@@ -2034,6 +2093,7 @@ func (e *Editor) ConfirmDiscard() {
 	if e.pendingAction == actionNone {
 		return
 	}
+	e.removeAutosave(e.ScenePath)
 	e.finishPending()
 }
 
@@ -3792,13 +3852,40 @@ func (e *Editor) drawScenesPanel(c *ui.UiContext, rowH float32) {
 		if textButton(c, "scene-save", "Save") {
 			e.SaveScene()
 		}
+		if textButton(c, "scene-save-as", "Save As") {
+			e.RequestSaveAs()
+		}
+	}, ui.RowGap(6))
+	c.Row("scene-tools-load", widgets.NoAlign, func() {
 		if textButton(c, "scene-load", "Load") {
 			e.RequestLoad(e.ScenePath)
 		}
 		if textButton(c, "scene-find", "Find") {
 			e.RefreshScenes()
 		}
+		if textButton(c, "scene-snapshot", "Snapshot") {
+			if !e.Unsaved() {
+				e.Status = "scene is already saved"
+			} else if err := e.AutosaveNow(); err != nil {
+				e.Status = "snapshot failed: " + err.Error()
+			} else {
+				e.Status = "snapshot saved"
+			}
+		}
 	}, ui.RowGap(6))
+	auto := "Autosave off"
+	if e.AutosaveOn {
+		auto = "Autosave on"
+	}
+	if textButton(c, "scene-autosave", auto) {
+		e.AutosaveOn = !e.AutosaveOn
+		e.autosaveClock = 0
+	}
+	if e.AutosaveOn {
+		_, _, contentW, _ := c.ContentRect()
+		c.TextFitted("scene-autosave-hint", contentW, fmt.Sprintf(
+			"Snapshot every %.0f s while unsaved", e.AutosaveInterval))
+	}
 	c.TextInput("scene-path", 260, 0, &e.ScenePath)
 	for _, name := range e.sceneFiles {
 		name := name

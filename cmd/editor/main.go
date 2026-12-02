@@ -167,6 +167,8 @@ func main() {
 		ed.LoadState()
 		// The world was built or opened above; keep the matching save path.
 		ed.ScenePath = sceneFile
+		// Offer the last recovery snapshot if it differs from the scene on disk.
+		ed.CheckRecovery()
 	}
 	if dir := filepath.Dir(sceneFile); dir != "" && dir != "." {
 		ed.SceneDir = dir

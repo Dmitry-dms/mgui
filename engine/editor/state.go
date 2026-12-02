@@ -23,6 +23,7 @@ type editorState struct {
 	AutoTile        bool            `json:"auto_tile"`
 	ActiveLayer     int             `json:"active_layer"`
 	TilePaletteSize int             `json:"tile_palette_size,omitempty"`
+	Autosave        *bool           `json:"autosave,omitempty"`
 	Docks           map[string]int  `json:"docks,omitempty"`
 	Panels          map[string]bool `json:"panels,omitempty"`
 }
@@ -32,6 +33,7 @@ func (e *Editor) SaveState() error {
 	if e == nil || e.StatePath == "" {
 		return nil
 	}
+	autosave := e.AutosaveOn
 	state := editorState{
 		ScenePath:       e.ScenePath,
 		InspectorTab:    e.InspectorTab,
@@ -44,6 +46,7 @@ func (e *Editor) SaveState() error {
 		AutoTile:        e.AutoTile,
 		ActiveLayer:     e.ActiveLayer,
 		TilePaletteSize: e.TilePaletteSize,
+		Autosave:        &autosave,
 		Docks:           make(map[string]int, len(e.docks)),
 		Panels: map[string]bool{
 			"toolbar":   e.openToolbar,
@@ -109,6 +112,9 @@ func (e *Editor) LoadState() bool {
 	}
 	if state.TilePaletteSize >= 20 && state.TilePaletteSize <= 48 {
 		e.TilePaletteSize = state.TilePaletteSize
+	}
+	if state.Autosave != nil {
+		e.AutosaveOn = *state.Autosave
 	}
 	if state.Docks != nil {
 		for panel := range e.docks {
